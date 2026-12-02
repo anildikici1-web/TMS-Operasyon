@@ -1,0 +1,21 @@
+const { chromium } = require('playwright'); const S=process.argv[2];
+(async()=>{ const b=await chromium.launch(); const pg=await b.newPage({viewport:{width:1500,height:1000}}); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('http://127.0.0.1:8099/'); await pg.waitForTimeout(1200); await pg.fill('#u','adikici'); await pg.fill('#p','1'); await pg.click('button[type=submit]'); await pg.waitForTimeout(7000);
+ await pg.evaluate(()=>showTab('ayar','kisi')); await pg.waitForTimeout(1000);
+ const pid=await pg.evaluate(()=>DATA.people.find(p=>/Sefa/.test(p.name)).id);
+ const dnd=async(src,dst)=>pg.evaluate(([a,b])=>{ const s=document.querySelector(a), d=document.querySelector(b), dt=new DataTransfer(); s.dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:dt})); d.dispatchEvent(new DragEvent('dragover',{bubbles:true,cancelable:true,dataTransfer:dt})); d.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:dt})); },[src,dst]);
+ await dnd(`[data-ogper="${pid}"]`,'[data-ogun]'); await pg.waitForTimeout(400); console.log('to unassigned:', await pg.evaluate(id=>DATA.people.find(p=>p.id===id).pos||'(yok)',pid), await pg.evaluate(id=>JSON.stringify(DATA.people.find(p=>p.id===id).perm),pid));
+ await dnd(`[data-ogper="${pid}"]`,'[data-ogpos="mtt"]'); await pg.waitForTimeout(400); console.log('to mtt:', await pg.evaluate(id=>{const p=DATA.people.find(p=>p.id===id); return p.pos+' '+p.title;},pid));
+ await dnd('[data-ogpos="mtt"]','[data-ogpos="qcs"]'); await pg.waitForTimeout(400); console.log('mtt parent:', await pg.evaluate(()=>posById('mtt').parent));
+ await dnd('[data-ogpos="qcm"]','[data-ogpos="mtt"]'); await pg.waitForTimeout(400); console.log('cycle blocked, qcm parent:', await pg.evaluate(()=>posById('qcm').parent));
+ // account + password for Sefa then login test as Sefa
+ await pg.locator(`[data-ogper="${pid}"]`).first().click(); await pg.waitForTimeout(400); await pg.selectOption('[data-opf="acct"]','user'); await pg.waitForTimeout(400);
+ await pg.click('#ogPwO'); await pg.fill('#ogPw','s1'); await pg.click('#ogPwS'); await pg.waitForTimeout(800);
+ const u=await pg.evaluate(id=>DATA.people.find(p=>p.id===id).user,pid); console.log('user',u);
+ await pg.locator('[data-ogpos="mtt"]').click(); await pg.waitForTimeout(300); await pg.locator('[data-oxt="cal|n"]').click(); await pg.waitForTimeout(300); await pg.locator('[data-oxx="s5lead"]').check(); await pg.waitForTimeout(800);
+ await pg.screenshot({path:S+'/org4.png'});
+ const c2=await b.newContext(); const p2=await c2.newPage({viewport:{width:1400,height:800}}); p2.on('pageerror',e=>E.push('S '+e.message));
+ await p2.goto('http://127.0.0.1:8099/'); await p2.waitForTimeout(1200); await p2.fill('#u',u); await p2.fill('#p','s1'); await p2.click('button[type=submit]'); await p2.waitForTimeout(8000);
+ console.log('sefa session', await p2.evaluate(()=>JSON.stringify({role:SESSION.role,cal:permOf('cal'),test:permOf('test'),x:SESSION.x,title:SESSION.title})));
+ console.log('sefa nav', (await p2.locator('#nav').innerText()).replace(/\n/g,'|'));
+ console.log(E.slice(0,5)); await b.close(); })();

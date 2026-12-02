@@ -205,7 +205,7 @@ const norm = s => String(s || '').toLocaleLowerCase('tr').replace(/[^a-z0-9çğ�
 const ME = () => HUB ? HUB.user() : { name: '', role: 'admin', id: '' };
 /* 5S takım lideri (Ayarlar › 5S): 5S'te yönetici gibi her şeyi görür, atar; lider seçimini yalnız yönetici yapar */
 const isRealAdm = () => ME().role === 'admin';
-const isLead = () => !!ME().id && (CFG.leaders || []).includes(ME().id);
+const isLead = () => !!ME().id && ((CFG.leaders || []).includes(ME().id) || !!(((HUB && HUB.user && HUB.user()) || {}).x || {}).s5lead);
 const isAdm = () => isRealAdm() || isLead();
 const people = () => HUB ? HUB.personnel().filter(p => p.active !== false) : [];
 const pName = id => (people().find(p => p.id === id) || {}).name || '';
@@ -477,8 +477,7 @@ const mailOf = n => (CFG.emails || {})[n] || '';
 function viewSet() {
   const P = orgPeople(), ar = AREAS3;
   let h = `<h1>5S alanları ve personel</h1><p class="help">Denetim slaytları 5S sayfasındaki yükleme kutusundan yüklenir.</p>`;
-  h += `<h2>5S takım lideri</h2><p class="help">Seçilen kişi kendi görevine (ör. Run testçi) ek olarak 5S'te yönetici gibi çalışır: bütün 5S aksiyonlarını görür, personele atar, slayt yükler. Ana sayfasında 5S ile ilgili bütün atamalar görünür.</p>
-    <div class="card"><div class="chips">${P.map(p => { const on = (CFG.leaders || []).includes(p.id); return `<label class="${on ? 'on' : ''}"><input type="checkbox" data-f="lead" data-p="${esc(p.id)}" ${on ? 'checked' : ''} ${isRealAdm() ? '' : 'disabled'}>${esc(p.name)}</label>`; }).join('')}</div></div>`;
+  h += `<h2>5S takım lideri</h2><p class="help">5S takım liderliği artık Ayarlar › Organizasyon ve yetkiler'de pozisyon kartına “Ek görev: 5S takım lideri” olarak verilir.${(CFG.leaders || []).length ? ' Eski listeden geçerli olanlar: ' + CFG.leaders.map(pName).filter(Boolean).join(', ') + '.' : ''}</p>`;
   h += `<h2>Alanlar ve sorumlu personel</h2><p class="help">5S alanları sabittir. Listede yalnız organizasyon şemasında (Görevler › Organizasyon) görevi olan personel çıkar. Aksiyon alanın sorumlu personeline otomatik atanır; atanan kişiye planlanan tarihte bildirim gider.</p>
    <div class="bar adm"><span class="sp"></span><button type="button" data-f="assignNow">Atanmamışları şimdi ata</button></div>`;
   h += `<div class="card tw"><table><thead><tr><th>Alan</th><th>Sorumlu personel</th><th>Açık</th></tr></thead><tbody>${ar.map(a => { const n = Object.values(A).filter(x => grp(x) === a && x.status === 'open').length;

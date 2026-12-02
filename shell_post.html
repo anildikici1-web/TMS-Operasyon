@@ -159,11 +159,12 @@ async function loadUsers() {
     lsSet(USERS_KEY, DATA);
   }
   if (orgTitles(DATA)) lsSet(USERS_KEY, DATA);
+  orgSync();
   /* ortak sunucu: kullanıcılar sunucuda; sunucu boşsa bu bilgisayardakiler gönderilir */
   if (await TMSSRV.ready()) {
-    try { const v = await TMSSRV.get('hub', 'users'); if (v && Array.isArray(v.people)) { DATA = v; if (orgTitles(DATA)) TMSSRV.put('hub', 'users', DATA); lsSet(USERS_KEY, DATA); } else { orgTitles(DATA); TMSSRV.put('hub', 'users', DATA); } } catch (e) {}
+    try { const v = await TMSSRV.get('hub', 'users'); if (v && Array.isArray(v.people)) { DATA = v; orgSync(); if (orgTitles(DATA)) TMSSRV.put('hub', 'users', DATA); lsSet(USERS_KEY, DATA); } else { orgTitles(DATA); TMSSRV.put('hub', 'users', DATA); } } catch (e) {}
     TMSSRV.watch('hub', ch => { const x = ch.filter(c => c.k === 'users' && !c.del).pop(); if (!x || TMSSRV.pending('hub', 'users') || JSON.stringify(x.v) === JSON.stringify(DATA)) return;
-      DATA = x.v; lsSet(USERS_KEY, DATA); for (const k in FR) { try { const w = FR[k].el.contentWindow; if (w && w.__tmsPeopleChanged) w.__tmsPeopleChanged(); } catch (e) {} }
+      DATA = x.v; orgSync(); lsSet(USERS_KEY, DATA); for (const k in FR) { try { const w = FR[k].el.contentWindow; if (w && w.__tmsPeopleChanged) w.__tmsPeopleChanged(); } catch (e) {} }
       if (SESSION && SESSION.role !== 'guest' && !sessionFrom(SESSION.id)) { toast('Hesabınız yönetici tarafından değiştirildi; yeniden giriş yapın.', 'bad'); logout(); return; }
       if (SESSION && SESSION.role !== 'guest') { const ns = sessionFrom(SESSION.id); if (JSON.stringify(ns.perm) !== JSON.stringify(SESSION.perm) || ns.role !== SESSION.role) { SESSION = ns; renderWho(); renderNav(); showTab(TAB, SUB); } }
       if (!$('pg-ayar').hidden && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#pg-ayar'))) renderAyar(); });
@@ -186,7 +187,7 @@ function deptDefault(n) { const k = deptKind(n), tabs = {}; const all = v => PER
   tabs.punch = 'v'; return { tabs, pk: { open: 0, close: 0, term: 0, noteAdd: 0, noteEdit: 0, edit: 0, qa: 0, da: 0 } }; }
 const deptPerm = n => { const o = (DATA.deptPerm || {})[n]; const d = deptDefault(n); return o ? { tabs: Object.assign({}, d.tabs, o.tabs || {}), pk: Object.assign({}, d.pk, o.pk || {}) } : d; };
 /* dir (direkt onay) birime değil kişiye verilir; yöneticide de ancak işaretlenirse */
-const pkOf = p => Object.assign(p.role === 'admin' ? Object.fromEntries(PK_RIGHTS.map(([k]) => [k, 1])) : Object.assign({}, deptPerm(p.dept || '').pk, p.pk || {}), { dir: p.pk && p.pk.dir ? 1 : 0 });
+const pkOf = p => p.pos && posById(p.pos) ? Object.assign(p.role === 'admin' ? Object.fromEntries(PK_RIGHTS.map(([k]) => [k, 1])) : {}, p.pk || {}, { dir: p.pk && p.pk.dir ? 1 : 0 }) : Object.assign(p.role === 'admin' ? Object.fromEntries(PK_RIGHTS.map(([k]) => [k, 1])) : Object.assign({}, deptPerm(p.dept || '').pk, p.pk || {}), { dir: p.pk && p.pk.dir ? 1 : 0 });
 function applyDeptPerm(p) { if (!p || p.role === 'admin') return; const d = deptPerm(p.dept || ''), dir = p.pk && p.pk.dir; p.perm = Object.assign({}, d.tabs); p.pk = Object.assign({}, d.pk); if (dir) p.pk.dir = 1; }
 const PERM_TABS = [['test', 'Test Merkezi'], ['cz', 'CoolZone'], ['fat', 'FAT'], ['cal', 'Kalibrasyon'], ['plan', 'Planlama'], ['punch', 'Punch'], ['etiket', 'Etiket'], ['proses', 'Proses Kontrol'], ['s5', '5S'], ['mobil', 'Fotoğraf (mobil)'], ['tmm', 'Test (mobil)'], ['n2', 'Azot hesabı']];
 const PERM_DEF = { test: 'e', fat: 'v', cal: 'v', plan: 'v', punch: 'e', etiket: 'v', s5: 'e', mobil: 'e', tmm: 'e', n2: 'e' };
@@ -196,7 +197,7 @@ function subCan(r, tab, S) { S = S || SESSION; if (!S) return false; if (S.role 
 function permOf(tab, S) { if (tab === 'gorev') { const r0 = (S || SESSION) ? (S || SESSION).role : 'guest'; return r0 === 'guest' ? 'n' : 'e'; } if (tab === 'pmob') tab = 'plan'; if (tab === 'canli') tab = 'test'; S = S || SESSION; const r = S ? S.role : 'guest'; if (tab === 'home') return 'e'; if (r === 'punch') return tab === 'punch' ? 'e' : 'n'; if (r === 'admin' || tab === 'ayar') return 'e'; if (r === 'guest') return tab === 'test' ? 'v' : 'n'; return ((S.perm || {})[tab]) || PERM_DEF[tab] || 'v'; }
 function sessionFrom(id) {
   if (id === 'guest') return { id: 'guest', name: 'İzleyici', title: '', role: 'guest' };
-  const p = DATA.people.find(x => x.id === id); return p && LOGIN_ROLES.includes(p.role) ? { id: p.id, name: p.name, title: p.title, dept: p.dept || '', role: p.role, perm: p.perm || {}, sub: p.sub || {}, pk: pkOf(p) } : null;
+  const p = DATA.people.find(x => x.id === id); return p && LOGIN_ROLES.includes(p.role) ? { id: p.id, name: p.name, title: p.title, dept: p.dept || '', role: p.role, perm: p.perm || {}, sub: p.sub || {}, pk: pkOf(p), x: p.x || {} } : null;
 }
 async function doLogin(u, pw) {
   const p = DATA.people.find(x => x.user && x.user.toLocaleLowerCase('tr') === u.trim().toLocaleLowerCase('tr'));
@@ -205,9 +206,43 @@ async function doLogin(u, pw) {
   startSession(p.id); return true;
 }
 /* ================= Görevler (kalite birimi iş atamaları): hiyerarşi, tekrar, bildirim ================= */
-const QORG = [['qcm', 'Kalite Kontrol Müdürü', 'Quality Control Manager', ''], ['qce', 'Kalite Kontrol Mühendisi', 'Quality Control Engineer', 'qcm'], ['qcs', 'Kalite Kontrol Şefi', 'Quality Control Supervisor', 'qce'],
+const QORG_DEF = [['qcm', 'Kalite Kontrol Müdürü', 'Quality Control Manager', ''], ['qce', 'Kalite Kontrol Mühendisi', 'Quality Control Engineer', 'qcm'], ['qcs', 'Kalite Kontrol Şefi', 'Quality Control Supervisor', 'qce'],
   ['qctl', 'Kalite Kontrol Takım Lideri', 'Quality Control Team Leader', 'qce'], ['iqc', 'Giriş Kalite Kontrol Teknisyeni', 'Incoming Quality Control Technician', 'qctl', 2], ['mct', 'Mekanik Kontrol Teknisyeni', 'Mechanical Control Technician', 'qctl'],
   ['ect', 'Elektrik Kontrol Teknisyeni', 'Electrical Control Technician', 'qctl'], ['mtt', 'Mekanik Test Teknisyeni', 'Mechanical Testing Technician', 'qctl'], ['oqtl', 'Çıkış Kalite Kontrol Takım Lideri', 'Outgoing Quality Control Team Leader', 'qce'], ['oqo', 'Çıkış Kalite Kontrol Operatörü', 'Outgoing Quality Control Operator', 'oqtl', 3], ['stj', 'Stajyer', 'Intern', 'qctl', 2]];
+/* ===================== ORGANİZASYON = YETKİ (Ayarlar › Organizasyon) =====================
+   Bütün yetkiler pozisyonda (unvan kartı) tutulur; kişi bir pozisyona atanır, yetkisini oradan alır.
+   DATA.org.pos = [ { id, tr, en, parent, kadro, dept, admin, tabs: {sekme: e|v|n}, sub: {sekme: {a, d}}, pk: {punch hakları}, x: {s5lead} } ]
+   Kişi: p.pos (pozisyon id), p.acct (none | user | admin); p.title / p.dept / p.perm / p.pk / p.sub / p.x / p.role pozisyondan türetilir (eski kod ve sunucu bunları okur). */
+const QORG = QORG_DEF.slice();   // canlı liste: DATA.org'dan yenilenir (Görevler, ana sayfa bunu kullanır)
+const ORGP = () => (DATA && DATA.org && Array.isArray(DATA.org.pos)) ? DATA.org.pos : null;
+const posById = id => (ORGP() || []).find(x => x.id === id);
+const orgSlug = t => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+function orgSync() { const P = ORGP(); if (!P) return; QORG.splice(0, QORG.length, ...P.map(x => [x.id, x.tr || x.en, x.en || x.tr, x.parent || '', x.kadro || 0])); }
+function acctOf(p) { return p.acct || (p.role === 'admin' ? 'admin' : p.role === 'tester' || p.role === 'punch' ? 'user' : 'none'); }
+function applyOrg() { const P = ORGP(); if (!P) return; for (const p of DATA.people) { p.acct = acctOf(p); const x = posById(p.pos);
+    if (x) { p.title = x.en || x.tr; p.dept = x.dept || ''; p.perm = Object.fromEntries(PERM_TABS.map(([k]) => [k, (x.tabs || {})[k] || 'n'])); p.pk = Object.assign({}, x.pk || {}); p.sub = JSON.parse(JSON.stringify(x.sub || {})); p.x = Object.assign({}, x.x || {}); }
+    else { p.perm = Object.fromEntries(PERM_TABS.map(([k]) => [k, 'n'])); p.pk = {}; p.sub = {}; p.x = {}; }
+    p.role = p.acct === 'none' ? 'none' : (p.acct === 'admin' || (x && x.admin)) ? 'admin' : 'tester'; } orgSync(); }
+function orgSeed() {   // ilk kurulum: eski birim/unvan/yetki ayarlarından şema kurulur; kimsenin yetkisi kaybolmaz (farklar not edilir)
+  const pos = [], add = o => { pos.push(Object.assign({ kadro: 0, tabs: {}, sub: {}, pk: {}, x: {} }, o)); return o.id; };
+  const permOfDept = d => { const P = deptPerm(d || ''); return { tabs: Object.assign({}, P.tabs), pk: Object.assign({}, P.pk) }; };
+  const D = deptsOf().filter(d => d.n), used = t => DATA.people.some(p => p.title === t);
+  const gm = add(Object.assign({ id: 'gm', tr: 'Genel Müdür', en: 'General Manager', parent: '', dept: 'Management', admin: true }, permOfDept('Management')));
+  for (const d of D) { const isQ = deptKind(d.n) === 'kalite' && /control/i.test(d.n);
+    if (isQ) { for (const q of QORG_DEF) add(Object.assign({ id: q[0], tr: q[1], en: q[2], parent: q[3] || gm, kadro: q[4] || 0, dept: d.n }, permOfDept(d.n)));
+      for (const t of d.titles) if (used(t) && !QORG_DEF.some(q => q[2] === t)) add(Object.assign({ id: orgSlug(), tr: t, en: t, parent: 'qcm', dept: d.n }, permOfDept(d.n))); continue; }
+    if (d.n === 'Management') { for (const t of d.titles) if (t !== 'General Manager' && used(t)) add(Object.assign({ id: orgSlug(), tr: t, en: t, parent: gm, dept: d.n }, permOfDept(d.n))); continue; }
+    const mt = d.titles.find(t => /manager/i.test(t)) || d.titles[0]; if (!mt) continue;
+    const m = add(Object.assign({ id: orgSlug(), tr: mt, en: mt, parent: gm, dept: d.n }, permOfDept(d.n)));
+    for (const t of d.titles) if (t !== mt && used(t)) add(Object.assign({ id: orgSlug(), tr: t, en: t, parent: m, dept: d.n }, permOfDept(d.n))); }
+  DATA.org = { v: 1, pos, at: Date.now() }; const notes = [];
+  for (const p of DATA.people) { p.acct = acctOf(p); const x = pos.find(q => q.en === p.title && (!p.dept || q.dept === p.dept)) || pos.find(q => q.en === p.title); p.pos = x ? x.id : '';
+    if (!x) { if (p.active !== false && p.acct !== 'none' && p.acct !== 'admin') notes.push(p.name + ': pozisyonu bulunamadı (unvan: ' + (p.title || '—') + '); yetkisiz kaldı, bir pozisyona atayın.'); continue; }
+    if (p.pk && p.pk.dir) { x.pk.dir = 1; notes.push(p.name + ': punch direkt onay yetkisi “' + x.tr + '” pozisyonuna taşındı (o pozisyondaki herkese geçerli).'); }
+    if (p.acct === 'user') { const d = PERM_TABS.filter(([k]) => p.perm && p.perm[k] && p.perm[k] !== (x.tabs[k] || 'n')).map(([k, n]) => n + ' ' + ({ e: 'Düzenler', v: 'Görür', n: 'Görmez' }[p.perm[k]]) + ' → ' + ({ e: 'Düzenler', v: 'Görür', n: 'Görmez' }[x.tabs[k] || 'n']));
+      if (d.length) notes.push(p.name + ' (' + x.tr + '): kişiye özel ayar kalktı — ' + d.join(', ')); } }
+  DATA.org.notes = notes; applyOrg(); return notes; }
+
 const TMSGOREV = (() => { let D = { org: {}, t: {}, d: {} }, ok = false, W = null; const L = [];
   const iso = d => { const x = new Date(d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
   const st = () => TMSSTORE('gorev');
@@ -215,7 +250,7 @@ const TMSGOREV = (() => { let D = { org: {}, t: {}, d: {} }, ok = false, W = nul
   async function load(force) { if (ok && !force) return D; try { ingest(await st().all()); ok = true; if (!W) { W = 1; st().watch(ch => { for (const x of ch) { const k = x.k; const tgt = k === 'org' ? null : k.startsWith('t_') ? D.t : k.startsWith('d_') ? D.d : null; if (k === 'org') D.org = x.del ? {} : x.v; else if (tgt) { if (x.del) delete tgt[k]; else tgt[k] = x.v; } } L.forEach(f => { try { f(); } catch (e) {} }); tick(); }); } } catch (e) {} return D; }
   /* organizasyon ↔ personel: kişinin Ayarlar'daki unvanı (title) şemadaki pozisyonun İngilizce adıyla aynıysa o pozisyondadır; unvanı şemada olmayanlar için elle atama geçerli */
   const ppl = () => (typeof DATA !== 'undefined' && DATA && DATA.people || []).filter(p => p.active !== false);
-  const inPos = k => { const q = QORG.find(x => x[0] === k); if (!q) return []; const P = ppl(), T = new Set(QORG.map(x => x[2]));
+  const inPos = k => { if (ORGP()) return ppl().filter(p => p.pos === k).map(p => p.id); const q = QORG.find(x => x[0] === k); if (!q) return []; const P = ppl(), T = new Set(QORG.map(x => x[2]));
     const byT = P.filter(p => p.title === q[2]).map(p => p.id), ex = ((D.org.pos || {})[k] || []).filter(id => { const p = P.find(x => x.id === id); return p && !T.has(p.title); }); return [...new Set([...byT, ...ex])]; };
   const posOf = pid => QORG.filter(([k]) => inPos(k).includes(pid)).map(x => x[0]);
   const kids = k => QORG.filter(x => x[3] === k).map(x => x[0]);
@@ -250,7 +285,7 @@ const TMSGOREV = (() => { let D = { org: {}, t: {}, d: {} }, ok = false, W = nul
   const s5By = a => { if (a.asgBy) return a.asgBy; const L = (a.log || []).slice().reverse(); const x = L.find(l => /^Atandı:|^Elle eklendi:/.test(l.t || '')); const m = x && (/\(([^)]+)\)\s*$/.exec(x.t) || /Elle eklendi:\s*(.+)$/.exec(x.t)); if (!m) return ''; const p = ppl().find(q => q.name === m[1].trim()); return p ? p.id : ''; };
   const dTR = d => d ? String(d).slice(0, 10).split('-').reverse().join('.') : '';
   async function homeHtml() { await load(); if (!SESSION || SESSION.role === 'guest') return ''; const me = SESSION.id, today = iso(Date.now());
-    let S5 = [], lead = false; try { const all = await TMSSTORE('s5').all() || {}; lead = ((all.cfg || {}).leaders || []).includes(me); S5 = Object.entries(all).filter(([k, a]) => k.startsWith('a:') && a && a.status === 'open').map(x => x[1]); } catch (e) {}
+    let S5 = [], lead = false; try { const all = await TMSSTORE('s5').all() || {}; lead = ((all.cfg || {}).leaders || []).includes(me) || !!((SESSION.x || {}).s5lead); S5 = Object.entries(all).filter(([k, a]) => k.startsWith('a:') && a && a.status === 'open').map(x => x[1]); } catch (e) {}
     const O = itemsFor(me, 7).filter(x => !x.done), U = upcoming(me, 14), M5 = S5.filter(a => a.assignee === me).sort((a, b) => String(a.due || '9').localeCompare(String(b.due || '9')));
     const adm = isAdm(), s5all = adm || lead, team = adm ? ppl().map(p => p.id).filter(x => x !== me) : [...new Set(subsOf(me).concat(lead ? S5.map(a => a.assignee).filter(x => x && x !== me) : []))];
     const feed = Object.values(D.d).filter(d => d.who !== me && (adm || team.includes(d.who))).sort((a, b) => b.at - a.at).slice(0, 5);
@@ -431,7 +466,8 @@ window.TMSHUB = {
   /** approve: test onayı · delete: silme · limits: toleranslar · passwords: şifre/yetki · edit: değişiklik */
   can: p => { const r = SESSION ? SESSION.role : 'guest'; if (r === 'admin') return true; if (r === 'guest') return p === 'view'; return !['approve', 'delete', 'limits', 'passwords'].includes(p); },
   /** organizasyon şemasından pozisyona atama = kişinin unvanı (Ayarlar › Personel ile aynı alan) */
-  setTitle(id, title) { if (!SESSION || SESSION.role !== 'admin') return false; const p = DATA.people.find(x => x.id === id); if (!p) return false; p.title = title || ''; if (title && !p.dept) { const d = deptsOf().find(x => x.titles.includes(title)); if (d) p.dept = d.n; } saveUsers(); if (SESSION.id === id) { SESSION = sessionFrom(id) || SESSION; renderWho(); } return true; },
+  setTitle(id, title) { if (!SESSION || SESSION.role !== 'admin') return false; const p = DATA.people.find(x => x.id === id); if (!p) return false;
+    if (ORGP()) { const q = ORGP().find(x => x.en === title || x.tr === title); p.pos = q ? q.id : ''; orgSave(); return true; } p.title = title || ''; if (title && !p.dept) { const d = deptsOf().find(x => x.titles.includes(title)); if (d) p.dept = d.n; } saveUsers(); if (SESSION.id === id) { SESSION = sessionFrom(id) || SESSION; renderWho(); } return true; },
   personnel: () => DATA ? DATA.people.filter(p => p.active !== false).map(p => ({ id: p.id, name: p.name, title: p.title, dept: p.dept || '', planRole: p.planRole || '', planId: p.planId || '', s5: p.s5 || [], user: p.user || '', active: p.active !== false })).concat(DATA.people.filter(p => p.active === false && p.planRole).map(p => ({ id: p.id, name: p.name, title: p.title, planRole: p.planRole, planId: p.planId || '', s5: [], active: false }))) : [],
   /** Planlama'daki eski personel bir kez ortak listeye alınır (aynı ad varsa görevi eşlenir) */
   importPlanPeople(list) {
@@ -529,7 +565,7 @@ const TABS = [
 ];
 /* Ayarlar alt bölümleri */
 const SUBS = [
-  ['kisi', 'Personel ve kullanıcılar', null, null], ['test', 'Test Merkezi ayarları', 'test', 'settings'], ['fat', 'FAT ayarları', 'kalite', 'fatset'],
+  ['kisi', 'Organizasyon ve yetkiler', null, null], ['test', 'Test Merkezi ayarları', 'test', 'settings'], ['fat', 'FAT ayarları', 'kalite', 'fatset'],
   ['cal', 'Kalibrasyon ayarları', 'kalite', 'calset'], ['s5', '5S alanları ve personel', 's5', 'set'], ['proses', 'Proses Kontrol ayarları', 'proses', 'set'], ['yedek', 'Yedek / geri yükle', null, null], ['hata', 'Hata kayıtları', null, null], ['plan', 'Planlama ayarları', 'plan', ['ayar', 'tanim']],
 ];
 let SUB = 'kisi'; try { SUB = sessionStorage.getItem('tms-hub-sub') || 'kisi'; } catch (e) {}
@@ -790,10 +826,130 @@ function diskCard() { const d = DISK; if (!d) return '<div class="card" style="m
     <div style="display:flex;height:22px;border-radius:8px;overflow:hidden;margin:12px 0;gap:1px;background:rgba(127,127,127,.22)">${bar}</div>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px 18px">${S.map(([n, v, c, x]) => `<div style="display:flex;gap:8px;align-items:center"><span style="width:12px;height:12px;border-radius:3px;background:${c};flex-shrink:0"></span><span style="flex:1">${n}<br><span class="muted" style="font-size:12px">${x}</span></span><b>${gb(v)}</b></div>`).join('')}</div>
     <p class="muted" style="font-size:12px;margin:10px 0 0">Klasör: ${esc(d.path || '')}</p></div>`; }
+/* ===================== Ayarlar › Organizasyon ve yetkiler ===================== */
+let OSEL = null, OPW = false;
+const PN = { e: 'Düzenler', v: 'Görür', n: 'Görmez' };
+function orgSave(msg) { applyOrg(); saveUsers(); if (SESSION && SESSION.role !== 'guest') { const ns = sessionFrom(SESSION.id); if (ns) { SESSION = ns; renderWho(); renderNav(); } } if (msg) toast(msg); }
+function orgDesc(id) { const P = ORGP() || [], out = []; const walk = k => P.filter(x => x.parent === k).forEach(x => { out.push(x.id); walk(x.id); }); walk(id); return out; }
+function renderOrg(el) {
+  const adm = SESSION.role === 'admin', P = ORGP(), y = el.scrollTop, wy = window.scrollY;
+  if (!P) { el.innerHTML = `<div class="card" style="max-width:860px"><h2 style="margin-top:0">Organizasyon ve yetkiler</h2><p>Yetkiler artık organizasyon şemasındaki <b>pozisyonlara (unvan kartlarına)</b> verilir; kişi bir pozisyona atanır, yetkisini oradan alır. Şema henüz kurulmadı.</p>
+    ${adm ? `<p class="muted">“Kur” deyince bugünkü birimler, unvanlar ve birim yetkilerinden şema hazırlanır, herkes kendi unvanının kartına yerleşir. Kişiye özel yapılmış farklar ekranda listelenir.</p><button class="btnA pri" id="orgInit">Şemayı mevcut ayarlardan kur</button>` : '<p class="muted">Şemayı yönetici kurar.</p>'}</div>`;
+    if ($('orgInit')) $('orgInit').onclick = () => { const n = orgSeed(); OSEL = null; orgSave('Organizasyon şeması kuruldu' + (n.length ? ' · ' + n.length + ' not' : '') + '.'); renderAyar(); }; return; }
+  const ppl = DATA.people, pp = k => ppl.filter(p => p.pos === k), un = ppl.filter(p => !posById(p.pos));
+  const chip = p => `<span class="ogc${p.active === false ? ' off' : ''}${OSEL && OSEL.t === 'per' && OSEL.id === p.id ? ' sel' : ''}" data-ogper="${p.id}" draggable="${adm}" title="${esc(p.user ? 'kullanıcı adı: ' + p.user : 'hesap yok')}">${esc(p.name)}${acctOf(p) === 'admin' ? ' <i>yönetici</i>' : acctOf(p) === 'none' ? ' <i>hesap yok</i>' : ''}</span>`;
+  const card = x => { const L = pp(x.id), k = x.kadro || 0, empty = Math.max(0, k - L.length), kids = P.filter(c => c.parent === x.id), sel = OSEL && OSEL.t === 'pos' && OSEL.id === x.id;
+    const nE = PERM_TABS.filter(([t]) => (x.tabs || {})[t] === 'e').length, nV = PERM_TABS.filter(([t]) => (x.tabs || {})[t] === 'v').length;
+    return `<div class="ogn"><div class="ogk${sel ? ' sel' : ''}" data-ogpos="${x.id}" draggable="${adm}"><div class="ogh"><b>${esc(x.tr || x.en)}</b>${x.en && x.en !== x.tr ? `<span class="u">${esc(x.en)}</span>` : ''}
+      <span class="ogt">${x.admin ? '<em class="a">yönetici</em>' : `<em>${nE} düzenler · ${nV} görür</em>`}${(x.x || {}).s5lead ? '<em class="g">5S lider</em>' : ''}${(x.pk || {}).dir ? '<em class="g">direkt onay</em>' : ''}${k ? `<em class="${L.length < k ? 'w' : ''}">kadro ${L.length}/${k}</em>` : ''}</span>
+      ${adm ? `<span class="ogb"><button data-ogadd="${x.id}" title="Altına pozisyon ekle">＋</button><button data-ogup="${x.id}" title="Yukarı">↑</button><button data-ogdn="${x.id}" title="Aşağı">↓</button></span>` : ''}</div>
+      <div class="ogp">${L.map(chip).join('')}${'<span class="ogc e">boş</span>'.repeat(empty)}${!L.length && !k ? '<span class="u">kimse yok</span>' : ''}</div></div>
+      ${kids.length ? `<div class="ogs">${kids.map(card).join('')}</div>` : ''}</div>`; };
+  const roots = P.filter(x => !x.parent || !posById(x.parent));
+  let side = '<div class="muted" style="padding:8px">Bir pozisyona (unvan kartı) tıklayın: yetkileri burada açılır. Bir isme tıklayın: kullanıcı adı, şifre ve hesabı burada açılır.<br><br>Sürükle-bırak: kartı başka kartın üstüne bırakırsanız onun altına geçer; ismi bir karta bırakırsanız kişi o pozisyona geçer.</div>';
+  if (OSEL && OSEL.t === 'pos' && posById(OSEL.id)) { const x = posById(OSEL.id), D = new Set(orgDesc(x.id)), dis = adm ? '' : 'disabled';
+    side = `<h3 style="margin:0 0 6px">${esc(x.tr || x.en)}</h3><div class="u" style="margin-bottom:10px">${pp(x.id).length} kişi · yetkiler bu karttaki herkese geçerli</div>
+      <div class="ogf"><label>Türkçe ad<input data-ox="tr" value="${esc(x.tr || '')}" ${dis}></label><label>İngilizce unvan (raporlarda)<input data-ox="en" value="${esc(x.en || '')}" ${dis}></label>
+      <label>Birim<input data-ox="dept" list="ogDl" value="${esc(x.dept || '')}" ${dis}></label><label>Kadro (kişi)<input data-ox="kadro" type="number" min="0" value="${x.kadro || 0}" ${dis}></label>
+      <label style="grid-column:1/-1">Üst pozisyon<select data-ox="parent" ${dis}><option value="">— en üst —</option>${P.filter(q => q.id !== x.id && !D.has(q.id)).map(q => `<option value="${q.id}"${q.id === x.parent ? ' selected' : ''}>${esc(q.tr || q.en)}</option>`).join('')}</select></label></div>
+      <datalist id="ogDl">${[...new Set(deptsOf().map(d => d.n).concat(P.map(q => q.dept)).filter(Boolean))].map(d => `<option value="${esc(d)}">`).join('')}</datalist>
+      <label class="ogx"><input type="checkbox" data-oxb="admin" ${x.admin ? 'checked' : ''} ${dis}> <b>Yönetici</b> — her şeyi görür ve düzenler, ayarları yönetir</label>
+      ${x.admin ? '' : `<h4>Sekmeler</h4><div class="ogtab">${PERM_TABS.map(([k, n]) => { const v = (x.tabs || {})[k] || 'n', sb = (x.sub || {})[k] || {};
+        return `<div class="ogr"><span>${esc(n)}</span><span class="seg3">${['n', 'v', 'e'].map(o => `<button data-oxt="${k}|${o}" class="${v === o ? 'on ' + o : ''}" ${dis}>${PN[o]}</button>`).join('')}</span>${v === 'e' ? `<span class="u"><label><input type="checkbox" data-oxs="${k}|a" ${sb.a === false ? '' : 'checked'} ${dis}> ekler</label> <label><input type="checkbox" data-oxs="${k}|d" ${sb.d === false ? '' : 'checked'} ${dis}> siler</label></span>` : ''}</div>`; }).join('')}</div>
+      <h4>Punch hakları</h4><div class="ogchk">${PK_RIGHTS.map(([k, n]) => `<label><input type="checkbox" data-oxp="${k}" ${(x.pk || {})[k] ? 'checked' : ''} ${dis}> ${esc(n)}</label>`).join('')}</div>`}
+      <h4>Ek görevler</h4><div class="ogchk"><label><input type="checkbox" data-oxx="s5lead" ${(x.x || {}).s5lead ? 'checked' : ''} ${dis}> 5S takım lideri (bütün 5S aksiyonlarını görür, atar)</label></div>
+      ${adm ? `<h4>Diğer</h4><div class="rowA" style="gap:6px;flex-wrap:wrap"><select class="inA" id="ogCopy" style="max-width:220px"><option value="">Yetkileri şuradan kopyala…</option>${P.filter(q => q.id !== x.id).map(q => `<option value="${q.id}">${esc(q.tr || q.en)}</option>`).join('')}</select>
+        <button class="btnA" data-ogadd="${x.id}">＋ Altına pozisyon</button><button class="btnA" id="ogNewP">＋ Bu karta kişi</button><button class="btnA" style="color:#b42318" id="ogDel">Pozisyonu sil</button></div>` : ''}`; }
+  if (OSEL && OSEL.t === 'per') { const p = ppl.find(q => q.id === OSEL.id); if (p) { const x = posById(p.pos), a = acctOf(p), dis = adm ? '' : 'disabled', T = x && x.admin || a === 'admin' ? null : x ? x.tabs || {} : {};
+    side = `<h3 style="margin:0 0 6px">${esc(p.name)}</h3><div class="u" style="margin-bottom:10px">${x ? esc(x.tr || x.en) : 'pozisyonu yok'}</div>
+      <div class="ogf"><label style="grid-column:1/-1">Ad soyad<input data-opf="name" value="${esc(p.name)}" ${dis}></label>
+      <label style="grid-column:1/-1">Pozisyon (unvan kartı)<select data-opf="pos" ${dis}><option value="">— pozisyonu yok (yetkisiz) —</option>${P.map(q => `<option value="${q.id}"${q.id === p.pos ? ' selected' : ''}>${esc(q.tr || q.en)}</option>`).join('')}</select></label>
+      <label>Hesap<select data-opf="acct" ${dis}><option value="none"${a === 'none' ? ' selected' : ''}>Giriş yok</option><option value="user"${a === 'user' ? ' selected' : ''}>Kullanıcı (yetkiler pozisyondan)</option><option value="admin"${a === 'admin' ? ' selected' : ''}>Yönetici (her şey)</option></select></label>
+      <label>Kullanıcı adı<input data-opf="user" value="${esc(p.user || '')}" autocomplete="off" spellcheck="false" ${dis}></label>
+      <label>Planlama görevi<select data-opf="planRole" ${dis}>${PLAN_R.map(([k, n]) => `<option value="${k}"${(p.planRole || '') === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+      <label class="ogx" style="align-self:end"><input type="checkbox" data-opf="active" ${p.active !== false ? 'checked' : ''} ${dis}> Aktif (çalışıyor)</label></div>
+      ${adm ? `<div style="margin:6px 0 10px"><b>Şifre:</b> ${p.pass ? '✓ belirlendi' : '<span style="color:#b42318">yok</span>'} ${OPW ? `<input id="ogPw" class="inA" placeholder="yeni şifre" autocomplete="off" style="max-width:160px"> <button class="btnA pri" id="ogPwS">Kaydet</button>` : `<button class="btnA" id="ogPwO">${p.pass ? 'Değiştir' : 'Şifre belirle'}</button>`}</div>` : ''}
+      <h4>Yetkileri <span class="u">(pozisyondan gelir; değiştirmek için pozisyon kartına tıklayın)</span></h4>
+      ${a === 'none' ? '<p class="u">Hesabı yok: giriş yapamaz.</p>' : !T ? '<p><b>Yönetici:</b> her şeyi görür ve düzenler.</p>' : `<div class="ogsum"><div><b>Düzenler:</b> ${PERM_TABS.filter(([k]) => T[k] === 'e').map(t => t[1]).join(', ') || '—'}</div><div><b>Görür:</b> ${PERM_TABS.filter(([k]) => T[k] === 'v').map(t => t[1]).join(', ') || '—'}</div><div><b>Punch:</b> ${PK_RIGHTS.filter(([k]) => (x && x.pk || {})[k]).map(t => t[1]).join(', ') || '—'}</div>${x && (x.x || {}).s5lead ? '<div><b>Ek:</b> 5S takım lideri</div>' : ''}</div>`}
+      ${adm && p.id !== SESSION.id ? `<button class="btnA" style="color:#b42318;margin-top:12px" id="ogPDel" data-pdel="${p.id}">Personeli sil</button>` : ''}`; } }
+  const notes = (DATA.org.notes || []);
+  el.innerHTML = `<style>
+    .ogw{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:16px;align-items:start}@media(max-width:1000px){.ogw{grid-template-columns:1fr}}
+    .ogs{margin-left:22px;padding-left:12px;border-left:2px solid #d6dde5}.ogn{margin:6px 0}
+    .ogk{background:#fff;border:1px solid #d6dde5;border-radius:10px;padding:8px 10px;cursor:pointer;max-width:640px}.ogk:hover{border-color:#0b5c9e}.ogk.sel{border-color:#0b5c9e;box-shadow:0 0 0 2px #0b5c9e33}.ogk.drop{background:#e6f0f8;border-style:dashed}
+    .ogh{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.ogh .u{font-size:11.5px}.ogt{display:flex;gap:4px;flex-wrap:wrap}.ogt em{font-style:normal;font-size:11px;background:#eef2f6;color:#46525e;border-radius:6px;padding:1px 6px}.ogt em.a{background:#fde68a;color:#7a4a00}.ogt em.g{background:#dcfce7;color:#166534}.ogt em.w{background:#fee2e2;color:#991b1b}
+    .ogb{margin-left:auto;display:flex;gap:2px}.ogb button{border:1px solid #d6dde5;background:#fff;border-radius:6px;width:26px;height:24px;cursor:pointer;font-weight:700;color:#0b2545}
+    .ogp{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}.ogc{background:#e6f0f8;color:#0b2545;border-radius:8px;padding:3px 9px;font-size:13px;font-weight:600;cursor:pointer}.ogc i{font-style:normal;font-weight:400;font-size:11px;color:#667}.ogc.sel{background:#0b5c9e;color:#fff}.ogc.sel i{color:#dbeafe}.ogc.off{opacity:.5;text-decoration:line-through}.ogc.e{background:transparent;border:1px dashed #aab4bf;color:#8a94a0;font-weight:400;cursor:default}
+    .ogside{min-width:0;box-sizing:border-box;position:sticky;top:12px;background:#fff;border:1px solid #d6dde5;border-radius:12px;padding:14px;max-height:calc(100vh - 140px);overflow:auto}.ogside h4{margin:14px 0 6px;font-size:13px;color:#0b2545}
+    .ogf{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ogf label{display:flex;flex-direction:column;font-size:12px;color:#46525e;gap:3px}.ogf input,.ogf select{width:100%;box-sizing:border-box;min-width:0;font:inherit;font-size:14px;padding:6px 8px;border:1px solid #c9d3dd;border-radius:8px;color:#0f1c2a}
+    .ogx{display:flex;gap:6px;align-items:center;font-size:13.5px;margin-top:8px}.ogr{display:flex;gap:8px;align-items:center;padding:3px 0;flex-wrap:wrap}.ogr>span:first-child{width:120px;font-size:13px}
+    .seg3{display:inline-flex;border:1px solid #c9d3dd;border-radius:8px;overflow:hidden}.seg3 button{border:0;background:#fff;padding:3px 8px;font:inherit;font-size:12px;cursor:pointer;color:#46525e}.seg3 button.on.e{background:#166534;color:#fff}.seg3 button.on.v{background:#0b5c9e;color:#fff}.seg3 button.on.n{background:#8a94a0;color:#fff}
+    .ogchk{display:flex;flex-direction:column;gap:4px;font-size:13px}.ogsum{font-size:13px;display:flex;flex-direction:column;gap:4px;background:#f6f8fa;border-radius:8px;padding:8px}
+    .ogun{background:#fff;border:1px dashed #aab4bf;border-radius:10px;padding:8px 10px;margin-bottom:12px}.ogun.drop{background:#fff7e6}
+  </style>
+  <div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;margin-bottom:8px"><h2 style="margin:0">Organizasyon ve yetkiler</h2><span class="muted">Yetkiler pozisyonlara verilir; kişi hangi karttaysa o yetkiyi alır.</span><span style="flex:1"></span>${adm ? '<button class="btnA" id="ogRoot">＋ En üste pozisyon</button>' : ''}</div>
+  ${notes.length ? `<details class="card" style="margin-bottom:10px;border:2px solid #f59e0b"><summary><b>Geçiş notları (${notes.length})</b> — eski ayarlardan farklı olanlar; kontrol edin</summary><ul style="font-size:13px">${notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>${adm ? '<button class="btnA" id="ogNotes">Kontrol ettim, notları kaldır</button>' : ''}</details>` : ''}
+  <div class="ogw"><div><div class="ogun" data-ogun="1"><b>Pozisyonu olmayan personel (${un.length})</b> <span class="u">— yetkisi yok; bir karta sürükleyin</span><div class="ogp">${un.map(chip).join('') || '<span class="u">yok</span>'}</div>
+    ${adm ? `<div class="rowA" style="margin-top:8px;gap:6px"><input class="inA" id="ogNewN" placeholder="Yeni personel: ad soyad" style="max-width:240px"><button class="btnA pri" id="ogNewB">＋ Personel ekle</button></div>` : ''}</div>
+    ${roots.map(card).join('')}</div><div class="ogside">${side}</div></div>`;
+  window.scrollTo(0, wy);
+  /* ---- olaylar ---- */
+  const sel = o => { OSEL = o; OPW = false; renderAyar(); };
+  el.querySelectorAll('[data-ogpos]').forEach(c => c.addEventListener('click', e => { if (e.target.closest('[data-ogper],button')) return; sel({ t: 'pos', id: c.dataset.ogpos }); }));
+  el.querySelectorAll('[data-ogper]').forEach(c => c.addEventListener('click', e => { e.stopPropagation(); sel({ t: 'per', id: c.dataset.ogper }); }));
+  if (!adm) return;
+  const mk = par => { const q = par ? posById(par) : null, x = { id: orgSlug(), tr: 'Yeni pozisyon', en: '', parent: par || '', kadro: 0, dept: q ? q.dept : '', admin: false, tabs: q ? Object.assign({}, q.tabs) : {}, sub: q ? JSON.parse(JSON.stringify(q.sub || {})) : {}, pk: q ? Object.assign({}, q.pk) : {}, x: {} }; DATA.org.pos.push(x); orgSave('Yeni pozisyon eklendi' + (q ? ' (yetkileri “' + (q.tr || q.en) + '” kartından kopyalandı)' : '') + '.'); sel({ t: 'pos', id: x.id }); setTimeout(() => { const i = el.querySelector('[data-ox="tr"]'); if (i) { i.focus(); i.select(); } }, 50); };
+  el.querySelectorAll('[data-ogadd]').forEach(b => b.onclick = e => { e.stopPropagation(); mk(b.dataset.ogadd); });
+  if ($('ogRoot')) $('ogRoot').onclick = () => mk('');
+  const mv = (id, d) => { const A = DATA.org.pos, x = posById(id), sib = A.filter(q => (q.parent || '') === (x.parent || '')), i = sib.indexOf(x), j = i + d; if (j < 0 || j >= sib.length) return; const ia = A.indexOf(x), ib = A.indexOf(sib[j]); [A[ia], A[ib]] = [A[ib], A[ia]]; orgSave(); renderAyar(); };
+  el.querySelectorAll('[data-ogup]').forEach(b => b.onclick = e => { e.stopPropagation(); mv(b.dataset.ogup, -1); });
+  el.querySelectorAll('[data-ogdn]').forEach(b => b.onclick = e => { e.stopPropagation(); mv(b.dataset.ogdn, 1); });
+  if ($('ogNotes')) $('ogNotes').onclick = () => { DATA.org.notes = []; orgSave(); renderAyar(); };
+  if ($('ogNewB')) $('ogNewB').onclick = () => { const n = $('ogNewN').value.trim(); if (!n) { $('ogNewN').focus(); return; } const p = { id: 'p' + Date.now().toString(36), name: n, user: '', pass: '', role: 'none', acct: 'none', pos: '', active: true }; DATA.people.push(p); orgSave(n + ' eklendi; bir pozisyona sürükleyin.'); sel({ t: 'per', id: p.id }); };
+  /* sürükle-bırak */
+  let drag = null;
+  el.querySelectorAll('[data-ogpos]').forEach(c => { c.addEventListener('dragstart', e => { if (e.target.closest('[data-ogper]')) return; drag = { t: 'pos', id: c.dataset.ogpos }; e.dataTransfer.effectAllowed = 'move'; e.stopPropagation(); });
+    c.addEventListener('dragover', e => { if (!drag) return; e.preventDefault(); c.classList.add('drop'); }); c.addEventListener('dragleave', () => c.classList.remove('drop'));
+    c.addEventListener('drop', e => { e.preventDefault(); c.classList.remove('drop'); if (!drag) return; const to = c.dataset.ogpos;
+      if (drag.t === 'per') { const p = DATA.people.find(q => q.id === drag.id); if (p && p.pos !== to) { p.pos = to; orgSave(p.name + ' → ' + (posById(to).tr || posById(to).en)); renderAyar(); } }
+      else if (drag.id !== to && !orgDesc(drag.id).includes(to)) { const x = posById(drag.id); x.parent = to; orgSave((x.tr || x.en) + ' → ' + (posById(to).tr || posById(to).en) + ' altına taşındı'); renderAyar(); } drag = null; }); });
+  el.querySelectorAll('[data-ogper]').forEach(c => c.addEventListener('dragstart', e => { drag = { t: 'per', id: c.dataset.ogper }; e.dataTransfer.effectAllowed = 'move'; e.stopPropagation(); }));
+  const U = el.querySelector('[data-ogun]'); U.addEventListener('dragover', e => { if (drag && drag.t === 'per') { e.preventDefault(); U.classList.add('drop'); } }); U.addEventListener('dragleave', () => U.classList.remove('drop'));
+  U.addEventListener('drop', e => { e.preventDefault(); U.classList.remove('drop'); if (drag && drag.t === 'per') { const p = DATA.people.find(q => q.id === drag.id); if (p) { p.pos = ''; orgSave(p.name + ': pozisyondan çıkarıldı (yetkisiz).'); renderAyar(); } } drag = null; });
+  /* pozisyon paneli */
+  const X = OSEL && OSEL.t === 'pos' ? posById(OSEL.id) : null;
+  if (X) {
+    el.querySelectorAll('[data-ox]').forEach(i => i.addEventListener('change', () => { const f = i.dataset.ox; let v = i.value.trim(); if (f === 'kadro') v = Math.max(0, parseInt(v, 10) || 0); if (f === 'tr' && !v) { i.value = X.tr; return; } X[f] = v; orgSave(); renderAyar(); }));
+    el.querySelectorAll('[data-oxb]').forEach(i => i.addEventListener('change', () => { X[i.dataset.oxb] = i.checked; orgSave((X.tr || X.en) + (i.checked ? ': yönetici yetkisi verildi.' : ': yönetici yetkisi kaldırıldı.')); renderAyar(); }));
+    el.querySelectorAll('[data-oxt]').forEach(b => b.onclick = () => { const [k, o] = b.dataset.oxt.split('|'); X.tabs = Object.assign({}, X.tabs, { [k]: o }); orgSave(); renderAyar(); });
+    el.querySelectorAll('[data-oxs]').forEach(i => i.addEventListener('change', () => { const [k, r] = i.dataset.oxs.split('|'); X.sub = Object.assign({}, X.sub); X.sub[k] = Object.assign({}, X.sub[k] || {}, { [r]: i.checked }); orgSave(); }));
+    el.querySelectorAll('[data-oxp]').forEach(i => i.addEventListener('change', () => { X.pk = Object.assign({}, X.pk, { [i.dataset.oxp]: i.checked ? 1 : 0 }); orgSave(); renderAyar(); }));
+    el.querySelectorAll('[data-oxx]').forEach(i => i.addEventListener('change', () => { X.x = Object.assign({}, X.x, { [i.dataset.oxx]: i.checked }); orgSave(); renderAyar(); }));
+    if ($('ogCopy')) $('ogCopy').onchange = () => { const q = posById($('ogCopy').value); if (!q) return; X.tabs = Object.assign({}, q.tabs); X.sub = JSON.parse(JSON.stringify(q.sub || {})); X.pk = Object.assign({}, q.pk); X.admin = !!q.admin; orgSave('Yetkiler “' + (q.tr || q.en) + '” kartından kopyalandı.'); renderAyar(); };
+    if ($('ogNewP')) $('ogNewP').onclick = () => { const i = document.createElement('input'); i.className = 'inA'; i.placeholder = 'Ad soyad, Enter'; i.style.maxWidth = '220px'; $('ogNewP').replaceWith(i); i.focus();
+      i.onkeydown = e => { if (e.key !== 'Enter') return; const v = i.value.trim(); if (!v) return; const p = { id: 'p' + Date.now().toString(36), name: v, user: '', pass: '', role: 'none', acct: 'none', pos: X.id, active: true }; DATA.people.push(p); orgSave(v + ' “' + (X.tr || X.en) + '” kartına eklendi.'); sel({ t: 'per', id: p.id }); }; };
+    if ($('ogDel')) $('ogDel').onclick = () => { if (pp(X.id).length) { toast('Önce bu karttaki kişileri başka karta taşıyın.', 'bad'); return; } for (const c of DATA.org.pos) if (c.parent === X.id) c.parent = X.parent || ''; DATA.org.pos = DATA.org.pos.filter(q => q !== X); OSEL = null; orgSave((X.tr || X.en) + ' silindi; alt kartları bir üste çıktı.'); renderAyar(); };
+  }
+  /* kişi paneli */
+  const Pp = OSEL && OSEL.t === 'per' ? DATA.people.find(q => q.id === OSEL.id) : null;
+  if (Pp) {
+    el.querySelectorAll('[data-opf]').forEach(i => i.addEventListener('change', () => { const f = i.dataset.opf; let v = f === 'active' ? i.checked : i.value.trim();
+      if (f === 'name' && !v) { i.value = Pp.name; return; }
+      if (f === 'user' && v && DATA.people.some(q => q.id !== Pp.id && q.user && q.user.toLocaleLowerCase('tr') === v.toLocaleLowerCase('tr'))) { toast('Bu kullanıcı adı başka birinde kullanılıyor.', 'bad'); i.value = Pp.user || ''; return; }
+      if (f === 'acct' && acctOf(Pp) === 'admin' && v !== 'admin' && admins().filter(q => q.id !== Pp.id).length === 0) { toast('En az bir yönetici kalmalı.', 'bad'); renderAyar(); return; }
+      if (f === 'acct' && Pp.id === SESSION.id && v !== 'admin') { toast('Kendi yönetici hesabınızı buradan düşüremezsiniz.', 'bad'); renderAyar(); return; }
+      Pp[f] = v; if (f === 'acct' && v !== 'none' && (!Pp.user || !Pp.pass)) { if (!Pp.user) Pp.user = suggestUser(Pp.name); toast('Giriş yapabilmesi için şifre de belirleyin (kullanıcı adı: ' + Pp.user + ').'); }
+      orgSave(); if (f !== 'name') renderAyar(); }));
+    if ($('ogPwO')) $('ogPwO').onclick = () => { OPW = true; renderAyar(); setTimeout(() => $('ogPw') && $('ogPw').focus(), 30); };
+    if ($('ogPwS')) $('ogPwS').onclick = async () => { const v = $('ogPw').value; if (!v) { toast('Şifre boş olamaz.', 'bad'); return; } Pp.pass = await hashPw(v); if (!Pp.user) Pp.user = suggestUser(Pp.name); if (acctOf(Pp) === 'none') Pp.acct = 'user'; OPW = false; orgSave(Pp.name + ' için şifre belirlendi (kullanıcı adı: ' + Pp.user + ').'); renderAyar(); };
+    if ($('ogPDel')) $('ogPDel').onclick = () => { delPerson(Pp.id); if (!DATA.people.some(q => q.id === Pp.id)) { OSEL = null; renderAyar(); } };
+  }
+}
 function renderAyar() {
   const el = $('pg-ayar'); if (!SESSION) return;
   if (SUB === 'yedek') { renderYedek(el); return; }
   if (SUB === 'hata') { renderHata(el); return; }
+  if (SUB === 'kisi' || !SUB) { renderOrg(el); return; }
   const R = SESSION.role, adm = R === 'admin', edit = adm;   // personel ve unvanları yalnız yönetici değiştirir
   const dsel = (p) => `<select data-pf="dept" data-id="${p.id}" ${edit ? '' : 'disabled'}><option value="">—</option>${deptsOf().map(d => `<option${p.dept === d.n ? ' selected' : ''}>${esc(d.n)}</option>`).join('')}</select>`;
   const tsel = (p) => { const d = deptsOf().find(x => x.n === p.dept), L = d ? d.titles : DATA.titles; return `<select data-pf="title" data-id="${p.id}" ${edit ? '' : 'disabled'}><option value="">—</option>${L.map(t => `<option${p.title === t ? ' selected' : ''}>${esc(t)}</option>`).join('')}${p.title && !L.includes(p.title) ? `<option selected>${esc(p.title)}</option>` : ''}</select>`; };
