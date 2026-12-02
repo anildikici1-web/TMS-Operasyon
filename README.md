@@ -7,7 +7,8 @@ Tek bir HTML dosyası olarak derlenir ve sunucuda (phytonsrv, `tms-test` servisi
 
 | Yol | İçerik | Sahibi |
 |---|---|---|
-| `apps/plan.html` | Planlama, Etiket, Haftalık plan, **Punch** (şimdilik bu dosyada) | Planlama (Punch kısmı: Üretim) |
+| `apps/plan.html` | Planlama, Etiket, Haftalık plan | Planlama |
+| `apps/plan.html` içindeki **Punch** bölümü (`müşteri punch'ları (FAT)` ve `PUNCH sayfası` başlıklı kısımlar, ~2250. satırdan itibaren) | Punch: bütün birimlerin ortak ekranı; seri no ve projeleri plandan okuduğu için bu dosyada durur | **Ortak — Anıl Dikici** (birimler Issue ile ister) |
 | `src/proses/` → `apps/proses.html` | Proses Kontrol formları (`apps/proses.html` elle düzenlenmez, `src/proses/mk.py` üretir) | Üretim |
 | `apps/test.html` | Test Merkezi, CoolZone | Kalite |
 | `apps/kalite.html` | FAT, Kalibrasyon | Kalite |
@@ -19,7 +20,7 @@ Tek bir HTML dosyası olarak derlenir ve sunucuda (phytonsrv, `tms-test` servisi
 | `tools/`, `build.sh` | Derleme | Anıl Dikici |
 | `tests/` | Tarayıcı testleri (Playwright) | herkes |
 
-**Kural:** Her birim yalnız kendi dosyasını değiştirir. Çekirdeğe, sunucuya veya başka birimin dosyasına bir şey gerekiyorsa
+**Kural:** Her birim yalnız kendi dosyasını değiştirir. Punch ortak bölümdür: Planlama kendi dosyasında çalışırken Punch kısmına dokunmaz. Çekirdeğe, sunucuya veya başka birimin dosyasına bir şey gerekiyorsa
 GitHub'da *Issue* açılır; değişikliği sahibi yapar.
 
 ## Nasıl çalışılır (her değişiklik için)
