@@ -1,0 +1,12 @@
+const { chromium } = require('playwright'); const S=process.argv[2];
+(async()=>{ const b=await chromium.launch(); const pg=await b.newPage({viewport:{width:1400,height:900}}); const E=[]; pg.on('pageerror',e=>E.push(e.message)); pg.on('response',r=>{ if(r.status()>=400) E.push(r.status()+' '+r.url().slice(0,120)); });
+ await pg.goto('http://127.0.0.1:8099/'); await pg.waitForTimeout(1200); await pg.fill('#u','adikici'); await pg.fill('#p','1'); await pg.click('button[type=submit]'); await pg.waitForTimeout(8000);
+ await pg.evaluate(()=>showTab('home')); await pg.waitForTimeout(800); console.log('tiles', (await pg.locator('.hmT b').allInnerTexts()).join('|'));
+ await pg.locator('[data-home="ur"]').click(); await pg.waitForTimeout(5000); console.log('tab', await pg.evaluate(()=>TAB), 'brand', await pg.locator('#brandT').innerText(), 'nav', (await pg.locator('#nav').innerText()).replace(/\n/g,'|'));
+ const f=await (await pg.$('#f-imalat')).contentFrame(); console.log('host', await f.evaluate(()=>document.documentElement.classList.contains('tmshost')), 'who', await f.locator('#userBox').innerText().catch(()=>'-'));
+ await pg.screenshot({path:S+'/im1.png'});
+ await f.locator('#tabProj').click(); await pg.waitForTimeout(800); await f.locator('#ayarBtn').click(); await pg.waitForTimeout(800); const me=await pg.evaluate(()=>SESSION.id); await f.selectOption(`[data-imr="${me}"]`,'lider'); await f.click('#imSave'); await pg.waitForTimeout(1500);
+ console.log('who2', await f.locator('#userBox').innerText());
+ const st=await pg.evaluate(async()=>{ const a=await TMSSTORE('imalat').all(); return Object.keys(a).join(',')+' :: '+JSON.stringify(a['kv:imcfg']); }); console.log('store', st);
+ await pg.screenshot({path:S+'/im2.png'});
+ console.log(E.slice(0,5)); await b.close(); })();
