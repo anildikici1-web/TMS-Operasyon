@@ -937,7 +937,8 @@ const DESIGN = [
   ['sh', { tr: 'Kızgınlık (superheat)', en: 'Superheat' }, 'dT'],
   ['tIndoor', { tr: 'İç ortam sıcaklığı', en: 'Indoor temperature' }, 'T'],
   ['tOutdoor', { tr: 'Dış ortam sıcaklığı', en: 'Outdoor temperature' }, 'T'],
-  ['airFlow', { tr: 'Hava debisi', en: 'Air flow' }, 'Va'],
+  ['airFlow', { tr: 'Evaporatör hava debisi', en: 'Evaporator air flow' }, 'Va'],
+  ['cdAirFlow', { tr: 'Kondenser hava debisi', en: 'Condenser air flow' }, 'Va'],
   ['evWin', { tr: 'Evaporatör su giriş sıcaklığı', en: 'Evaporator water inlet temperature' }, 'T'],
   ['evWout', { tr: 'Evaporatör su çıkış sıcaklığı', en: 'Evaporator water outlet temperature' }, 'T'],
   ['waterFlow', { tr: 'Evaporatör su debisi', en: 'Evaporator water flow' }, 'Vw'],
@@ -950,9 +951,9 @@ const DESIGN = [
   ['qHeat', { tr: 'Isıtma kapasitesi', en: 'Heating capacity' }, 'Q'],
 ];
 // tasarım değerinin karşılaştırıldığı ölçüm (sistem bazında)
-const DESIGN_VS = { tCond: 'tCond', tEvap: 'tEvap', sc: 'sc', sh: 'sh', tIndoor: 'tIn', tOutdoor: 'cIn', airFlow: 'flow', waterFlow: 'wFlow', evWin: 'wIn', evWout: 'wOut', cdWin: 'cIn', cdWout: 'cOut', cdWFlow: 'cwFlow', qCool: 'qCool', qHeat: 'qHeat', bp: 'bp' };
+const DESIGN_VS = { tCond: 'tCond', tEvap: 'tEvap', sc: 'sc', sh: 'sh', tIndoor: 'tIn', tOutdoor: 'cIn', airFlow: 'flow', cdAirFlow: 'cFlow', waterFlow: 'wFlow', evWin: 'wIn', evWout: 'wOut', cdWin: 'cIn', cdWout: 'cOut', cdWFlow: 'cwFlow', qCool: 'qCool', qHeat: 'qHeat', bp: 'bp' };
 // cihaz geneli ile karşılaştırılan tasarım şartları (diğerleri sistem bazında)
-const DESIGN_DEV = new Set(['tIndoor', 'tOutdoor', 'airFlow', 'waterFlow', 'qCool', 'qHeat', 'evWin', 'evWout', 'cdWin', 'cdWout', 'cdWFlow']);
+const DESIGN_DEV = new Set(['tIndoor', 'tOutdoor', 'airFlow', 'cdAirFlow', 'waterFlow', 'qCool', 'qHeat', 'evWin', 'evWout', 'cdWin', 'cdWout', 'cdWFlow']);
 
 /* ---------------- Kontrol listeleri ----------------
    Yeni liste eklemek için CHECKLISTS dizisine bir nesne ekleyin:
@@ -1957,7 +1958,11 @@ function evalWarnings(calcs, D) {
   // hava debisi tasarıma göre ± tolerans
   if (isNum(T.design.airFlow) && T.design.airFlow > 0 && D.flow != null) {
     const d = (D.flow - T.design.airFlow) / T.design.airFlow * 100;
-    if (Math.abs(d) > Lm.airTol) add('warn', _('Hava debisi tasarımdan ', 'Air flow differs from design by ') + (d > 0 ? '+' : '') + fmt(d, 1) + '% (' + fu(D.flow, 'Va') + ' / ' + fu(T.design.airFlow, 'Va') + ', ' + _('tolerans', 'tolerance') + ' ±' + Lm.airTol + '%)', ['flow']);
+    if (Math.abs(d) > Lm.airTol) add('warn', _('Evaporatör hava debisi tasarımdan ', 'Evaporator air flow differs from design by ') + (d > 0 ? '+' : '') + fmt(d, 1) + '% (' + fu(D.flow, 'Va') + ' / ' + fu(T.design.airFlow, 'Va') + ', ' + _('tolerans', 'tolerance') + ' ±' + Lm.airTol + '%)', ['flow']);
+  }
+  if (isNum(T.design.cdAirFlow) && T.design.cdAirFlow > 0 && D.cFlow != null) {
+    const d = (D.cFlow - T.design.cdAirFlow) / T.design.cdAirFlow * 100;
+    if (Math.abs(d) > Lm.airTol) add('warn', _('Kondenser hava debisi tasarımdan ', 'Condenser air flow differs from design by ') + (d > 0 ? '+' : '') + fmt(d, 1) + '% (' + fu(D.cFlow, 'Va') + ' / ' + fu(T.design.cdAirFlow, 'Va') + ', ' + _('tolerans', 'tolerance') + ' ±' + Lm.airTol + '%)', ['cFlow']);
   }
   // kapasite tasarıma göre ± tolerans (soğutma ve ısıtma ayrı)
   for (const [k, n] of [['qCool', _('Toplam soğutma kapasitesi', 'Total cooling capacity')], ['qHeat', _('Isıtma kapasitesi', 'Heating capacity')]]) {
@@ -2684,7 +2689,7 @@ const CZ_GROWS = [
   [{ tr: 'Evaporatör', en: 'Evaporator' }],
   ['eTin', { tr: 'Hava giriş sıcaklığı', en: 'Air inlet temperature' }, '°C', 1, 'K'],
   ['eRhin', { tr: 'Hava giriş bağıl nemi', en: 'Air inlet RH' }, '%', 0, 'R'],
-  ['eV', { tr: 'Hava debisi', en: 'Air flow' }, 'm³/h', 0, '%'],
+  ['eV', { tr: 'Evaporatör hava debisi', en: 'Evaporator air flow' }, 'm³/h', 0, '%'],
   ['eTout', { tr: 'Hava çıkış sıcaklığı', en: 'Air outlet temperature' }, '°C', 1, 'K'],
   ['eRhout', { tr: 'Hava çıkış bağıl nemi', en: 'Air outlet RH' }, '%', 0, 'R'],
   ['te', { tr: 'Buharlaşma sıcaklığı (Te)', en: 'Evaporating temperature (Te)' }, '°C', 1, 'K'],
@@ -2693,7 +2698,7 @@ const CZ_GROWS = [
   ['eQs', { tr: 'Duyulur soğutma kapasitesi', en: 'Sensible cooling capacity' }, 'kW', 2, '%'],
   [{ tr: 'Kondenser', en: 'Condenser' }],
   ['cTin', { tr: 'Hava giriş sıcaklığı', en: 'Air inlet temperature' }, '°C', 1, 'K'],
-  ['cV', { tr: 'Hava debisi', en: 'Air flow' }, 'm³/h', 0, '%'],
+  ['cV', { tr: 'Kondenser hava debisi', en: 'Condenser air flow' }, 'm³/h', 0, '%'],
   ['cTout', { tr: 'Hava çıkış sıcaklığı', en: 'Air outlet temperature' }, '°C', 1, 'K'],
   ['tc', { tr: 'Yoğuşma sıcaklığı (Tc)', en: 'Condensing temperature (Tc)' }, '°C', 1, 'K'],
   ['sc', { tr: 'Aşırı soğutma (SC)', en: 'Subcooling (SC)' }, 'K', 1, 'K'],
