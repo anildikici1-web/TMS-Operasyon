@@ -1,0 +1,16 @@
+const { chromium } = require('playwright');
+const S='/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/';
+(async()=>{ const b=await chromium.launch(); const pg=await b.newPage({viewport:{width:1400,height:1000}}); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('http://127.0.0.1:8099/'); await pg.waitForTimeout(1500); await pg.fill('#u','adikici'); await pg.fill('#p','1'); await pg.click('button[type=submit]'); await pg.waitForTimeout(10000);
+ await pg.evaluate(()=>showTab('punch')); await pg.waitForTimeout(5000);
+ const f=await (await pg.$('#f-plan')).contentFrame();
+ await f.click('[data-pkst="all"]'); await f.fill('#pkq-qn','P-903'); await pg.waitForTimeout(800);
+ console.log('before', await f.locator('.pkc, .pkcard').first().innerText().catch(()=>'' ).then(t=>t.slice(0,80)));
+ await f.locator('[data-pmedit]').first().click(); await pg.waitForTimeout(800);
+ const cb=f.locator('[data-pesn]'); console.log('serials', await cb.count(), 'checked', await f.locator('[data-pesn]:checked').count());
+ await pg.screenshot({path:S+'pesn.png'});
+ const unc=f.locator('[data-pesn]:not(:checked)').first(); if(await unc.count()) await unc.check();
+ await f.locator('[data-pesn]:checked').last().uncheck();
+ await f.click('[data-pex="ok"]'); await pg.waitForTimeout(1500);
+ console.log('after', (await f.locator('text=P-903').first().locator('xpath=..').innerText()).slice(0,120));
+ console.log(E.slice(0,4)); await b.close(); })();

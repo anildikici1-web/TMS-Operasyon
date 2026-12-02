@@ -1,0 +1,14 @@
+const { chromium } = require('playwright');
+const SP='/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/';
+(async()=>{ const b=await chromium.launch(); const ctx=await b.newContext({viewport:{width:1400,height:1000}}); const pg=await ctx.newPage(); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('file:///home/claude/tmc/dist/TMS_Kalite_Merkezi.html'); await pg.waitForTimeout(1000);
+ await pg.fill('#lu','adikici'); await pg.fill('#lp','1'); await pg.click('.lbtn'); await pg.waitForTimeout(6000);
+ const f=await (await pg.$('#f-test')).contentFrame();
+ await f.evaluate(async()=>{ T.info.serial='S99'; T.info.project='6782'; const c=JSON.parse(JSON.stringify(T)); c.id=uid(); c.run={no:1,name:'Önceki'}; c.elec.vm=[401,399,402]; c.sound.out=77.3; c.prod.setT=22; c.prod.diff=2;
+   c.air.points=[{id:'p1',target:'ev:0',rd:[],flowM:7920}]; await DB.put('tests',c.id,c); });
+ await f.evaluate(()=>startGate()); await f.waitForTimeout(500);
+ console.log(await f.evaluate(()=>document.querySelector('.modal:last-of-type, .mdl:last-child')?.innerText||[...document.querySelectorAll('h3')].map(h=>h.textContent).join('|')));
+ await f.click('#gPrev'); await f.waitForTimeout(800); await pg.screenshot({path:SP+'pv.png'});
+ await f.click('#pvGo'); await f.waitForTimeout(800);
+ console.log(await f.evaluate(()=>JSON.stringify([T.elec.vm,T.sound.out,T.prod.setT,T.prod.diff])));
+ console.log(E.slice(0,3)); await b.close(); })();

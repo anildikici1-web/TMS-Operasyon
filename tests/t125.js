@@ -1,0 +1,12 @@
+const { chromium } = require('playwright');
+const SP='/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/';
+(async()=>{ const b=await chromium.launch(); const ctx=await b.newContext({viewport:{width:1200,height:900}}); const pg=await ctx.newPage(); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('file:///home/claude/tmc/dist/TMS_Kalite_Merkezi.html'); await pg.waitForTimeout(1000);
+ await pg.fill('#lu','adikici'); await pg.fill('#lp','1'); await pg.click('.lbtn'); await pg.waitForTimeout(6000);
+ await pg.click('#nav button[data-t="punch"]'); await pg.waitForTimeout(4000);
+ const f=await (await pg.$('iframe.on')).contentFrame();
+ await f.evaluate(()=>{ const u=unitsAll()[0]; UI.__pka.pr=String(u.pr).trim(); UI.__pk.st='new'; render(); }); await f.waitForTimeout(800);
+ console.log('paste btns', (await f.$$('[data-pkpaste]')).length);
+ await f.evaluate(async()=>{ const c=document.createElement('canvas'); c.width=300;c.height=200; c.getContext('2d').fillStyle='#36c'; c.getContext('2d').fillRect(0,0,300,200); const bl=await new Promise(r=>c.toBlob(r,'image/png')); const dt=new DataTransfer(); dt.items.add(new File([bl],'x.png',{type:'image/png'})); document.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true})); });
+ await f.waitForTimeout(1000); console.log('annotator', !!(await f.$('.pkan')));
+ console.log(E.slice(0,3)); await b.close(); })();

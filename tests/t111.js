@@ -1,0 +1,15 @@
+const { chromium } = require('playwright');
+const SP='/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/';
+(async()=>{ const b=await chromium.launch(); const ctx=await b.newContext({viewport:{width:1400,height:1000}}); const pg=await ctx.newPage(); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('file:///home/claude/tmc/dist/TMS_Kalite_Merkezi.html'); await pg.waitForTimeout(1000);
+ await pg.fill('#lu','adikici'); await pg.fill('#lp','1'); await pg.click('.lbtn'); await pg.waitForTimeout(6000);
+ const tabs=await pg.$$eval('#nav button',x=>x.map(y=>y.dataset.t)); console.log(tabs.join(','));
+ await pg.click('#nav button[data-t="plan"]'); await pg.waitForTimeout(5000);
+ const f=await (await pg.$('iframe.on')).contentFrame();
+ const b64=require('fs').readFileSync(SP+'xl1/plan.xlsx').toString('base64');
+ console.log(await f.evaluate(async b=>{ const u8=Uint8Array.from(atob(b),c=>c.charCodeAt(0)); const p=await parsePlanFile(new File([u8],'plan.xlsx')); applyPlan(p,'test'); return p.rows.length+' / wait '+p.wait.length; }, b64));
+ console.log(await f.evaluate(()=>JSON.stringify(unitsWait().filter(u=>u.pr==='7827'))));
+ await f.evaluate(()=>{ UI.tab='takip'; UI.q='7827'; render(); }); await f.waitForTimeout(800);
+ console.log(await f.evaluate(()=>(document.querySelector('.qmiss')||{}).innerText));
+ await pg.waitForTimeout(1500); console.log(await pg.evaluate(()=>JSON.stringify((TMSHUB.lookup?TMSHUB.lookup():[]).length)));
+ console.log(E.slice(0,3)); await b.close(); })();

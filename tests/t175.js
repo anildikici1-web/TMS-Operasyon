@@ -1,0 +1,12 @@
+const { chromium } = require('playwright');
+const S='/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/';
+(async()=>{ const b=await chromium.launch(); const pg=await b.newPage({viewport:{width:1300,height:1000}}); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('http://127.0.0.1:8099/'); await pg.waitForTimeout(1500); await pg.fill('#u','adikici'); await pg.fill('#p','1'); await pg.click('button[type=submit]'); await pg.waitForTimeout(9000);
+ await pg.evaluate(()=>showTab('punch')); await pg.waitForTimeout(5000); const f=await (await pg.$('#f-plan')).contentFrame();
+ await f.click('[data-pkst="new"]'); await f.fill('#pka-q','6782'); await pg.waitForTimeout(300); await f.click('[data-pkapr="6782"]'); await pg.waitForTimeout(500);
+ console.log('serials', await f.locator('[data-pkasn]').count());
+ await f.locator('[data-pkasn]').nth(0).check(); await pg.waitForTimeout(200); await f.locator('[data-pkasn]').nth(2).check(); await pg.waitForTimeout(200);
+ await f.fill('#pka-tx','Toplu seri test'); await pg.screenshot({path:S+'newpk.png'});
+ await f.click('#pka-add'); await pg.waitForTimeout(1500);
+ await f.click('[data-pkst="open"]'); await f.fill('#pkq-qn','Toplu seri test'); await pg.waitForTimeout(600); console.log((await f.locator('text=Toplu seri test').first().locator('xpath=../..').innerText()).slice(0,100));
+ console.log(E.slice(0,4)); await b.close(); })();

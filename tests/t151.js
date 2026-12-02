@@ -1,0 +1,12 @@
+const { chromium } = require('playwright');
+(async()=>{ const b=await chromium.launch(); const pg=await b.newPage({viewport:{width:1500,height:900}}); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('http://127.0.0.1:8099/'); await pg.waitForTimeout(1500); await pg.fill('#u','adikici'); await pg.fill('#p','1'); await pg.click('button[type=submit]'); await pg.waitForTimeout(7000);
+ await pg.evaluate(()=>showTab('cal')); await pg.waitForTimeout(6000);
+ const cnt=()=>pg.evaluate(async()=>{ const d=document.getElementById('f-kalite').contentDocument; if(!d.getElementById('zz')){ const x=d.createElement('button'); x.id='zz'; x.setAttribute('data-tooldel','1'); x.textContent='Sil'; d.body.prepend(x); await new Promise(r=>setTimeout(r,100)); } return [...d.querySelectorAll('button')].filter(b=>b.offsetParent && [...b.attributes].some(a=>/^data-[a-z0-9]*del[a-z0-9]*$/.test(a.name))).length; });
+ console.log('admin del visible', await cnt());
+ await pg.evaluate(()=>{ SESSION.role='tester'; SESSION.perm={cal:'e'}; SESSION.sub={cal:{d:false}}; showTab('cal'); }); await pg.waitForTimeout(1500);
+ console.log('tester nodel visible', await cnt(), await pg.evaluate(()=>document.getElementById('f-kalite').contentDocument.documentElement.className));
+ await pg.evaluate(()=>{ SESSION.sub={}; showTab('cal'); }); await pg.waitForTimeout(800); console.log('tester del ok', await cnt());
+ await pg.evaluate(()=>{ SESSION.role='admin'; showTab('ayar','kisi'); }); await pg.waitForTimeout(1500);
+ await pg.screenshot({path:'/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/perm.png',fullPage:false}); 
+ console.log(E.slice(0,3)); await b.close(); })();

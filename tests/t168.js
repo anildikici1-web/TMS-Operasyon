@@ -1,0 +1,11 @@
+const { chromium } = require('playwright');
+(async()=>{ const b=await chromium.launch(); const pg=await b.newPage({viewport:{width:1400,height:900}}); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('http://127.0.0.1:8099/'); await pg.waitForTimeout(1500); await pg.fill('#u','adikici'); await pg.fill('#p','1'); await pg.click('button[type=submit]'); await pg.waitForTimeout(10000);
+ await pg.evaluate(()=>showTab('proses')); await pg.waitForTimeout(3000); let f=await (await pg.$('#f-proses')).contentFrame();
+ console.log('tabs', await f.locator('.tabs .tab').allInnerTexts());
+ const sn=await f.evaluate(()=>{ const u=UNITS.find(u=>/^V[CP]/.test(u.mo)&&!recsOf(u.k,'bor').length); return u&&u.sn; });
+ await f.locator('#dq').pressSequentially(sn); await pg.waitForTimeout(800);
+ console.log('route rows', await f.locator('[data-act="dcreate"]').count());
+ await f.click('[data-act="dcreate"][data-fid="bor"]'); await pg.waitForTimeout(800); console.log('form', await f.locator('h1').first().innerText());
+ await f.click('[data-act="back"]'); await pg.waitForTimeout(500); console.log('back tab', await f.locator('.tab.on').innerText(), await f.locator('#dq').inputValue());
+ console.log(E.slice(0,3)); await b.close(); })();

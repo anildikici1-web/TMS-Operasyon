@@ -1,0 +1,11 @@
+const { chromium } = require('playwright');
+(async()=>{ const b=await chromium.launch(); const pg=await b.newPage({viewport:{width:1400,height:900}}); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('http://127.0.0.1:8099/'); await pg.waitForTimeout(1500); await pg.fill('#u','adikici'); await pg.fill('#p','1'); await pg.click('button[type=submit]'); await pg.waitForTimeout(6000);
+ await pg.evaluate(()=>showTab('home')); await pg.waitForTimeout(800);
+ await pg.screenshot({path:'/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/nav1.png'});
+ await pg.click('#pgQ'); await pg.keyboard.type('kl05'); await pg.waitForTimeout(300); await pg.screenshot({path:'/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/nav2.png',clip:{x:0,y:0,width:1400,height:300}});
+ await pg.keyboard.press('Enter'); await pg.waitForTimeout(2500); console.log('tab', await pg.evaluate(()=>TAB+' '+document.getElementById('brandT').textContent));
+ await pg.click('#pgQ'); await pg.keyboard.type('punch'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(1500); console.log('tab', await pg.evaluate(()=>TAB+' '+document.getElementById('brandT').textContent));
+ await pg.click('.hb .brand'); await pg.waitForTimeout(800); console.log('tab', await pg.evaluate(()=>TAB));
+ await pg.screenshot({path:'/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/nav3.png'});
+ console.log(E.slice(0,3)); await b.close(); })();

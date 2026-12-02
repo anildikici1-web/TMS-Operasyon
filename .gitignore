@@ -1,0 +1,16 @@
+# derleme çıktısı (build.sh üretir) — depoya girmez
+dist/
+base.html
+t.html
+# sunucu verisi, şifre ve ayar dosyaları ASLA depoya girmez
+veri/
+data/
+*.db
+*.sqlite*
+smtp.json
+*.env
+# geçici
+__pycache__/
+*.bak*
+patches/
+qa/

@@ -1,0 +1,23 @@
+const { chromium } = require('playwright');
+(async()=>{ const b=await chromium.launch(); const pg=await b.newPage({viewport:{width:1400,height:900},acceptDownloads:true}); const E=[]; pg.on('pageerror',e=>E.push(e.message)); pg.on('console',m=>{ if(m.type()==='error') E.push('c:'+m.text()); });
+ await pg.goto('http://127.0.0.1:8099/'); await pg.waitForTimeout(1500); await pg.fill('#u','adikici'); await pg.fill('#p','1'); await pg.click('button[type=submit]'); await pg.waitForTimeout(7000);
+ await pg.evaluate(()=>showTab('ayar','proses')); await pg.waitForTimeout(5000);
+ let f=await (await pg.$('#f-proses')).contentFrame();
+ await f.click('[data-stab="sig"]'); await pg.waitForTimeout(400);
+ const fc=pg.waitForEvent('filechooser'); await f.click('[data-sigup="Anıl Dikici"]'); (await fc).setFiles('/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/sig.png'); await pg.waitForTimeout(2000);
+ await f.click('[data-stab="q"]'); await pg.waitForTimeout(300); await f.fill('[data-cqtr="mek"]','Test eklenen soru: etiket konumu'); await f.fill('[data-cqen="mek"]','Added test question'); await f.click('[data-cqadd="mek"]'); await pg.waitForTimeout(500);
+ await f.click('[data-stab="form"]'); await pg.waitForTimeout(300); await pg.screenshot({path:'/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/ps1.png'});
+ await pg.evaluate(()=>showTab('proses')); await pg.waitForTimeout(3000);
+ f=await (await pg.$('#f-proses')).contentFrame();
+ await f.fill('#sq','251160'); await pg.waitForTimeout(500); await f.click('[data-act="find"]'); await pg.waitForTimeout(500);
+ await f.click('[data-ut="dis"]'); await pg.waitForTimeout(300); await pg.screenshot({path:'/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/ps2.png'});
+ await f.click('[data-act="create"]'); await pg.waitForTimeout(800);
+ const n=await f.locator('[data-ans][data-v="ok"]').count(); console.log('items',n);
+ for(let i=0;i<n;i++) await f.locator('[data-ans][data-v="ok"]').nth(i).click();
+ await f.locator('[data-ans][data-v="red"]').nth(2).click();
+ await f.click('[data-act="noteAdd"]'); await f.locator('[data-note][data-k=t]').last().fill('Kapak contası eksik'); await pg.waitForTimeout(600);
+ await f.click('[data-res="sartli"]'); await f.click('[data-act="done"]'); await pg.waitForTimeout(4000);
+ console.log(await f.evaluate(()=>CUR&&CUR.status+' '+CUR.res+' '+JSON.stringify(CUR.notes.map(n=>n.pm))));
+ const [dl]=await Promise.all([pg.waitForEvent('download',{timeout:15000}).catch(()=>null), f.click('[data-act="xlsx"]')]); if(dl){ await dl.saveAs('/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/mek.xlsx'); console.log('xlsx',dl.suggestedFilename()); }
+ await f.click('[data-act="back"]'); await f.click('[data-tab="recs"]'); await pg.waitForTimeout(400); await pg.screenshot({path:'/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/ps3.png'});
+ console.log(E.slice(0,5)); await b.close(); })();

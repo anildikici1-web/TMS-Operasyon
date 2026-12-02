@@ -1,0 +1,17 @@
+const { chromium } = require('playwright');
+(async()=>{ const b=await chromium.launch(); const pg=await (await b.newContext({viewport:{width:1920,height:1080}})).newPage(); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('file:///home/claude/tmc/dist/TMS_Kalite_Merkezi.html'); await pg.waitForTimeout(1000);
+ await pg.fill('#lu','adikici'); await pg.fill('#lp','1'); await pg.click('.lbtn'); await pg.waitForTimeout(6000);
+ const f=await (await pg.$('#f-test')).contentFrame();
+ await f.evaluate(()=>{ T.info.project='6782'; T.info.deviceName='VP3500H3 (I.M. - LEFT UNIT)'; T.systems[0].ref='R513A'; T.evaps[0].flow=8000; if(T.conds[0]) T.conds[0].flow=18000;
+   CZ_LIB['X1']={coil:{kind:'ev',Q:35.4,Qs:27,V:8000,te:6,tin:24,tout:13.8,rhin:50,rhout:82,bf:12,coil:'F 32x28-12 C G 28T 5R 1250A 3.6P 14NC'}}; CZ_LIB['X2']={coil:{kind:'cd',Q:46.08,V:18000,tc:50,tin:35,tout:43,rhin:50,rhout:33,bf:10,coil:'F 32x28-12 C G 44T 3R 1340A 3.6P 11NC'}};
+   T.cz={mat:{ev:{c:'X1'},cd:{c:'X2'}},coils:[]}; cfg.simP={te:5,tc:46,sh:7,sc:5,eTin:26,eRh:50,cTin:33,noise:0.2}; });
+ await f.check('#simOn'); await f.waitForTimeout(300); await f.click('#btnConn'); await f.waitForTimeout(2500);
+ await f.click('#tabs button[data-tab="monitor"]'); await f.waitForTimeout(2000);
+ console.log('czrows', await f.evaluate(()=>document.querySelectorAll('table.czcyc tbody tr').length, ), await f.evaluate(()=>document.querySelectorAll('#czBody table').length));
+ await f.click('#tvBtn'); await f.waitForTimeout(7000);
+ await pg.screenshot({path:'/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/mon3.png'});
+ console.log(await f.evaluate(()=>[$('tab-monitor').style.zoom,$('tab-monitor').style.width]));
+ await pg.keyboard.press('Escape'); await f.waitForTimeout(800);
+ await pg.screenshot({path:'/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/mon4.png'});
+ console.log(E); await b.close(); })();

@@ -1,0 +1,12 @@
+const { chromium } = require('playwright');
+(async()=>{ const b=await chromium.launch(); const pg=await b.newPage({viewport:{width:1400,height:900}}); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('http://127.0.0.1:8099/'); await pg.waitForTimeout(1500); await pg.fill('#u','adikici'); await pg.fill('#p','1'); await pg.click('button[type=submit]'); await pg.waitForTimeout(7000);
+ await pg.evaluate(()=>showTab('proses')); await pg.waitForTimeout(4000);
+ const f=await (await pg.$('#f-proses')).contentFrame();
+ await f.evaluate(()=>{ TAB='bor'; render(); }); await f.fill('#sq','251161'); await f.click('[data-act="find"]'); await f.click('[data-ut="ic"]'); await f.click('[data-act="create"]'); await pg.waitForTimeout(500);
+ console.log('ic items', await f.locator('[data-ans][data-v="ok"]').count());
+ await f.click('[data-act="prop"]'); await f.fill('#pTr','Öneri test sorusu'); await f.click('.modal [data-c="1"]'); await pg.waitForTimeout(800);
+ await pg.evaluate(()=>showTab('ayar','proses')); await pg.waitForTimeout(1500); await f.click('[data-stab="prop"]'); await pg.waitForTimeout(300);
+ await f.click('[data-propok]'); await pg.waitForTimeout(500); console.log(await f.evaluate(()=>JSON.stringify((CQ.bor||[]).map(q=>q.tr))));
+ await f.click('[data-stab="mx"]'); await pg.waitForTimeout(500); await pg.screenshot({path:'/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/ps4.png'});
+ console.log(E.slice(0,3)); await b.close(); })();

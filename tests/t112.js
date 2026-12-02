@@ -1,0 +1,20 @@
+const { chromium } = require('playwright');
+const SP='/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/';
+(async()=>{ const b=await chromium.launch(); const ctx=await b.newContext({viewport:{width:1400,height:1000},acceptDownloads:true}); const pg=await ctx.newPage(); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('file:///home/claude/tmc/dist/TMS_Kalite_Merkezi.html'); await pg.waitForTimeout(1000);
+ await pg.fill('#lu','adikici'); await pg.fill('#lp','1'); await pg.click('.lbtn'); await pg.waitForTimeout(6000);
+ await pg.evaluate(()=>{ const P=(id,fp,uid,sn,model,no,open,grp)=>({id:id+'|'+uid,pr:'6782',sn,model,no,text:'Ortak deneme punch',cat:'A',by:'adikici',mob:'',grp,pid:id,fp,uid,ph:[],phA:[],cby:open?'':'Ali Veli',cat2:open?null:Date.now(),dept:'Production',status:open?'Open':'Closed',open,at:Date.now()});
+   TMSHUB.publish('punch',[P('pA','F1','u1','251160','VC350','PL-001',true,'pA'),P('pA','F1','u2','251161','VC350','PL-001',false,'pA'),P('pB','F2','u3','251170','VP3500','PL-004',true,'pA'),P('pC','F1','u1','251160','VC350','PL-009',true,''),P('pC','F1','u2','251161','VC350','PL-009',true,'')],true); });
+ await pg.click('#nav button[data-t="punch"]'); await pg.waitForTimeout(5000);
+ const f=await (await pg.$('iframe.on')).contentFrame();
+ await f.fill('#pkq-qn','PL-004'); await f.waitForTimeout(600); console.log('search', await f.$eval('.pkcount',x=>x.innerText)); await f.fill('#pkq-qn','4'); await f.waitForTimeout(600); console.log('search4', await f.$eval('.pkcount',x=>x.innerText)); await f.fill('#pkq-qn',''); await f.waitForTimeout(600);
+ console.log('cards',(await f.$$('[data-pkfclose]')).length);
+ for(const a of await f.$$('article.pkc')) console.log('CARD', (await a.innerText()).replace(/\n/g,' | ').slice(0,300));
+ const cl=(await f.$$('[data-pkfclose]')).pop(); await cl.click(); await f.waitForTimeout(300);
+ console.log('checked', await f.$$eval('.pkdlg [data-fcs]',x=>x.map(c=>c.checked).join()));
+ await f.check('.pkdlg [data-fcs="0"]'); await f.click('.pkdlg [data-pex="ok"]'); await f.waitForTimeout(300); console.log('still open', !!(await f.$('.pkdlg')));
+ await f.selectOption('#fc-act','Düzeltildi'); await f.click('.pkdlg [data-pex="ok"]'); await f.waitForTimeout(300); console.log('still open (no photo)', !!(await f.$('.pkdlg'))); console.log('nofoto', !!(await f.$('#fc-nofoto'))); await f.check('#fc-nofoto'); await f.click('.pkdlg [data-pex="ok"]'); await f.waitForTimeout(1500); console.log('closed dlg', !(await f.$('.pkdlg')));
+ await f.click('.pkdlg [data-pex="cancel"]');
+ await f.click('[data-pkfreopen]'); await f.waitForTimeout(300); console.log('reopen', await f.$eval('.pkdlg',x=>x.innerText.replace(/\n/g,' | ').slice(0,200))); if(await f.$('.pkdlg')) await f.click('.pkdlg [data-pex="cancel"]');
+ const [dl]=await Promise.all([pg.waitForEvent('download',{timeout:20000}).catch(()=>null), f.click('text=Excel: listelenenler (fotolu)')]); if(dl){ await dl.saveAs(SP+'pk4.xlsx'); console.log('saved'); }
+ console.log(E.slice(0,3)); await b.close(); })();

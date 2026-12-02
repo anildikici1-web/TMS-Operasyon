@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Test Merkezi (mobil)</title>
+<style>
+:root{--bg:#f3f5f8;--card:#fff;--fg:#17202a;--mute:#5d6b78;--line:#dfe4ea;--acc:#0064a8;--ok:#1a8f5c;--warn:#c98500;--bad:#c8372d;--chip:#eef2f6}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e1217;--card:#161c23;--fg:#e6ebf0;--mute:#93a1ae;--line:#26303a;--acc:#4ea3e6;--chip:#1f2730;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0e1217;--card:#161c23;--fg:#e6ebf0;--mute:#93a1ae;--line:#26303a;--acc:#4ea3e6;--chip:#1f2730;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 Arial,Helvetica,sans-serif}
+[hidden]{display:none!important}
+.wrap{max-width:720px;margin:0 auto;padding:10px max(14px,env(safe-area-inset-left)) 60px}
+h1{font-size:19px;margin:4px 0}h2{font-size:16px;margin:16px 0 6px}
+.sub{color:var(--mute);font-size:13px}
+input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
+button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:9px 14px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+button.stop{background:var(--bad);border-color:var(--bad);color:#fff;font-weight:700}
+button:disabled{opacity:.5}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 0}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.sp{flex:1}
+.pill{display:inline-block;padding:2px 9px;border-radius:20px;font-size:12px;font-weight:700;background:var(--chip)}
+.pill.ok{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}.pill.bad{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}.pill.warn{background:color-mix(in srgb,var(--warn) 20%,transparent);color:var(--warn)}
+.st{display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:12px;margin:6px 0}
+.st.on{border:2px solid var(--acc)}
+.big{font:700 40px/1.1 Consolas,monospace}
+.pt{border:1px solid var(--line);border-radius:12px;padding:10px;margin:8px 0}
+.pt.act{border:2px solid var(--bad);background:color-mix(in srgb,var(--bad) 6%,var(--card))}
+.kv{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:6px 0}.kv div{background:var(--chip);border-radius:8px;padding:6px 8px}.kv b{display:block;font-size:17px}.kv span{font-size:11.5px;color:var(--mute)}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.lbl{font-size:12.5px;color:var(--mute);margin:8px 0 3px;display:block}
+.verdict{border-radius:14px;padding:14px;text-align:center;font-size:22px;font-weight:800;margin:10px 0;border:3px solid}
+.verdict.ok{color:var(--ok);border-color:var(--ok)}.verdict.warn{color:var(--warn);border-color:var(--warn)}.verdict.bad{color:var(--bad);border-color:var(--bad)}
+.tabs{display:flex;gap:6px;margin:8px 0}.tabs button{flex:1}.tabs button.on{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:700}
+</style></head><body>
+<div class="wrap" id="app"></div>
+<script>
+'use strict';
+const HUB = (() => { try { return parent !== window && parent.TMSHUB ? parent.TMSHUB : null; } catch (e) { return null; } })();
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const f = (v, d = 1) => v == null || !isFinite(v) ? '–' : (+v).toFixed(d).replace('.', ',');
+const toast = m => HUB ? HUB.toast(m) : console.log(m);
+const me = () => (HUB && HUB.user()) || { name: '' };
+const mem = () => { const o = {}; return { async all() { return o; }, async put(k, v) { o[k] = v; }, async del(k) { delete o[k]; }, watch() {} }; };
+const LV = HUB ? HUB.store('tmlive') : mem(), CM = HUB ? HUB.store('tmcmd') : mem();
+let STS = {}, SEL = null, TAB = 'air', PEND = {};
+try { SEL = localStorage.getItem('tms-tmm-sel'); TAB = localStorage.getItem('tms-tmm-tab') || 'air'; } catch (e) {}
+const ATM = 14.696, corr = (p, t, t0) => (p + ATM) * (t0 + 273.15) / (t + 273.15) - ATM, LIM = 1;
+function n2Eval(x) { const p0 = +x.p0, t0 = +x.t0, p1 = +x.p1, t1 = +x.t1; if (![p0, t0, p1, t1].every(v => isFinite(v) && String(v) !== '')) return null;
+  const exp = corr(p0, t0, t1), diff = exp - p1, pct = diff / (p0 + ATM) * 100, leak = pct > LIM, warn = !leak && pct > LIM * .6;
+  return { exp, diff, pct, verdict: leak ? 'KAÇAK VAR' : warn ? 'ŞÜPHELİ — tekrar ölçün' : 'KAÇAK YOK', cls: leak ? 'bad' : warn ? 'warn' : 'ok' }; }
+let N2 = { p0: '', t0: '', p1: '', t1: '' };
+try { N2 = Object.assign(N2, JSON.parse(localStorage.getItem('tms-tmm-n2') || '{}')); } catch (e) {}
+const saveN2 = () => { try { localStorage.setItem('tms-tmm-n2', JSON.stringify(N2)); } catch (e) {} };
+
+async function poll() { try { STS = (await LV.all()) || {}; } catch (e) {} draw(); }
+setInterval(poll, 2000);
+/* bilgisayarlara "telefon izliyor" sinyali: yalnız bu ekran açıkken yayın yapılır */
+const WT = HUB ? HUB.store('tmwatch') : mem(), WK = (() => { try { let k = localStorage.getItem('tms-tmm-id'); if (!k) { k = 'w' + Math.random().toString(36).slice(2, 9); localStorage.setItem('tms-tmm-id', k); } return k; } catch (e) { return 'w1'; } })();
+let watchOn = true; window.__tmmOn = v => { watchOn = v; if (v) beat(); };
+function beat() { if (!watchOn || document.hidden) return; try { WT.put(WK, { at: Date.now(), by: me().name || '' }); } catch (e) {} }
+beat(); setInterval(beat, 10000); document.addEventListener('visibilitychange', beat);
+CM.watch && CM.watch(ch => { for (const x of ch) { if (!x.del && x.v && x.v.done && PEND[x.k]) { delete PEND[x.k]; toast((x.v.ok ? '✓ ' : '✕ ') + x.v.msg); draw(); } } });
+const live = () => Object.entries(STS).filter(([, v]) => v && Date.now() - (v.at || 0) < 15000).sort((a, b) => b[1].at - a[1].at);
+async function send(act, extra) { const st = STS[SEL]; if (!st) return toast('Test bağlantısı yok');
+  const k = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); PEND[k] = 1;
+  try { await CM.put(k, Object.assign({ to: SEL, testId: st.testId, act, at: Date.now(), by: me().name || '' }, extra || {})); toast('Gönderildi — bilgisayar uyguluyor…'); }
+  catch (e) { delete PEND[k]; toast('Gönderilemedi: ' + e.message); }
+  setTimeout(() => { if (PEND[k]) { delete PEND[k]; toast('Bilgisayardan yanıt gelmedi. Test Merkezi açık mı?'); } }, 20000); draw(); }
+
+let lastH = '';
+function draw() {
+  const A = $('#app'), L = live(), st = SEL && STS[SEL] && Date.now() - (STS[SEL].at || 0) < 15000 ? STS[SEL] : null;
+  const ae = document.activeElement; if (ae && ae.tagName === 'INPUT' && A.contains(ae)) { updLive(st); return; }
+  let h = `<h1>Test</h1><div class="sub">Bilgisayarda açık olan testi seçin; ölçümü buradan başlatıp durdurun. Değerler o teste kaydedilir.</div>`;
+  h += `<h2>Açık testler</h2>${L.length ? L.map(([k, v]) => `<button class="st card ${k === SEL ? 'on' : ''}" data-st="${esc(k)}"><div><b>${esc(v.serial || '(seri no yok)')}</b> · ${esc(v.project || '')}<div class="sub">${esc(v.device || '')}${v.customer ? ' · ' + esc(v.customer) : ''}</div><div class="sub">💻 ${esc(v.by || '')}</div></div><span class="sp"></span>${k === SEL ? '<span class="pill ok">seçili</span>' : ''}</button>`).join('')
+    : '<div class="card sub">Açık test yok. Bilgisayarda Test Merkezi açık ve bir test seçili olmalı (sunucu adresinden açılmış olarak).</div>'}`;
+  if (st) {
+    h += `<h2>Hava debisi</h2>`;
+    if (true) {
+      const act = (st.air || []).find(p => p.active);
+      h += `<div class="card"><div class="row"><span class="sub">410i canlı hız</span><span class="sp"></span><span class="pill ${st.v410 != null ? 'ok' : 'bad'}">${st.v410 != null ? 'bağlı' : '410i verisi yok'}</span></div><div class="big" id="v410">${f(st.v410, 2)} <small style="font-size:16px">${esc(st.vu || 'm/s')}</small></div>
+        ${act ? `<div class="row" style="margin-top:6px"><span class="pill bad">● ${esc(act.name)} ölçülüyor</span><span class="sp"></span><button class="stop" data-c="stop">■ Durdur</button></div>` : ''}</div>`;
+      h += (st.air || []).map(p => `<div class="pt ${p.active ? 'act' : ''}"><div class="row"><b>${esc(p.name || 'Ölçüm noktası')}</b><span class="sp"></span>${p.active ? `<button class="stop" data-c="stop">■ Durdur</button>` : `<button class="pri" data-c="start" data-pid="${esc(p.id)}" ${act || st.v410 == null ? 'disabled' : ''}>▶ Ölç</button>`}</div>
+        <div class="kv"><div><span>Okuma</span><b>${p.n}</b></div><div><span>Ort. hız</span><b>${f(p.avg, 2)}</b></div><div><span>Debi (${esc(st.fu || 'm³/h')})</span><b>${f(p.flow, 0)}</b></div></div>
+        ${p.n && !p.active ? `<button data-c="clear" data-pid="${esc(p.id)}" style="font-size:13px">Okumaları sil</button>` : ''}${!p.A ? '<div class="sub">Kesit ölçüsü girilmemiş: debi hesaplanmaz.</div>' : ''}</div>`).join('') || '<div class="card sub">Bu testte ölçüm noktası yok. Aşağıdan ekleyin.</div>';
+      h += `<div class="card"><b>Yeni ölçüm noktası</b><label class="lbl">Ad</label><input id="npn" placeholder="ör. Evaporatör çıkış menfezi">
+        <div class="g2"><div><label class="lbl">Genişlik (mm)</label><input id="npw" inputmode="decimal"></div><div><label class="lbl">Yükseklik (mm)</label><input id="nph" inputmode="decimal"></div></div>
+        <div class="sub">Dairesel kesit için yalnız genişliğe çapı yazın ve yüksekliği boş bırakın.</div><button class="pri" id="npadd" style="margin-top:8px;width:100%">Ekle</button></div>`;
+    } else {
+      const e = n2Eval(N2);
+      h += `<div class="card"><b>Üretimin dolum değerleri</b><div class="g2"><div><label class="lbl">Basınç (psi)</label><input data-n2="p0" inputmode="decimal" value="${esc(N2.p0)}"></div><div><label class="lbl">Sıcaklık (°C)</label><input data-n2="t0" inputmode="decimal" value="${esc(N2.t0)}"></div></div>
+        <b style="display:block;margin-top:12px">Şimdi ölçülen</b><div class="g2"><div><label class="lbl">Basınç (psi)</label><input data-n2="p1" inputmode="decimal" value="${esc(N2.p1)}"></div><div><label class="lbl">Sıcaklık (°C)</label><input data-n2="t1" inputmode="decimal" value="${esc(N2.t1)}"></div></div>
+        <label class="lbl">Not</label><input id="n2nt" placeholder="isteğe bağlı"></div><div id="n2r">${n2Html(e)}</div>
+        <button class="pri" id="n2s" style="width:100%;padding:14px" ${e ? '' : 'disabled'}>Teste kaydet</button>
+        ${(st.n2 || []).length ? `<h2>Bu testin son kayıtları</h2>${st.n2.slice().reverse().map(x => { const r = n2Eval(x); return `<div class="card"><div class="row"><span class="pill ${r ? r.cls : ''}">${r ? esc(r.verdict) : ''}</span><span class="sp"></span><span class="sub">${new Date(x.at).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span></div><div class="sub">${f(x.p0, 1)} psi @ ${f(x.t0, 1)} °C → ${f(x.p1, 1)} psi @ ${f(x.t1, 1)} °C · fark ${r ? f(r.diff, 2) : ''} psi · ${esc(x.by || '')}</div></div>`; }).join('')}` : ''}`;
+    }
+  } else if (SEL && L.length) h += '<div class="card sub">Seçili test artık açık değil; listeden seçin.</div>';
+  if (h !== lastH) { lastH = h; A.innerHTML = h; bind(); }
+}
+function n2Html(e) { return e ? `<div class="card"><div class="row"><span class="sub">Beklenen (şimdiki sıcaklıkta)</span><span class="sp"></span><b>${f(e.exp, 1)} psi</b></div><div class="row"><span class="sub">Fark</span><span class="sp"></span><b>${f(e.diff, 2)} psi · %${f(e.pct, 2)}</b> <span class="sub">(sınır %${f(LIM, 1)})</span></div></div><div class="verdict ${e.cls}">${e.verdict}</div>` : '<div class="sub" style="margin:8px 0">Dört değeri girin.</div>'; }
+function updLive(st) { if (st && $('#v410')) $('#v410').firstChild.textContent = f(st.v410, 2) + ' '; }
+function bind() {
+  const A = $('#app');
+  A.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { SEL = b.dataset.st; try { localStorage.setItem('tms-tmm-sel', SEL); } catch (e) {} lastH = ''; draw(); });
+  A.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { TAB = b.dataset.tab; try { localStorage.setItem('tms-tmm-tab', TAB); } catch (e) {} lastH = ''; draw(); });
+  A.querySelectorAll('[data-c]').forEach(b => b.onclick = () => send(b.dataset.c, b.dataset.pid ? { pid: b.dataset.pid } : null));
+  if ($('#npadd')) $('#npadd').onclick = () => { const n = $('#npn').value.trim(), w = parseFloat($('#npw').value.replace(',', '.')), hh = parseFloat($('#nph').value.replace(',', '.'));
+    const data = { name: n || 'Ölçüm noktası' }; if (isFinite(w) && isFinite(hh)) Object.assign(data, { shape: 'rect', w, h: hh }); else if (isFinite(w)) Object.assign(data, { shape: 'round', d: w });
+    send('addpt', { data }); };
+  A.querySelectorAll('[data-n2]').forEach(i => i.oninput = () => { N2[i.dataset.n2] = i.value.replace(',', '.'); saveN2(); const e = n2Eval(N2); $('#n2r').innerHTML = n2Html(e); $('#n2s').disabled = !e; });
+  if ($('#n2s')) $('#n2s').onclick = () => { const e = n2Eval(N2); if (!e) return; send('n2', { data: { p0: +N2.p0, t0: +N2.t0, p1: +N2.p1, t1: +N2.t1, note: $('#n2nt').value } }); N2 = { p0: '', t0: '', p1: '', t1: '' }; saveN2(); lastH = ''; };
+  A.addEventListener('focusout', () => setTimeout(() => { if (!A.contains(document.activeElement) || document.activeElement.tagName !== 'INPUT') { lastH = ''; draw(); } }, 300), { once: true });
+}
+window.__tmsView = () => { lastH = ''; draw(); return true; };
+poll();
+</script></body></html>

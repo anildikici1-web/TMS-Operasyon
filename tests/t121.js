@@ -1,0 +1,18 @@
+const { chromium } = require('playwright');
+const SP='/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/';
+(async()=>{ const b=await chromium.launch(); const ctx=await b.newContext({viewport:{width:1400,height:1000}}); const pg=await ctx.newPage(); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('file:///home/claude/tmc/dist/TMS_Kalite_Merkezi.html'); await pg.waitForTimeout(1000);
+ await pg.fill('#lu','adikici'); await pg.fill('#lp','1'); await pg.click('.lbtn'); await pg.waitForTimeout(6000);
+ await pg.click('#nav button[data-t="fat"]'); await pg.waitForTimeout(6000);
+ let f=await (await pg.$('iframe.on')).contentFrame();
+ await f.click('#projNew2'); await f.waitForTimeout(800); await f.fill('#f_no','77777'); await f.press('#f_no','Tab'); await f.waitForTimeout(1500); await f.fill('#wzQty','2'); await f.fill('#wzName','VCTEST'); await f.fill('#wzSerial','900001\n900002'); await f.click('#wzGo'); await f.waitForTimeout(1500);
+ console.log(await f.evaluate(async()=>{ const P=await window.__tmsFatProjects(); const p=P.find(x=>(x.pr||x.no)==='77777')||P[0]; const a=await window.__tmsPunchAdd({pr:'77777',pid:p.pid||p.id,text:'Silinecek deneme',dept:'Production'}); return JSON.stringify(a); }));
+ await f.click('text=FAT sonucu & Punch list'); await f.waitForTimeout(1000);
+ console.log('ro', await f.evaluate(()=>[!!document.querySelector('.plquick[hidden]'), document.querySelectorAll('.pl textarea, [data-pldel]').length, (document.querySelector('.pl')||{}).innerText]));
+ await pg.click('#nav button[data-t="punch"]'); await pg.waitForTimeout(5000);
+ const g=await (await pg.$('iframe.on')).contentFrame();
+ await g.fill('#pkq-qn','Silinecek'); await g.waitForTimeout(600);
+ await g.click('[data-pkfedit]'); await g.waitForTimeout(2500); console.log('scope', await g.$eval('#fe-scope',x=>x.innerText.replace(/\n/g,' | ')));
+ const fsu=await g.$$('[data-fsu]'); console.log('serials', fsu.length); if(fsu.length) await fsu[0].uncheck(); await g.setInputFiles('.pkdlg [data-feph]:not([capture])','/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/ph.png'); await g.waitForTimeout(1000); await g.click('.pkan [data-a="ok"]'); await g.waitForTimeout(800); await g.fill('#fe-tr','Silinecek deneme düzeltildi'); await g.click('.pkdlg [data-pex="ok"]'); await g.waitForTimeout(2500);
+ await g.waitForTimeout(1000); console.log('reg', JSON.stringify(await pg.evaluate(()=>TMSHUB.lookup().filter(x=>x.src==='punch'&&/Silinecek/.test(x.text)).map(x=>x.sn)))); console.log('ph', JSON.stringify(await pg.evaluate(()=>TMSHUB.lookup().filter(x=>x.src==='punch'&&/Silinecek/.test(x.text)).map(x=>x.ph)))); console.log('dlg open', !!(await g.$('.pkdlg')), 'card', (await g.$eval('article.pkc',x=>x.innerText)).replace(/\n/g,' | ').slice(0,160));
+ console.log(E.slice(0,3)); await b.close(); })();

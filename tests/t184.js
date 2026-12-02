@@ -1,0 +1,17 @@
+const { chromium } = require('playwright'); const fs=require('fs'); const S=process.argv[2];
+(async()=>{ const b=await chromium.launch(); const pg=await b.newPage({viewport:{width:1300,height:800}}); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('http://127.0.0.1:8099/'); await pg.waitForTimeout(1500); await pg.fill('#u','adikici'); await pg.fill('#p','1'); await pg.click('button[type=submit]'); await pg.waitForTimeout(8000);
+ await pg.evaluate(()=>showTab('s5')); await pg.waitForTimeout(2500); const f=await (await pg.$('#f-s5')).contentFrame();
+ const b64=fs.readFileSync(S+'/d.pptx').toString('base64');
+ await f.evaluate(b64=>{ const bin=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
+   const file=n=>({kind:'file',getFile:async()=>new File([bin],n,{lastModified:1})});
+   const dir=(n,kids)=>({kind:'directory',name:n,async *entries(){ for(const k of kids) yield [k.name||k.n,k.h]; }, queryPermission:async()=>'granted', requestPermission:async()=>'granted'});
+   const tree=dir('18_5S',[{n:'2026',h:dir('2026',[{n:'Run Test Alanı',h:dir('Run Test Alanı',[{n:'8_AĞUSTOS',h:dir('8',[{n:'a.pptx',h:file('a.pptx')}])}])},{n:'Üretim Alanı',h:dir('Üretim Alanı',[{n:'9',h:dir('9',[{n:'b.pptx',h:file('b.pptx')}])}])}])}]);
+   window.showDirectoryPicker=async()=>tree; },b64);
+ console.log('banner:', await f.locator('text=5S klasörü bağlı değil').count());
+ await f.click('[data-f="dscan"] >> nth=0'); await pg.waitForTimeout(3000);
+ console.log('head:', (await f.locator('.bar.top').innerText()).replace(/\n/g,' '));
+ console.log('unk:', (await f.locator('.card').first().innerText()).replace(/\n/g,' ').slice(0,250));
+ await f.click('[data-f="src"][data-k="bi"]'); await pg.waitForTimeout(300);
+ console.log('seg:', (await f.locator('.seg').first().innerText()).replace(/\n/g,' '));
+ await pg.screenshot({path:S+'/s5c.png'}); console.log(E.slice(0,3)); await b.close(); })();

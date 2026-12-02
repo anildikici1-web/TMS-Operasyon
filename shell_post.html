@@ -1,0 +1,950 @@
+;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+function toast(msg, kind) { const el = document.createElement('div'); el.textContent = msg; if (kind) el.className = kind; $('toastA').appendChild(el); setTimeout(() => el.remove(), 3600); }
+
+/* ---------------- ortak sunucu (TMSSRV) ----------------
+   Sayfa TMS sunucusundan (http://sunucu:8080) açılınca bütün programların verisi sunucuda tutulur ve değişiklikler
+   2 sn'de bir bütün açık sayfalara dağıtılır (canlı izleme). Dosya olarak açılınca her şey bu bilgisayarda kalır. */
+const TMSSRV = (() => {
+  let onP = null, seq = 0, polling = false; const L = {}, Q = [], PEND = new Map(); let flushing = false, fails = 0, qSince = 0, pillT = 0;
+  const url = (s, k, q) => '/api/kv/' + encodeURIComponent(s) + (k != null ? '/' + encodeURIComponent(k) : '') + (q ? '?' + q : '');
+  function pill() { const el = document.getElementById('srvA'); if (!el) return; if (!onP || !api.on) { el.hidden = true; return; } el.hidden = false;
+    const n = Q.length; if (n && !qSince) qSince = Date.now(); if (!n) qSince = 0;
+    const slow = n && Date.now() - qSince > 1500; if ((n && !slow) || fails === 1) { clearTimeout(pillT); pillT = setTimeout(pill, 1600); }   // kısa gönderimler göstergeyi oynatmasın
+    const bad = fails >= 2, txt = bad ? 'Sunucuya ulaşılamıyor' + (n ? ' · ' + n + ' kayıt bekliyor' : '') : (slow ? 'Sunucu · ' + n + ' gönderiliyor' : 'Sunucu · canlı'), cls = 'srv ' + (bad ? 'off' : 'on');
+    if (el.textContent !== txt) el.textContent = txt; if (el.className !== cls) el.className = cls;
+    el.title = fails ? 'Kayıtlar bu sayfada bekliyor; bağlantı gelince gönderilir. Sayfayı kapatmayın.' : 'Bütün veriler ortak sunucuda; değişiklikler diğer bilgisayarlarda birkaç saniyede görünür.'; }
+  async function flush() {
+    if (flushing) return; flushing = true;
+    try { while (Q.length) { const [m, s, k, v] = Q[0];
+        try { const r = await fetch(url(s, k), { method: m, cache: 'no-store', headers: m === 'PUT' ? { 'Content-Type': 'application/json' } : {}, body: m === 'PUT' ? v : undefined });
+          if (r.status === 401) { authLost(); return; }
+          if (r.status === 403 || r.status === 400 || r.status === 413) { toast(r.status === 403 ? 'Bu kaydı değiştirme yetkiniz yok; değişiklik sunucuya gönderilmedi.' : 'Bir kayıt sunucu tarafından reddedildi (' + r.status + ').', 'bad'); }
+          else if (!r.ok) throw new Error('HTTP ' + r.status);
+          Q.shift(); saveQ(); const key = s + '|' + k; const c = (PEND.get(key) || 1) - 1; if (c > 0) PEND.set(key, c); else PEND.delete(key); if (fails) { fails = 0; } pill(); }
+        catch (e) { fails++; pill(); await new Promise(r => setTimeout(r, Math.min(10000, 1000 * fails))); } } }
+    finally { flushing = false; pill(); }
+  }
+  function enqueue(m, s, k, v) { const key = s + '|' + k; const last = Q.length > 1 ? Q[Q.length - 1] : null;
+    if (last && last[0] === 'PUT' && m === 'PUT' && last[1] === s && last[2] === k) last[3] = v; else { Q.push([m, s, k, v]); PEND.set(key, (PEND.get(key) || 0) + 1); }
+    saveQ(); pill(); flush(); }
+  /* gönderilemeyen kayıtlar tarayıcıda (IndexedDB) saklanır: bağlantı koparken sayfa / uygulama kapansa da kaybolmaz, sonraki açılışta gönderilir */
+  const OB = (() => { let p = null; const db = () => p || (p = new Promise(res => { try { const r = indexedDB.open('tms-outbox', 1); r.onupgradeneeded = () => r.result.createObjectStore('q'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); } catch (e) { res(null); } }));
+    const tx = async (mode, fn) => { const d = await db(); if (!d) return null; return new Promise(res => { try { const t = d.transaction('q', mode), st = t.objectStore('q'); const r = fn(st); t.oncomplete = () => res(r && r.result); t.onerror = () => res(null); } catch (e) { res(null); } }); };
+    return { get: k => tx('readonly', st => st.get(k)), put: (k, v) => tx('readwrite', st => st.put(v, k)), del: k => tx('readwrite', st => st.delete(k)) }; })();
+  let saveT = 0; function saveQ() { clearTimeout(saveT); saveT = setTimeout(() => { if (Q.length) OB.put('shell', { at: Date.now(), q: Q.slice() }); else OB.del('shell'); }, 300); }
+  async function loadQ() { try { const o = await OB.get('shell'); if (!o || !Array.isArray(o.q) || !o.q.length) return;
+      if (Date.now() - (o.at || 0) > 14 * 86400000) { OB.del('shell'); return; }
+      for (const it of o.q) { Q.push(it); const key = it[1] + '|' + it[2]; PEND.set(key, (PEND.get(key) || 0) + 1); }
+      toast(o.q.length + ' bekleyen kayıt (önceki oturumda gönderilememişti) sunucuya gönderiliyor.'); pill(); flush(); } catch (e) {} }
+  let lost = false; function authLost() { if (lost) return; lost = true; saveQ(); toast('Oturum sona erdi; yeniden giriş yapın. Bekleyen kayıtlar saklandı, girişten sonra gönderilecek.', 'bad'); setTimeout(() => location.reload(), 2500); }
+  async function poll() {
+    if (polling) return; polling = true;
+    for (;;) {
+      try { const r = await fetch('/api/changes?since=' + seq, { cache: 'no-store' }); if (r.status === 401) { authLost(); return; } const j = await r.json(); seq = j.seq;
+        const by = {}; for (const x of j.items) (by[x.s] = by[x.s] || []).push({ k: x.k, del: !!x.d, v: x.v });
+        for (const s in by) for (const cb of (L[s] || [])) { try { cb(by[s]); } catch (e) { console.warn(e); } }
+        if (fails && !Q.length) { fails = 0; pill(); }
+        if (j.more) continue; }
+      catch (e) { }
+      await new Promise(r => setTimeout(r, 2000));
+    }
+  }
+  const api = {
+    on: false,
+    ready() { if (!onP) onP = (async () => { try { if (!/^https?:$/.test(location.protocol)) return false; const r = await fetch('/api/ping', { cache: 'no-store' }); const j = r.ok ? await r.json() : null;
+        if (!(j && j.app === 'tms-tim' && j.ver >= 2)) return false; api.auth = (j.feat || []).includes('auth');
+        const cr = await fetch('/api/changes?since=-1', { cache: 'no-store' }); if (cr.status === 401) { authLost(); return false; } const c = await cr.json(); seq = c.seq; api.on = true; setTimeout(poll, 500); setTimeout(pill, 0); loadQ(); return true; } catch (e) { return false; } })();
+      return onP; },
+    async all(s) { const r = await fetch(url(s, null, 'map=1'), { cache: 'no-store' }); if (r.status === 401) authLost(); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); },
+    async get(s, k) { const r = await fetch(url(s, k), { cache: 'no-store' }); if (r.status === 404) return null; if (r.status === 401) authLost(); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); },
+    authLost: () => authLost(),
+    put(s, k, v) { enqueue('PUT', s, k, JSON.stringify(v)); },
+    del(s, k) { enqueue('DELETE', s, k); },
+    pending: (s, k) => PEND.has(s + '|' + k),
+    watch(s, cb) { (L[s] = L[s] || []).push(cb); },
+    async srvInfo() { try { return await (await fetch('/api/ping', { cache: 'no-store' })).json(); } catch (e) { return null; } },
+    async blobPut(blob, type) { type = type || blob.type || 'application/octet-stream';
+      /* 700 KB'tan büyük dosyalar parça parça gönderilir: araya giren web sunucusu (nginx vb.) "too large" demez */
+      const CH = 512 * 1024;
+      if (blob.size > CH) { const up = (crypto.getRandomValues ? [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join('') : (Date.now().toString(16) + Math.random().toString(16).slice(2)).padEnd(24, '0').slice(0, 32));
+        const n = Math.ceil(blob.size / CH); let next = 0, old = false;
+        const sendPart = async i => { let r, tries = 0;
+          for (;;) { try { r = await fetch('/api/blobpart?up=' + up + '&i=' + i, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: blob.slice(i * CH, (i + 1) * CH) }); if (r.ok || r.status < 500 || ++tries > 3) break; } catch (e) { if (++tries > 3) throw e; } await new Promise(z => setTimeout(z, 800 * tries)); }
+          if (r.status === 404) { old = true; return; }
+          if (!r.ok) { const e = new Error(r.status === 413 ? 'Web sunucusu (nginx) parça boyutunu da reddetti; nginx ayarına client_max_body_size 100m; ekleyin.' : 'HTTP ' + r.status); if (r.status === 413) e.code = 'too_large_part'; throw e; } };
+        /* 4 parça aynı anda gönderilir (her istek ayrı gidip gelme süresi bekletmesin) */
+        await Promise.all(Array.from({ length: Math.min(4, n) }, async () => { while (next < n && !old) await sendPart(next++); }));
+        if (old) { if (blob.size > 900 * 1024) { const e = new Error('Sunucu programı eski: TMS_Kalite_Sunucu.zip içindeki tms_sunucu.py dosyasını sunucuya kopyalayıp sunucuyu yeniden başlatın.'); e.code = 'old_server'; throw e; } }
+        else { const r = await fetch('/api/blobpart?up=' + up + '&done=1&n=' + n + '&type=' + encodeURIComponent(type), { method: 'POST' }); if (!r.ok) throw new Error('Dosya birleştirilemedi (HTTP ' + r.status + ')'); const j = await r.json().catch(() => ({})); if (!j.id) { const e = new Error('Sunucu programı eski: tms_sunucu.py dosyasını güncelleyip sunucu programını yeniden başlatın.'); e.code = 'old_server'; throw e; } return j.id; } }
+      const r = await fetch('/api/blob', { method: 'POST', headers: { 'Content-Type': type }, body: blob }); if (r.status === 413) { const e = new Error('too_large'); e.code = 'too_large'; throw e; } if (!r.ok) throw new Error('HTTP ' + r.status); return (await r.json()).id; },
+    blobDel(id) { return fetch('/api/blob/' + encodeURIComponent(id), { method: 'DELETE' }).catch(() => {}); },
+    /** FAT & Kalibrasyon programının paylaşımlı kayıt arayüzü (collection/doc) */
+    kaliteDb() { const P = 'fat_';
+      return {
+        collection: c => ({ onSnapshot(cb, err) { const st = P + c; let m = {}; const emit = () => cb({ docs: Object.entries(m).map(([id, v]) => ({ id, exists: true, data: () => v })) });
+          api.all(st).then(o => { m = o || {}; emit(); }).catch(e => { if (err) err(e); });
+          api.watch(st, ch => { let n = 0; for (const x of ch) { if (api.pending(st, x.k)) continue; if (x.del) { if (x.k in m) { delete m[x.k]; n++; } } else if (JSON.stringify(m[x.k]) !== JSON.stringify(x.v)) { m[x.k] = x.v; n++; } } if (n) emit(); }); } }),
+        doc: key => { const i = key.indexOf('/'), st = P + key.slice(0, i), k = key.slice(i + 1);
+          return { set: v => { api.put(st, k, v); return Promise.resolve(); }, delete: () => { api.del(st, k); return Promise.resolve(); }, get: async () => { const v = await api.get(st, k); return { exists: v != null, data: () => v }; } }; },
+      }; },
+    assets() { return { upload: async (blob, o) => ({ id: await api.blobPut(blob, (o && o.type) || blob.type) }), delete: id => api.blobDel(id) }; },
+  };
+  window.addEventListener('beforeunload', e => { if (Q.length) { e.preventDefault(); e.returnValue = ''; } });
+  return api;
+})();
+window.TMSSRV = TMSSRV;
+
+/* ---------------- kullanıcılar ---------------- */
+const USERS_KEY = 'tms-hub-users-v1';
+const ROLE_N = { admin: 'Yönetici', tester: 'Kullanıcı', punch: 'Punch kullanıcısı', none: 'Hesap yok', guest: 'İzleyici' };
+const LOGIN_ROLES = ['admin', 'tester', 'punch'];
+/* Planlama'daki görevler (iş dağıtımı bu göreve göre yapılır) */
+const PLAN_R = [['', '— planlamada yok'], ['TH', 'Test Hazırlık'], ['T:el', 'Elektrik testçi'], ['T:run', 'Run testçi'], ['T:perf', 'Performance testçi'], ['T:plc', 'PLC testçi'], ['SH', 'Sevkiyat Hazırlık']];
+/* SHA-256 (http://sunucu adresinde tarayıcının crypto.subtle'ı kapalı: aynı sonucu veren JS sürümü) */
+function sha256hex(bytes) {
+  const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  const l = bytes.length, n = ((l + 9 + 63) >> 6) << 6, m = new Uint8Array(n); m.set(bytes); m[l] = 0x80; const bl = l * 8; for (let i = 0; i < 4; i++) m[n - 1 - i] = (bl >>> (8 * i)) & 255; m[n - 5] = Math.floor(bl / 4294967296) & 255;
+  const W = new Uint32Array(64), r = (x, k) => (x >>> k) | (x << (32 - k));
+  for (let o = 0; o < n; o += 64) { for (let i = 0; i < 16; i++) W[i] = (m[o + 4 * i] << 24) | (m[o + 4 * i + 1] << 16) | (m[o + 4 * i + 2] << 8) | m[o + 4 * i + 3];
+    for (let i = 16; i < 64; i++) { const s0 = r(W[i - 15], 7) ^ r(W[i - 15], 18) ^ (W[i - 15] >>> 3), s1 = r(W[i - 2], 17) ^ r(W[i - 2], 19) ^ (W[i - 2] >>> 10); W[i] = (W[i - 16] + s0 + W[i - 7] + s1) | 0; }
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let i = 0; i < 64; i++) { const t1 = (h + (r(e, 6) ^ r(e, 11) ^ r(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + W[i]) | 0, t2 = ((r(a, 2) ^ r(a, 13) ^ r(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0; h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0; }
+    H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0; H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0; }
+  return H.map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
+}
+const fnvPw = pw => { let h = 2166136261; for (const c of 'tms-test-merkezi|' + pw) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; } return 'f1:' + h.toString(16); };
+async function hashPw(pw) {
+  const bytes = new TextEncoder().encode('tms-test-merkezi|' + pw);
+  try { if (window.crypto && crypto.subtle) { const b = await crypto.subtle.digest('SHA-256', bytes); return 's2:' + [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); } } catch (e) {}
+  return 's2:' + sha256hex(bytes);
+}
+const SEED_TITLES = ['Quality Control Supervisor', 'Mechanical Testing Technician', 'Quality Control Team Leader', 'Quality Control Engineer', 'R&D Prototype Technician', 'Outgoing Quality Control Operator'];
+/* TMS organizasyon şeması (rev. 09.04.2026): birimler ve her birimin unvanları */
+const ORG = [
+  ['Management', ['General Manager', 'Deputy General Manager, Business Development', 'Administrative Assistant', 'Legal Advisor', 'Management Consultant', 'Financial Management Consultant', 'Internal Disciplinary Board', 'Process Development and QMS Coordinator', 'HR Consultant', 'Budget Management and Reporting Specialist']],
+  ['Design and R&D', ['Design and R&D Manager', 'Mechanical Design and R&D Engineer', 'Electrical Design and R&D Engineer', 'Design Technician and Technical Draftmen', 'Software Technician', 'R&D Prototype Technician', 'Design Data Entry Staff', 'R&D Consultant (Faculty Member)']],
+  ['P&D', ['P&D Manager', 'Mechanical Design and P&D Engineer', 'Electrical Design and P&D Engineer', 'Design Engineer']],
+  ['Marketing', ['Marketing Manager', 'Digital Engagement and Brand Management Specialist']],
+  ['Sales', ['Sales Manager', 'Senior Project Sales Engineer', 'Project Sales Engineer', 'Project Operations Engineer', 'Senior Sales and Operations Support Engineer', 'Sales and Operations Support Engineer']],
+  ['Supply Chain', ['Supply Chain Manager', 'Planning Engineer', 'Planning Support Officer', 'Purchasing Specialist', 'Assistant Purchasing Specialist', 'Warehouse Manager', 'Warehouse Worker', 'Transportation Officer', 'Dangerous Goods Safety Advisor', 'Foreign Trade and Logistics Specialist', 'Logistics Support Officer']],
+  ['Production', ['Production Manager', 'Production Line Chief Leader', 'Production Line Group Leader', 'Assembly Line Chief Leader', 'Assembly Line Group Leader', 'Data Entry and Job Preparation Staff', 'Production Process Development Specialist']],
+  ['Quality Systems', ['Quality Systems Officer', 'Occupational Safety and Health Consultant', 'Environmental Management Consultant', 'Quality Management System Consultant', 'Operational Efficiency Engineer']],
+  ['Quality Control', ['Quality Control Manager', 'Quality Control Engineer', 'Quality Control Supervisor', 'Quality Control Team Leader', 'Incoming Quality Control Technician', 'Outgoing Quality Control Team Leader', 'Mechanical Control Technician', 'Electrical Control Technician', 'Mechanical Testing Technician', 'Outgoing Quality Control Operator']],
+  ['Human Resources', ['Human Resources Manager', 'Human Resources Assistant (Personnel Affairs)', 'Human Resources Assistant (Office Support)', 'Occupational Physician', 'Administrative Affairs Officer / Specialist', 'Administrative Officer', 'Administrative Staff (Kitchen)', 'Administrative Officer (Cleaning)', 'Security Personnel', 'Cafeteria Staff', 'IT Consultant']],
+  ['After Sales Services', ['After Sales Services Manager', 'After Sales Services Engineer', 'Spare Parts Sales and After-Sales Services Specialist', 'Technical Field Team Leader', 'Field Technician']],
+  ['Finance and Accounting', ['Finance and Accounting Manager', 'General Accountant', 'Accounting Assistant / Junior Accountant', 'Finance Officer / Assistant Specialist']],
+];
+const ORG_TITLES = ORG.flatMap(x => x[1]);
+/* eski Türkçe unvanlar → şemadaki karşılığı */
+const ORG_MAP = { 'Kalite Kontrol Süpervizörü': 'Quality Control Supervisor', 'Mekanik Test Teknisyeni': 'Mechanical Testing Technician', 'Kalite Kontrol Takım Lideri': 'Quality Control Team Leader', 'Kalite Kontrol Mühendisi': 'Quality Control Engineer' };
+function orgTitles(D) { if (!D || D.orgV === 2) return false;
+  const extra = (D.titles || []).filter(t => !ORG_MAP[t] && !ORG_TITLES.includes(t));
+  D.depts = ORG.map(([n, t]) => ({ n, titles: t.slice() })); if (extra.length) D.depts.push({ n: 'Diğer', titles: extra });
+  for (const p of D.people || []) { if (ORG_MAP[p.title]) p.title = ORG_MAP[p.title]; if (!p.dept && p.title) { const d = D.depts.find(x => x.titles.includes(p.title)); if (d) p.dept = d.n; } }
+  D.titles = D.depts.flatMap(x => x.titles); D.orgV = 2; return true; }
+const deptsOf = () => (DATA.depts && DATA.depts.length ? DATA.depts : [{ n: '', titles: DATA.titles || [] }]);
+const syncTitles = () => { DATA.titles = [...new Set(deptsOf().flatMap(x => x.titles))]; };
+const SEED_PEOPLE = [['Hakan Çelebi', 0], ['Ömer Polat', 1], ['Sefa Gülbaş', 2], ['Onur Durgun', 3], ['Emirhan Özdemir', 4], ['Murat Usburak', 5]];
+let DATA = null;
+async function loadUsers() {
+  DATA = lsGet(USERS_KEY, null);
+  if (!DATA || !Array.isArray(DATA.people)) {
+    DATA = { titles: SEED_TITLES.slice(), people: [{ id: 'u-adikici', name: 'Anıl Dikici', title: '', user: 'adikici', pass: await hashPw('1'), role: 'admin' }]
+      .concat(SEED_PEOPLE.map(([n, t], i) => ({ id: 'p' + (i + 1), name: n, title: SEED_TITLES[t], user: '', pass: '', role: 'none' }))) };
+    lsSet(USERS_KEY, DATA);
+  }
+  if (orgTitles(DATA)) lsSet(USERS_KEY, DATA);
+  /* ortak sunucu: kullanıcılar sunucuda; sunucu boşsa bu bilgisayardakiler gönderilir */
+  if (await TMSSRV.ready()) {
+    try { const v = await TMSSRV.get('hub', 'users'); if (v && Array.isArray(v.people)) { DATA = v; if (orgTitles(DATA)) TMSSRV.put('hub', 'users', DATA); lsSet(USERS_KEY, DATA); } else { orgTitles(DATA); TMSSRV.put('hub', 'users', DATA); } } catch (e) {}
+    TMSSRV.watch('hub', ch => { const x = ch.filter(c => c.k === 'users' && !c.del).pop(); if (!x || TMSSRV.pending('hub', 'users') || JSON.stringify(x.v) === JSON.stringify(DATA)) return;
+      DATA = x.v; lsSet(USERS_KEY, DATA); for (const k in FR) { try { const w = FR[k].el.contentWindow; if (w && w.__tmsPeopleChanged) w.__tmsPeopleChanged(); } catch (e) {} }
+      if (SESSION && SESSION.role !== 'guest' && !sessionFrom(SESSION.id)) { toast('Hesabınız yönetici tarafından değiştirildi; yeniden giriş yapın.', 'bad'); logout(); return; }
+      if (SESSION && SESSION.role !== 'guest') { const ns = sessionFrom(SESSION.id); if (JSON.stringify(ns.perm) !== JSON.stringify(SESSION.perm) || ns.role !== SESSION.role) { SESSION = ns; renderWho(); renderNav(); showTab(TAB, SUB); } }
+      if (!$('pg-ayar').hidden && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#pg-ayar'))) renderAyar(); });
+  }
+}
+const saveUsers = () => { lsSet(USERS_KEY, DATA); if (TMSSRV.on) TMSSRV.put('hub', 'users', DATA); for (const k in (typeof FR === 'object' ? FR : {})) { try { const w = FR[k].el.contentWindow; if (w && w.__tmsPeopleChanged) w.__tmsPeopleChanged(); } catch (e) {} } };
+
+/* ---------------- oturum ---------------- */
+let SESSION = null; // {id, name, title, role}
+/* kişi bazında bölüm yetkisi: e = düzenler, v = görüntüler, n = görmez (yönetici her yerde düzenler) */
+/* ---- birim yetkileri: birim seçilince kişinin sekme yetkileri ve punch hakları buradan atanır ----
+   pk: open (punch aç) · close (kapat) · term (termin) · noteAdd (karar notu ekle) · noteEdit (notları düzenle/sil) · edit (düzenle, sil, çevir, geri aç, birim) · qa (kalite onayı) · da (tasarım onayı) */
+const PK_RIGHTS = [['open', 'Punch açar'], ['close', 'Kapatır'], ['term', 'Termin girer'], ['noteAdd', 'Karar notu ekler'], ['noteEdit', 'Notları düzenler'], ['edit', 'Düzenler / siler'], ['qa', 'Kalite onayı'], ['da', 'Tasarım onayı'], ['dir', 'Direkt onay (kapattığı onaya düşmez)']];
+const deptKind = n => { const t = String(n || '').toLocaleLowerCase('tr'); return /kalite|quality/.test(t) ? 'kalite' : /üretim|uretim|imalat|montaj|production/.test(t) ? 'uretim' : /tasar|design/.test(t) ? 'tasarim' : 'diger'; };
+function deptDefault(n) { const k = deptKind(n), tabs = {}; const all = v => PERM_TABS.forEach(([t]) => tabs[t] = v);
+  if (k === 'kalite') { all('e'); return { tabs, pk: { open: 1, close: 1, term: 1, noteAdd: 1, noteEdit: 1, edit: 1, qa: 1, da: 0 } }; }
+  all('n');
+  if (k === 'uretim') { tabs.punch = 'e'; return { tabs, pk: { open: 1, close: 1, term: 1, noteAdd: 1, noteEdit: 0, edit: 0, qa: 0, da: 0 } }; }
+  if (k === 'tasarim') { tabs.punch = 'e'; return { tabs, pk: { open: 0, close: 0, term: 0, noteAdd: 0, noteEdit: 0, edit: 0, qa: 0, da: 1 } }; }
+  tabs.punch = 'v'; return { tabs, pk: { open: 0, close: 0, term: 0, noteAdd: 0, noteEdit: 0, edit: 0, qa: 0, da: 0 } }; }
+const deptPerm = n => { const o = (DATA.deptPerm || {})[n]; const d = deptDefault(n); return o ? { tabs: Object.assign({}, d.tabs, o.tabs || {}), pk: Object.assign({}, d.pk, o.pk || {}) } : d; };
+/* dir (direkt onay) birime değil kişiye verilir; yöneticide de ancak işaretlenirse */
+const pkOf = p => Object.assign(p.role === 'admin' ? Object.fromEntries(PK_RIGHTS.map(([k]) => [k, 1])) : Object.assign({}, deptPerm(p.dept || '').pk, p.pk || {}), { dir: p.pk && p.pk.dir ? 1 : 0 });
+function applyDeptPerm(p) { if (!p || p.role === 'admin') return; const d = deptPerm(p.dept || ''), dir = p.pk && p.pk.dir; p.perm = Object.assign({}, d.tabs); p.pk = Object.assign({}, d.pk); if (dir) p.pk.dir = 1; }
+const PERM_TABS = [['test', 'Test Merkezi'], ['cz', 'CoolZone'], ['fat', 'FAT'], ['cal', 'Kalibrasyon'], ['plan', 'Planlama'], ['punch', 'Punch'], ['etiket', 'Etiket'], ['proses', 'Proses Kontrol'], ['s5', '5S'], ['mobil', 'Fotoğraf (mobil)'], ['tmm', 'Test (mobil)'], ['n2', 'Azot hesabı']];
+const PERM_DEF = { test: 'e', fat: 'v', cal: 'v', plan: 'v', punch: 'e', etiket: 'v', s5: 'e', mobil: 'e', tmm: 'e', n2: 'e' };
+const PERM_N = { e: 'Düzenler', v: 'Görüntüler', n: 'Göremez' };
+function subCan(r, tab, S) { S = S || SESSION; if (!S) return false; if (S.role === 'admin') return true; if (S.role === 'guest') return false; tab = tab || TAB; if (tab === 'pmob') tab = 'plan'; if (tab === 'canli') tab = 'test';
+  if (permOf(tab, S) !== 'e') return false; const x = (S.sub || {})[tab]; return !x || x[r] !== false; }
+function permOf(tab, S) { if (tab === 'gorev') { const r0 = (S || SESSION) ? (S || SESSION).role : 'guest'; return r0 === 'guest' ? 'n' : 'e'; } if (tab === 'pmob') tab = 'plan'; if (tab === 'canli') tab = 'test'; S = S || SESSION; const r = S ? S.role : 'guest'; if (tab === 'home') return 'e'; if (r === 'punch') return tab === 'punch' ? 'e' : 'n'; if (r === 'admin' || tab === 'ayar') return 'e'; if (r === 'guest') return tab === 'test' ? 'v' : 'n'; return ((S.perm || {})[tab]) || PERM_DEF[tab] || 'v'; }
+function sessionFrom(id) {
+  if (id === 'guest') return { id: 'guest', name: 'İzleyici', title: '', role: 'guest' };
+  const p = DATA.people.find(x => x.id === id); return p && LOGIN_ROLES.includes(p.role) ? { id: p.id, name: p.name, title: p.title, dept: p.dept || '', role: p.role, perm: p.perm || {}, sub: p.sub || {}, pk: pkOf(p) } : null;
+}
+async function doLogin(u, pw) {
+  const p = DATA.people.find(x => x.user && x.user.toLocaleLowerCase('tr') === u.trim().toLocaleLowerCase('tr'));
+  if (!p || !LOGIN_ROLES.includes(p.role) || !p.pass) return false;
+  const h = await hashPw(pw); if (p.pass !== h) { if (p.pass === fnvPw(pw)) { p.pass = h; saveUsers(); } else return false; }   // eski (http'de üretilmiş) şifre bir kez yenisine çevrilir
+  startSession(p.id); return true;
+}
+/* ================= Görevler (kalite birimi iş atamaları): hiyerarşi, tekrar, bildirim ================= */
+const QORG = [['qcm', 'Kalite Kontrol Müdürü', 'Quality Control Manager', ''], ['qce', 'Kalite Kontrol Mühendisi', 'Quality Control Engineer', 'qcm'], ['qcs', 'Kalite Kontrol Şefi', 'Quality Control Supervisor', 'qce'],
+  ['qctl', 'Kalite Kontrol Takım Lideri', 'Quality Control Team Leader', 'qce'], ['iqc', 'Giriş Kalite Kontrol Teknisyeni', 'Incoming Quality Control Technician', 'qctl', 2], ['mct', 'Mekanik Kontrol Teknisyeni', 'Mechanical Control Technician', 'qctl'],
+  ['ect', 'Elektrik Kontrol Teknisyeni', 'Electrical Control Technician', 'qctl'], ['mtt', 'Mekanik Test Teknisyeni', 'Mechanical Testing Technician', 'qctl'], ['oqtl', 'Çıkış Kalite Kontrol Takım Lideri', 'Outgoing Quality Control Team Leader', 'qce'], ['oqo', 'Çıkış Kalite Kontrol Operatörü', 'Outgoing Quality Control Operator', 'oqtl', 3], ['stj', 'Stajyer', 'Intern', 'qctl', 2]];
+const TMSGOREV = (() => { let D = { org: {}, t: {}, d: {} }, ok = false, W = null; const L = [];
+  const iso = d => { const x = new Date(d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  const st = () => TMSSTORE('gorev');
+  function ingest(all) { const o = { org: {}, t: {}, d: {} }; for (const [k, v] of Object.entries(all || {})) { if (!v) continue; if (k === 'org') o.org = v; else if (k.startsWith('t_')) o.t[k] = v; else if (k.startsWith('d_')) o.d[k] = v; } D = o; }
+  async function load(force) { if (ok && !force) return D; try { ingest(await st().all()); ok = true; if (!W) { W = 1; st().watch(ch => { for (const x of ch) { const k = x.k; const tgt = k === 'org' ? null : k.startsWith('t_') ? D.t : k.startsWith('d_') ? D.d : null; if (k === 'org') D.org = x.del ? {} : x.v; else if (tgt) { if (x.del) delete tgt[k]; else tgt[k] = x.v; } } L.forEach(f => { try { f(); } catch (e) {} }); tick(); }); } } catch (e) {} return D; }
+  /* organizasyon ↔ personel: kişinin Ayarlar'daki unvanı (title) şemadaki pozisyonun İngilizce adıyla aynıysa o pozisyondadır; unvanı şemada olmayanlar için elle atama geçerli */
+  const ppl = () => (typeof DATA !== 'undefined' && DATA && DATA.people || []).filter(p => p.active !== false);
+  const inPos = k => { const q = QORG.find(x => x[0] === k); if (!q) return []; const P = ppl(), T = new Set(QORG.map(x => x[2]));
+    const byT = P.filter(p => p.title === q[2]).map(p => p.id), ex = ((D.org.pos || {})[k] || []).filter(id => { const p = P.find(x => x.id === id); return p && !T.has(p.title); }); return [...new Set([...byT, ...ex])]; };
+  const posOf = pid => QORG.filter(([k]) => inPos(k).includes(pid)).map(x => x[0]);
+  const kids = k => QORG.filter(x => x[3] === k).map(x => x[0]);
+  const desc = k => kids(k).flatMap(c => [c, ...desc(c)]);
+  const anc = k => { const r = []; let c = (QORG.find(x => x[0] === k) || [])[3]; while (c) { r.push(c); c = (QORG.find(x => x[0] === c) || [])[3]; } return r; };
+  const people = ks => [...new Set(ks.flatMap(inPos))];
+  const subsOf = pid => people(posOf(pid).flatMap(desc)).filter(x => x !== pid);
+  const mgrsOf = pid => people(posOf(pid).flatMap(anc)).filter(x => x !== pid);
+  const isAdm = () => SESSION && SESSION.role === 'admin';
+  function occOn(t, day) { if (!t || t.off || !t.start || day < t.start || (t.end && day > t.end)) return false; const dt = new Date(day + 'T12:00:00'), wd = (dt.getDay() + 6) % 7;
+    if (t.freq === 'once') return day === t.start; if (t.freq === 'daily') return !t.wkday || wd < 5;
+    if (t.freq === 'weekly') return (t.days || []).includes(wd); if (t.freq === 'monthly') { const last = new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate(); return dt.getDate() === Math.min(+t.dom || 1, last); } return false; }
+  const dKey = (t, day) => 'd_' + t.id + '_' + day;
+  function itemsFor(pid, days) { const out = []; for (const t of Object.values(D.t)) { if (t.to !== pid) continue; for (let i = days; i >= 0; i--) { const day = iso(Date.now() - i * 864e5); if (occOn(t, day)) out.push({ t, day, done: D.d[dKey(t, day)] || null, late: i > 0 }); } } return out; }
+  function upcoming(pid, days) { const out = []; for (const t of Object.values(D.t)) { if (t.to !== pid || t.freq === 'daily') continue; for (let i = 1; i <= days; i++) { const day = iso(Date.now() + i * 864e5); if (occOn(t, day)) { out.push({ t, day }); break; } } } return out.sort((a, b) => a.day.localeCompare(b.day)); }
+  const open = pid => itemsFor(pid, 7).filter(x => !x.done && (!x.late || x.t.freq !== 'daily' || true)).filter(x => !x.late || !D.d[dKey(x.t, x.day)]);
+  const pname = id => { const p = (DATA && DATA.people || []).find(x => x.id === id); return p ? p.name : '?'; };
+  /* bildirim: telefon / bilgisayar (uygulama açıkken); servis çalışanı varsa onun üzerinden */
+  let swr = null; async function swReg() { if (swr !== null) return swr; swr = false; try { if ('serviceWorker' in navigator && await TMSSRV.ready()) swr = await navigator.serviceWorker.register('/sw.js'); } catch (e) { swr = false; } return swr; }
+  async function notify(title, body, tag) { toast(title + (body ? ' — ' + body : '')); try { if (!('Notification' in window) || Notification.permission !== 'granted') return; const r = await swReg(); if (r && r.showNotification) await r.showNotification(title, { body, tag, icon: '/icon-192.png', badge: '/icon-192.png' }); else new Notification(title, { body, tag, icon: '/icon-192.png' }); } catch (e) {} }
+  const lsg = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, lss = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+  async function tick() { if (!SESSION || SESSION.role === 'guest') return; await load(); const me = SESSION.id, now = new Date(), hm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+    for (const x of itemsFor(me, 0)) { if (x.done) continue; const k = 'tms-gn|' + me + '|' + x.t.id + '|' + x.day; if (lsg(k) || hm < (x.t.time || '08:00')) continue; lss(k, '1'); await notify('Bugünkü işin: ' + x.t.title, (x.t.time ? x.t.time + ' · ' : '') + 'Görevler sayfasından sonucu bildir', k); }
+    try { const day = iso(Date.now()); const S5 = await TMSSTORE('s5').all(); for (const [k, a] of Object.entries(S5 || {})) { if (!k.startsWith('a:') || !a || a.assignee !== me || a.status !== 'open' || !a.due || a.due > day) continue; const nk = 'tms-s5n|' + me + '|' + a.id + '|' + day; if (lsg(nk) || hm < '08:00') continue; lss(nk, '1'); await notify((a.due < day ? '5S aksiyonu gecikti: ' : '5S aksiyonu bugün: ') + (a.z || a.area || ''), a.desc || '', nk); } } catch (e) {}
+    const subs = new Set(isAdm() ? (DATA.people || []).map(p => p.id) : subsOf(me)); subs.delete(me); const kL = 'tms-gnm|' + me, last = +(lsg(kL) || 0); let mx = last;
+    if (!last) { lss(kL, String(Date.now())); return; }
+    for (const d of Object.values(D.d)) if (subs.has(d.who) && d.at > last) { mx = Math.max(mx, d.at); const t = D.t['t_' + d.tid] || {}; await notify(pname(d.who) + ': ' + (d.ok === false ? 'YAPILAMADI' : 'Yapıldı') + ' · ' + (t.title || ''), d.note || '', 'd' + d.tid + d.day); }
+    for (const t of Object.values(D.t)) if (subs.has(t.to) && t.at > last && t.by !== me) { mx = Math.max(mx, t.at); await notify('Ekibine iş atandı: ' + pname(t.to), t.title + ' · atayan ' + (t.byName || ''), 't' + t.id); }
+    if (mx > last) lss(kL, String(mx)); }
+  let tmr = null; function start() { clearInterval(tmr); tmr = setInterval(tick, 5 * 60e3); setTimeout(tick, 4000); document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); }); }
+  /* 5S: kime kim atadı (eski kayıtlarda işlem geçmişinden okunur) */
+  const s5By = a => { if (a.asgBy) return a.asgBy; const L = (a.log || []).slice().reverse(); const x = L.find(l => /^Atandı:|^Elle eklendi:/.test(l.t || '')); const m = x && (/\(([^)]+)\)\s*$/.exec(x.t) || /Elle eklendi:\s*(.+)$/.exec(x.t)); if (!m) return ''; const p = ppl().find(q => q.name === m[1].trim()); return p ? p.id : ''; };
+  const dTR = d => d ? String(d).slice(0, 10).split('-').reverse().join('.') : '';
+  async function homeHtml() { await load(); if (!SESSION || SESSION.role === 'guest') return ''; const me = SESSION.id, today = iso(Date.now());
+    let S5 = [], lead = false; try { const all = await TMSSTORE('s5').all() || {}; lead = ((all.cfg || {}).leaders || []).includes(me); S5 = Object.entries(all).filter(([k, a]) => k.startsWith('a:') && a && a.status === 'open').map(x => x[1]); } catch (e) {}
+    const O = itemsFor(me, 7).filter(x => !x.done), U = upcoming(me, 14), M5 = S5.filter(a => a.assignee === me).sort((a, b) => String(a.due || '9').localeCompare(String(b.due || '9')));
+    const adm = isAdm(), s5all = adm || lead, team = adm ? ppl().map(p => p.id).filter(x => x !== me) : [...new Set(subsOf(me).concat(lead ? S5.map(a => a.assignee).filter(x => x && x !== me) : []))];
+    const feed = Object.values(D.d).filter(d => d.who !== me && (adm || team.includes(d.who))).sort((a, b) => b.at - a.at).slice(0, 5);
+    const perm = ('Notification' in window) && Notification.permission === 'default';
+    const row = (when, late, what, by, go) => `<div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid #eef2f6;flex-wrap:wrap"><span style="font-weight:700;min-width:120px;color:${late ? '#b42318' : '#0b2545'}">${when}</span><span style="flex:1;min-width:200px">${what}</span><span style="color:#667;font-size:12px">${by}</span>${go ? `<button type="button" class="btn" data-gvgo="${go}" style="padding:2px 8px;font-size:12px">Aç</button>` : ''}</div>`;
+    const s5row = a => row(a.due ? (a.due < today ? 'Gecikti · ' : '5S · ') + dTR(a.due) : '5S · tarihsiz', a.due && a.due < today, '<span style="background:#e0e7ff;color:#1e3a8a;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700">5S</span> ' + esc((a.z || a.area || '') + ' — ' + (a.desc || '').slice(0, 140)), '', 's5');
+    const gvrow = x => row(x.late ? 'Gecikti · ' + dTR(x.day) : 'Bugün' + (x.t.time ? ' ' + x.t.time : ''), x.late, esc(x.t.title), esc(x.t.byName || ''), 'gorev');
+    const uprow = x => row(dTR(x.day) + (x.t.time ? ' ' + x.t.time : ''), false, esc(x.t.title) + ' <span style="color:#667;font-size:12px">(' + esc({ once: 'tek sefer', daily: 'günlük', weekly: 'haftalık', monthly: 'aylık' }[x.t.freq] || '') + ')</span>', esc(x.t.byName || ''), 'gorev');
+    const mine = O.length + M5.length;
+    let h = `<div style="background:#fff;border:1px solid #dbe3ec;border-radius:14px;padding:14px 16px;margin:0 0 16px;text-align:left"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:16px">Bana atanan işler</b><span style="color:#667">${mine ? mine + ' iş bekliyor' : 'bekleyen iş yok'}</span><span style="flex:1"></span>${perm ? '<button type="button" class="btn" data-gvperm="1">Bildirimlere izin ver</button>' : ''}<button type="button" class="btn" data-gvopen="1">Görevler</button></div>
+      ${O.slice(0, 10).map(gvrow).join('')}${M5.slice(0, 10).map(s5row).join('')}${U.length ? `<div style="margin-top:8px;font-weight:700;color:#445">Yaklaşan (14 gün)</div>${U.slice(0, 8).map(uprow).join('')}` : ''}</div>`;
+    if (team.length) {
+      const by = {}; const add = (id, k, x) => { (by[id] = by[id] || { g: [], s: [], u: [] })[k].push(x); };
+      const mySubs = adm ? team : subsOf(me); for (const id of mySubs) { for (const x of itemsFor(id, 7)) if (!x.done) add(id, 'g', x); for (const x of upcoming(id, 7)) add(id, 'u', x); }
+      for (const a of S5) if (a.assignee && a.assignee !== me && team.includes(a.assignee) && (s5all || s5By(a) === me)) add(a.assignee, 's', a);
+      const ids = Object.keys(by).sort((a, b) => (by[b].g.length + by[b].s.length) - (by[a].g.length + by[a].s.length) || pname(a).localeCompare(pname(b), 'tr'));
+      h += `<div style="background:#fff;border:1px solid #dbe3ec;border-radius:14px;padding:14px 16px;margin:0 0 16px;text-align:left"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:16px">Ekibim — kim ne yapmalı</b><span style="color:#667;font-size:12.5px">${adm ? 'bütün personel' : 'organizasyonda altındaki personel' + (lead ? ' + 5S’te iş atanan herkes' : '')} · Görevler + ${s5all ? 'bütün 5S aksiyonları' + (lead && !adm ? ' (5S takım lideri)' : '') : 'senin atadığın 5S aksiyonları'}</span></div>
+        ${ids.length ? ids.map(id => { const x = by[id], late = x.g.filter(y => y.late).length + x.s.filter(a => a.due && a.due < today).length;
+          return `<details style="border-top:1px solid #eef2f6;padding:6px 0"><summary style="cursor:pointer;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b style="min-width:160px">${esc(pname(id))}</b><span>${x.g.length} iş</span><span>${x.s.length} 5S</span>${x.u.length ? `<span style="color:#667">${x.u.length} yaklaşan</span>` : ''}${late ? `<span style="color:#b42318;font-weight:700">${late} gecikmiş</span>` : ''}</summary><div style="padding-left:12px">${x.g.map(gvrow).join('')}${x.s.map(s5row).join('')}${x.u.map(uprow).join('')}</div></details>`; }).join('') : '<div style="color:#667;padding:6px 0">Ekibinde bekleyen iş yok.</div>'}</div>`;
+    }
+    if (feed.length) h += `<div style="background:#fff;border:1px solid #dbe3ec;border-radius:14px;padding:10px 16px;margin:0 0 16px;text-align:left"><b>Ekibimden son bildirimler</b>${feed.map(d => { const t = D.t['t_' + d.tid] || {}; return `<div style="display:flex;gap:8px;padding:4px 0;font-size:13px"><span style="color:${d.ok === false ? '#b42318' : '#1a7f37'};font-weight:700">${d.ok === false ? 'Yapılamadı' : 'Yapıldı'}</span><span>${esc(pname(d.who))}: ${esc(t.title || '')}</span><span style="color:#667">${new Date(d.at).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}</span></div>`; }).join('')}</div>`;
+    return h; }
+  return { QORG, load, data: () => D, inPos, orgIds: () => people(QORG.map(x => x[0])), posOf, subsOf, mgrsOf, occOn, dKey, itemsFor, upcoming, iso, pname, notify, tick, start, homeHtml, on: f => L.push(f), put: (k, v) => st().put(k, v), del: k => st().del(k), blobPut: b => st().blobPut(b), blobUrl: id => st().blobUrl(id) };
+})();
+/* ================= sürüm kontrolü: ana ekrana eklenen uygulama eski sürümde kalmasın ================= */
+const TMSVER = (() => { let v0 = null, hidAt = 0; const BUILD = ((document.querySelector('meta[name="tms-build"]') || {}).content) || '';
+  const ssg = k => { try { return sessionStorage.getItem(k); } catch (e) { return null; } }, sss = (k, v) => { try { sessionStorage.setItem(k, v); } catch (e) {} };
+  /* auto: programa girerken (ve uzun süre arka planda kaldıktan sonra) yeni sürüm varsa kendiliğinden yenilenir */
+  async function chk(auto) { try { if (!(await TMSSRV.ready())) return; const r = await fetch('/api/version?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return; const j = await r.json();
+      if (j.b && BUILD) { if (j.b === BUILD) return; const k = 'tms-upd-' + j.b; if (auto && !ssg(k)) { sss(k, '1'); upd(); } else show(); return; }
+      const v = j.v; if (!v) return; if (v0 === null) { v0 = v; return; } if (v !== v0) show(); } catch (e) {} }
+  function show() { if (document.getElementById('verBar')) return; const b = document.createElement('div'); b.id = 'verBar'; b.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:99999;background:#0b2545;color:#fff;padding:10px 14px;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.25);display:flex;gap:10px;align-items:center;font:600 14px Arial';
+    b.innerHTML = 'Programın yeni sürümü hazır. <button type="button" style="background:#f97316;color:#fff;border:0;border-radius:8px;padding:6px 12px;font-weight:700">Güncelle</button>'; b.querySelector('button').onclick = upd; document.body.appendChild(b); }
+  function upd() { location.replace(location.pathname + '?u=' + Date.now()); }
+  chk(true); setInterval(() => chk(false), 10 * 60e3);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { hidAt = Date.now(); return; } chk(hidAt && Date.now() - hidAt > 10 * 60e3); });
+  window.addEventListener('pageshow', e => { if (e.persisted) chk(true); });
+  return { chk, upd, BUILD }; })();
+function startSession(id) {
+  SESSION = sessionFrom(id); if (!SESSION) return; document.documentElement.classList.remove('srvload');
+  try { sessionStorage.setItem('tms-hub-session', id); } catch (e) {}
+  $('login').hidden = true; $('app').hidden = false; Snow.stop();
+  renderWho(); renderNav();
+  bootFrames();
+  showTab(TAB || 'home');
+  for (const k in FR) roleChanged(k);
+  TMSGOREV.start();
+}
+function logout() {
+  if (TMSSRV.on && TMSSRV.auth) { fetch('/api/logout', { method: 'POST' }).catch(() => {}).finally(() => { try { sessionStorage.removeItem('tms-hub-session'); } catch (e) {} location.replace('/'); }); return; }
+  SESSION = null; try { sessionStorage.removeItem('tms-hub-session'); } catch (e) {}
+  $('lp').value = ''; $('lmsg').textContent = ''; $('login').hidden = false; Snow.start(); setTimeout(() => $('lu').focus(), 50);
+  for (const k in FR) applyGuard(k);
+}
+function renderWho() { $('whoName').textContent = SESSION.name + (SESSION.title ? ' · ' + SESSION.title : ''); const r = $('whoRole'); r.textContent = ROLE_N[SESSION.role]; r.className = 'rl ' + SESSION.role; }
+
+/* ---------------- ortak depo: sunucu açıksa sunucu, değilse IndexedDB ---------------- */
+const TMSSTORE = (() => {
+  let dbp = null; const idb = () => dbp || (dbp = new Promise((res, rej) => { const r = indexedDB.open('tms-hub-store', 1); r.onupgradeneeded = () => { r.result.createObjectStore('kv'); r.result.createObjectStore('blob'); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+  const req = async (st, mode, fn) => { const d = await idb(); return new Promise((res, rej) => { const t = d.transaction(st, mode), q = fn(t.objectStore(st)); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }); };
+  const LW = {}, urls = {};
+  const fire = (name, items) => (LW[name] || []).forEach(f => { try { f(items); } catch (e) { console.warn(e); } });
+  return name => ({
+    async all() { if (await TMSSRV.ready()) return (await TMSSRV.all(name)) || {};
+      const d = await idb(); return new Promise(res => { const o = {}, c = d.transaction('kv').objectStore('kv').openCursor(IDBKeyRange.bound(name + '|', name + '|\uffff')); c.onsuccess = () => { const x = c.result; if (x) { o[x.key.slice(name.length + 1)] = x.value; x.continue(); } else res(o); }; c.onerror = () => res(o); }); },
+    async put(k, v) { if (await TMSSRV.ready()) TMSSRV.put(name, k, v); else await req('kv', 'readwrite', s => s.put(v, name + '|' + k)); fire(name, [{ k, v, del: false, local: true }]); },
+    async del(k) { if (await TMSSRV.ready()) TMSSRV.del(name, k); else await req('kv', 'readwrite', s => s.delete(name + '|' + k)); fire(name, [{ k, del: true, local: true }]); },
+    watch(cb) { (LW[name] = LW[name] || []).push(cb); TMSSRV.ready().then(on => { if (on) TMSSRV.watch(name, ch => cb(ch.filter(x => !TMSSRV.pending(name, x.k)))); }); },
+    async blobPut(blob) { if (await TMSSRV.ready()) return await TMSSRV.blobPut(blob); const id = 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); await req('blob', 'readwrite', s => s.put(blob, id)); return id; },
+    async blobUrl(id) { if (!id) return ''; if (id[0] !== 'l' || id.length > 30) return '/_blob/' + id; if (urls[id]) return urls[id]; const b = await req('blob', 'readonly', s => s.get(id)); return b ? (urls[id] = URL.createObjectURL(b)) : ''; },
+    blobDel(id) { if (!id) return; if (id[0] === 'l' && id.length <= 30) req('blob', 'readwrite', s => s.delete(id)).catch(() => {}); else TMSSRV.blobDel(id); },
+  });
+})();
+/* ---------------- yedek: Test Merkezi hariç bütün veriler tek JSON ----------------
+   Dosya olarak açıkken: tarayıcı belleği (localStorage + IndexedDB: Planlama, FAT/Kalibrasyon, 5S, etiket arka planları).
+   Sunucudan açıkken: sunucudaki bütün kayıtlar ve dosyalar (Test Merkezi kayıtları hariç). */
+const BK = (() => {
+  const SKIP_LS = /^(tms-hub-session|testoCanliIzleme|tms-tim|tmstim)/i, SKIP_DB = ['TMS_Test_Izleme_Merkezi'];
+  const b2s = async b => { const u = new Uint8Array(await b.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+  const s2b = (s, t) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new Blob([u], { type: t || '' }); };
+  async function enc(v) { if (v instanceof Blob) return { __blob: await b2s(v), t: v.type }; if (v instanceof ArrayBuffer) return { __ab: await b2s(new Blob([v])) }; if (ArrayBuffer.isView(v)) return { __u8: await b2s(new Blob([v])) };
+    if (Array.isArray(v)) { const o = []; for (const x of v) o.push(await enc(x)); return o; } if (v && typeof v === 'object' && !(v instanceof Date)) { const o = {}; for (const k in v) o[k] = await enc(v[k]); return o; } return v; }
+  async function dec(v) { if (v && typeof v === 'object') { if (v.__blob != null) return s2b(v.__blob, v.t); if (v.__ab != null) return await s2b(v.__ab).arrayBuffer(); if (v.__u8 != null) return new Uint8Array(await s2b(v.__u8).arrayBuffer());
+      if (Array.isArray(v)) { const o = []; for (const x of v) o.push(await dec(x)); return o; } const o = {}; for (const k in v) o[k] = await dec(v[k]); return o; } return v; }
+  const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  async function dumpDb(name) { const db = await req(indexedDB.open(name)); const out = { v: db.version, stores: {} };
+    for (const sn of db.objectStoreNames) { const st = db.transaction(sn).objectStore(sn); const keys = await req(st.getAllKeys()), vals = await req(st.getAll());
+      out.stores[sn] = { kp: st.keyPath, ai: st.autoIncrement, ix: [...st.indexNames].map(n => { const i = st.index(n); return [n, i.keyPath, i.unique, i.multiEntry]; }), rows: [] };
+      for (let i = 0; i < keys.length; i++) out.stores[sn].rows.push([st.keyPath ? null : keys[i], await enc(vals[i])]); }
+    db.close(); return out; }
+  async function loadDb(name, d) {
+    let db = await req(indexedDB.open(name)); const miss = Object.keys(d.stores).filter(s => !db.objectStoreNames.contains(s));
+    if (miss.length || db.version < d.v) { const v = Math.max(db.version + 1, d.v); db.close(); const r = indexedDB.open(name, v);
+      r.onupgradeneeded = () => { const x = r.result; for (const sn of Object.keys(d.stores)) if (!x.objectStoreNames.contains(sn)) { const S = d.stores[sn], os = x.createObjectStore(sn, S.kp ? { keyPath: S.kp, autoIncrement: S.ai } : { autoIncrement: S.ai }); for (const [n, kp, u, m] of S.ix || []) os.createIndex(n, kp, { unique: u, multiEntry: m }); } };
+      db = await req(r); }
+    for (const [sn, S] of Object.entries(d.stores)) { const rows = []; for (const [k, v] of S.rows) rows.push([k, await dec(v)]);
+      await new Promise((res, rej) => { const tx = db.transaction(sn, 'readwrite'), os = tx.objectStore(sn); os.clear(); for (const [k, v] of rows) S.kp ? os.put(v) : os.put(v, k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
+    db.close(); }
+  async function make(progress) {
+    const out = { app: 'TMS Kalite Merkezi', kind: 'yedek-test-haric', at: new Date().toISOString(), by: SESSION ? SESSION.name : '' };
+    if (await TMSSRV.ready()) { progress('Sunucudaki kayıtlar okunuyor…'); const r = await fetch('/api/dump', { cache: 'no-store' }); if (!r.ok) throw new Error('Sunucu yedeği alınamadı (HTTP ' + r.status + '). Sunucu dosyalarını güncelleyin.'); out.server = await r.json(); }
+    else { out.ls = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!SKIP_LS.test(k)) out.ls[k] = localStorage.getItem(k); }
+      out.idb = {}; const dbs = indexedDB.databases ? await indexedDB.databases() : [{ name: 'tms-test-planlama' }, { name: 'tmsfat' }, { name: 'tms-hub-store' }];
+      for (const d of dbs) { if (!d.name || SKIP_DB.includes(d.name)) continue; progress(d.name + ' okunuyor…'); try { out.idb[d.name] = await dumpDb(d.name); } catch (e) { console.warn(d.name, e); } } }
+    return out; }
+  async function restore(j, progress) {
+    if (!j || j.app !== 'TMS Kalite Merkezi' || j.kind !== 'yedek-test-haric') throw new Error('Bu dosya TMS Kalite Merkezi yedeği değil (Test Merkezi yedeği Test Merkezi › Arşiv › Yedekten yükle ile yüklenir).');
+    if (await TMSSRV.ready()) { const src = j.server || null; if (!src) return fileToServer(j, progress);
+      progress('Sunucuya yükleniyor…'); const r = await fetch('/api/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(src) }); if (!r.ok) throw new Error('Sunucuya yüklenemedi (HTTP ' + r.status + ').'); return; }
+    if (j.server && !j.ls) throw new Error('Bu yedek sunucudan alınmış; sunucu adresinden açılan programda geri yükleyin.');
+    for (const [k, v] of Object.entries(j.ls || {})) { if (!SKIP_LS.test(k)) localStorage.setItem(k, v); }
+    for (const [n, d] of Object.entries(j.idb || {})) { if (SKIP_DB.includes(n)) continue; progress(n + ' yükleniyor…'); await loadDb(n, d); } }
+  /** dosya modunda (tarayıcıda) alınmış yedeği sunucuya aktarır: Planlama, FAT/Kalibrasyon, 5S ve ortak kayıtlar, dosyalar, kullanıcılar.
+      Aynı anahtar varsa yedekteki yazılır; dosyalar sunucuya yüklenip kayıtlardaki bağlantılar çevrilir. */
+  async function fileToServer(j, progress) {
+    const ls = j.ls || {}, idb = j.idb || {}; let n = 0; const put = (s, k, v) => { TMSSRV.put(s, k, v); n++; };
+    const rows = (db, st) => ((((idb[db] || {}).stores || {})[st] || {}).rows || []);
+    /* Planlama */
+    const pl = ls['tms-test-planlama-v1']; if (pl) { progress('Planlama aktarılıyor…'); let S0 = null; try { S0 = JSON.parse(pl); } catch (e) {}
+      if (S0) { const isO = x => x && typeof x === 'object' && !Array.isArray(x);
+        for (const k of ['plan', 'cfg', 'personel', 'changes', 'seenAt']) { if (S0[k] == null) continue; let cur = null; try { cur = await TMSSRV.get('plan', k); } catch (e) {}
+          if (cur != null && ['plan', 'changes', 'seenAt'].includes(k)) continue;   // sunucudaki güncel Excel listesi korunur
+          if (isO(cur) && isO(S0[k])) { const m = Object.assign({}, cur); for (const [a, b] of Object.entries(S0[k])) m[a] = isO(m[a]) && isO(b) ? Object.assign({}, m[a], b) : b; put('plan', k, m); } else put('plan', k, S0[k]); }
+        for (const [p, f] of Object.entries({ u: 'units', e: 'eksik', p: 'pairs', m: 'mesai' })) for (const [k, v] of Object.entries(S0[f] || {})) put('plan', p + ':' + k, v); } }
+    /* FAT / Kalibrasyon: kv "koleksiyon/id" -> fat_koleksiyon ; dosyalar "i:" -> sunucu "a:" */
+    const fb = {}; for (const [k, v] of rows('tmsfat', 'blobs')) fb[k] = v; const fmap = {};
+    const fkv = []; for (const [k, v] of rows('tmsfat', 'kv')) if (String(k).includes('/')) fkv.push([k, await dec(v)]);
+    if (fkv.length) { progress('FAT / Kalibrasyon aktarılıyor (' + fkv.length + ' kayıt)…');
+      for (const [k, v] of fkv) { let t = JSON.stringify(v); for (const m of t.matchAll(/"i:([A-Za-z0-9_-]+)"/g)) { const id = m[1]; if (fmap[id] || !fb[id]) continue; try { const b = await dec(fb[id]); if (b && b.blob) fmap[id] = await TMSSRV.blobPut(b.blob, b.type || b.blob.type); } catch (e) { console.warn('dosya', id, e); } }
+        t = t.replace(/"i:([A-Za-z0-9_-]+)"/g, (x, b) => fmap[b] ? '"a:' + fmap[b] + '"' : x); const i = String(k).indexOf('/'); put('fat_' + String(k).slice(0, i), String(k).slice(i + 1), JSON.parse(t)); }
+      try { localStorage.setItem('tms-srv-mig-kalite', '1'); } catch (e) {} }
+    /* ortak depo (5S, fotoğraf kayıtları, etiket arka planları…): "depo|anahtar" ; yerel dosya kimlikleri sunucu kimliğine çevrilir */
+    const hb = {}; for (const [k, v] of rows('tms-hub-store', 'blob')) hb[k] = v; const hmap = {};
+    const hkv = rows('tms-hub-store', 'kv');
+    if (hkv.length) { progress('5S ve ortak kayıtlar aktarılıyor (' + hkv.length + ' kayıt)…');
+      for (const [k, v] of hkv) { const i = String(k).indexOf('|'); if (i < 0) continue; let t = JSON.stringify(await dec(v));
+        for (const id of Object.keys(hb)) { if (!t.includes('"' + id + '"')) continue; if (!hmap[id]) { try { const b = await dec(hb[id]); if (b instanceof Blob) hmap[id] = await TMSSRV.blobPut(b); } catch (e) { console.warn('dosya', id, e); } } if (hmap[id]) t = t.split('"' + id + '"').join('"' + hmap[id] + '"'); }
+        put(String(k).slice(0, i), String(k).slice(i + 1), JSON.parse(t)); } }
+    /* kullanıcılar ve personel: kişi bazında birleştirilir (yedekteki kişi aynı kimlikle varsa yedekteki geçerli) */
+    const uk = Object.keys(ls).find(k => k === USERS_KEY); if (uk) { try { const B = JSON.parse(ls[uk]); const cur = (await TMSSRV.get('hub', 'users')) || { titles: [], people: [] };
+      const m = new Map((cur.people || []).map(p => [p.id, p])); for (const p of B.people || []) m.set(p.id, Object.assign({}, m.get(p.id) || {}, p));
+      const D = { titles: [...new Set([...(cur.titles || []), ...(B.titles || [])])], people: [...m.values()] }; put('hub', 'users', D); } catch (e) { console.warn('kullanıcılar', e); } }
+    progress('Sunucuya gönderiliyor (' + n + ' kayıt)…');
+    for (let w = 0; w < 600; w++) { await new Promise(r => setTimeout(r, 500)); if (!document.getElementById('srvA') || !/gönderiliyor|bekliyor/.test(document.getElementById('srvA').textContent)) break; }
+    if (!n) throw new Error('Yedekte aktarılacak kayıt bulunamadı.');
+    return n; }
+  return { make, restore };
+})();
+function renderYedek(el) {
+  const adm = SESSION && SESSION.role === 'admin';
+  if (adm && TMSSRV.on && Date.now() - DISKT > 60000) diskLoad().then(() => { if (SUB === 'yedek') renderAyar(); });
+  el.innerHTML = `${adm && TMSSRV.on ? diskCard() : ''}<div class="card" style="max-width:860px"><h2 style="margin-top:0">Yedek ve geri yükleme</h2>
+    <p>Test Merkezi <b>hariç</b> bütün veriler tek JSON dosyasına alınır: Planlama (cihazlar, eksikler, etiketler, şablonlar), FAT ve Kalibrasyon (projeler, kayıtlar, fotoğraflar), 5S aksiyonları ve fotoğrafları, kullanıcılar ve personel, ayarlar.
+    Test Merkezi testleri ayrı yedeklenir: <b>Test Merkezi › Test Arşivi › Yedek al / Yedekten yükle</b>.</p>
+    <p class="muted" style="font-size:13px">${TMSSRV.on ? 'Program <b>sunucudan</b> açık: sunucudaki bütün kayıtlar yedeklenir / geri yüklenir.' : 'Program <b>dosya olarak</b> açık: bu bilgisayarın tarayıcısındaki kayıtlar yedeklenir / geri yüklenir. Başka bilgisayarda aynı dosyayı açıp geri yükleyebilirsiniz.'}</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin:14px 0"><button type="button" class="btn pri" id="bkMake">⬇ Yedek al (JSON)</button>
+      <label class="btn" style="cursor:pointer;${adm ? '' : 'opacity:.5;pointer-events:none'}">⬆ Yedekten geri yükle<input type="file" id="bkFile" accept=".json,application/json" hidden></label></div>
+    <div id="bkMsg" class="muted" style="font-size:13px"></div>
+    <p class="muted" style="font-size:12.5px">Geri yükleme yedekteki kayıtları bu programa yazar; aynı kayıt varsa yedektekiyle değişir. ${adm ? '' : 'Geri yükleme yalnız yönetici içindir.'}</p></div>`;
+  const msg = t => { $('bkMsg').textContent = t; };
+  if ($('diskRef')) $('diskRef').onclick = () => diskLoad(true).then(() => renderAyar());
+  $('bkMake').onclick = async () => { try { const j = await BK.make(msg); msg('Dosya hazırlanıyor…'); const blob = new Blob([JSON.stringify(j)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); const d = new Date();
+      a.download = 'TMS_Kalite_Merkezi_Yedek_' + d.toISOString().slice(0, 10) + '_' + String(d.getHours()).padStart(2, '0') + String(d.getMinutes()).padStart(2, '0') + '.json'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+      msg('Yedek indirildi (' + (blob.size / 1048576).toFixed(1) + ' MB).'); } catch (e) { msg('Yedek alınamadı: ' + e.message); } };
+  $('bkFile').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    try { msg('Okunuyor…'); const j = JSON.parse(await f.text()); await BK.restore(j, msg); msg('Geri yüklendi (' + (j.at || '').slice(0, 16).replace('T', ' ') + ' tarihli yedek). Sayfa yenileniyor…'); setTimeout(() => location.reload(), 1500); }
+    catch (err) { msg('Geri yüklenemedi: ' + err.message); } };
+}
+/* ---------------- programlar arası köprü ---------------- */
+const REG_KEY = 'tms-hub-reg-v1';
+let REG = lsGet(REG_KEY, { test: {}, fat: {}, plan: {} }), regT = 0;
+window.TMSHUB = {
+  version: 1,
+  user: () => SESSION ? Object.assign({}, SESSION) : { name: '', role: 'guest' },
+  /** sayfa alt yetkisi: 'a' (ekler / yeni kayıt) veya 'd' (siler); tab verilmezse açık sayfa */
+  canSub: (r, tab) => subCan(r, tab),
+  role: () => SESSION ? SESSION.role : 'guest',
+  /** approve: test onayı · delete: silme · limits: toleranslar · passwords: şifre/yetki · edit: değişiklik */
+  can: p => { const r = SESSION ? SESSION.role : 'guest'; if (r === 'admin') return true; if (r === 'guest') return p === 'view'; return !['approve', 'delete', 'limits', 'passwords'].includes(p); },
+  /** organizasyon şemasından pozisyona atama = kişinin unvanı (Ayarlar › Personel ile aynı alan) */
+  setTitle(id, title) { if (!SESSION || SESSION.role !== 'admin') return false; const p = DATA.people.find(x => x.id === id); if (!p) return false; p.title = title || ''; if (title && !p.dept) { const d = deptsOf().find(x => x.titles.includes(title)); if (d) p.dept = d.n; } saveUsers(); if (SESSION.id === id) { SESSION = sessionFrom(id) || SESSION; renderWho(); } return true; },
+  personnel: () => DATA ? DATA.people.filter(p => p.active !== false).map(p => ({ id: p.id, name: p.name, title: p.title, dept: p.dept || '', planRole: p.planRole || '', planId: p.planId || '', s5: p.s5 || [], user: p.user || '', active: p.active !== false })).concat(DATA.people.filter(p => p.active === false && p.planRole).map(p => ({ id: p.id, name: p.name, title: p.title, planRole: p.planRole, planId: p.planId || '', s5: [], active: false }))) : [],
+  /** Planlama'daki eski personel bir kez ortak listeye alınır (aynı ad varsa görevi eşlenir) */
+  importPlanPeople(list) {
+    if (!DATA || DATA.planImported) return; let n = 0;
+    for (const x of list || []) { const nm = String(x.name || '').trim(); if (!nm) continue; const p = DATA.people.find(q => q.name.toLocaleLowerCase('tr') === nm.toLocaleLowerCase('tr'));
+      if (p) { if (!p.planRole) p.planRole = x.dept; if (!p.planId) p.planId = x.id; if (x.active === false && p.active == null) p.active = false; }
+      else { DATA.people.push({ id: 'p' + Date.now().toString(36) + n, name: nm, title: '', user: '', pass: '', role: 'none', planRole: x.dept, planId: x.id, active: x.active !== false }); n++; } }
+    DATA.planImported = true; saveUsers(); if (n) toast('Planlamadaki ' + n + ' personel ortak listeye eklendi.');
+  },
+  publish(src, items, all) { const old = JSON.stringify(REG[src] || {}); REG[src] = all ? {} : (REG[src] || {}); for (const it of items || []) if (it && it.id != null) REG[src][it.id] = it; if (JSON.stringify(REG[src]) === old) return; clearTimeout(regT); regT = setTimeout(() => { lsSet(REG_KEY, REG); regChanged(src); }, 300); },
+  lookup: () => Object.entries(REG).flatMap(([src, o]) => Object.values(o || {}).map(x => Object.assign({ src }, x))),
+  /** eksikler planlamada tutulur: Test Merkezi buradan ekler / kapatır (planlama hazır değilse sıraya alınır) */
+  eksikAdd: o => planCall('__tmsEksikAdd', [o]),
+  /** Proses Kontrol: planlamadaki açık cihazlar ve şirket içi punch açma → Promise */
+  units: () => appCall('plan', '__tmsUnits', []),
+  pmAdd: o => appCall('plan', '__tmsPmAdd', [o]),
+  /** Proses Kontrol çeklistini (ör. paketleme, yağmur testi) başka programın üstünde açar → Promise<{done, rec}> (kapatınca) */
+  ckOpen: (form, unit) => new Promise(res => { const r = frame('proses'); CKOV = true;
+    const go = n => { let w = null; try { w = r.ready ? r.el.contentWindow : null; } catch (e) {} if (!w || !w.__tmsCkOpen) { if ((n || 0) > 60) { CKOV = false; res({ err: 'Proses Kontrol programı yüklenemedi' }); return; } setTimeout(() => go((n || 0) + 1), 300); return; }
+      applyGuard('proses'); r.el.classList.add('ckov'); w.__tmsCkOpen(form, unit, out => { r.el.classList.remove('ckov'); CKOV = false; applyGuard('proses'); res(out || {}); }); };
+    go(0); }),
+  eksikSet: (id, patch) => planCall('__tmsEksikSet', [id, patch]),
+  /** ürün kataloğu: katalog(cihazAdı, akışkan) → {out, ind, ref, q} veya null */
+  katalog: (n, ak) => window.TMSKAT ? TMSKAT.find(n, ak) : null,
+  katHtml: (r, o) => window.TMSKAT ? TMSKAT.html(r, o) : '',
+  katSer: r => window.TMSKAT ? TMSKAT.serOf(r) : ['', ''],
+  /** 5S: kişinin sorumlu olduğu 5S alanları (Ayarlar › 5S) */
+  setS5Areas(id, areas) { if (!DATA || !SESSION || SESSION.role !== 'admin') return false; const p = DATA.people.find(x => x.id === id); if (!p) return false; p.s5 = (areas || []).filter(Boolean); saveUsers(); return true; },
+  /** programlar arası ortak kayıt: sunucu varsa sunucuda, yoksa bu bilgisayarın IndexedDB'sinde */
+  store: name => TMSSTORE(name),
+  gorev: () => TMSGOREV,
+  session: () => SESSION ? Object.assign({}, SESSION) : null,
+  pdfjs: () => import(window.TMS_PDFJS_SRC).then(m => { m.GlobalWorkerOptions.workerSrc = window.TMS_PDFJS_WORKER; return m; }),
+  JSZip: () => window.JSZip,
+  /** zip'i kabukta hazırlayıp indirir (çerçeveden indirme ve base64 dönüşümü telefonda takılıyordu): files = [{path, url}] */
+  /** Word / Excel → PDF (sunucuda LibreOffice; biçim birebir) */
+  async toPdf(blob, ext) { if (!(await TMSSRV.ready())) throw new Error('PDF için Kalite Merkezi sunucusu gerekli (program sunucu adresinden açılmalı).');
+    const r = await fetch('/api/topdf?ext=' + encodeURIComponent(ext), { method: 'POST', body: blob });
+    if (!r.ok) { let t = ''; try { t = (await r.json()).err; } catch (e) {} throw new Error(r.status === 404 ? 'Sunucu programı güncel değil (tms_sunucu.py ve tms_pdf.py yenilenmeli).' : (t || 'Sunucu PDF oluşturamadı (HTTP ' + r.status + ')')); }
+    return r.blob(); },
+  async zipDownload(name, files, onProg) { const z = new window.JSZip(); let i = 0;
+    for (const f of files) { const r = await fetch(f.url); if (!r.ok) throw new Error((f.path || '') + ' okunamadı (HTTP ' + r.status + ')'); z.file(f.path, await r.blob(), { binary: true }); i++; if (onProg) try { onProg(i, files.length); } catch (e) {} }
+    const blob = await z.generateAsync({ type: 'blob', compression: 'STORE' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 60000); return blob.size; },
+  /** çerçeveden dosya indirme (telefonda çerçeve içinden indirme takılabiliyor) */
+  saveBlob(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); },
+  /** Tamamlananlar FOTO / PAKETLEME FOTO işareti (fotoğraf yüklenince) */
+  tmSet: (k, f) => planCall('__tmsTmSet', [k, f]),
+  /** Test Merkezi'nde seçilen ürün serisi / model planlamaya yazılır (split değilse iç ünite eşlemesi kalkar) */
+  serSet: (pr, sn, ser, smo) => planCall('__tmsSerSet', [pr, sn, ser, smo]),
+  /** mobil punch'ı FAT punch list'e ekler → Promise<{pid,id,no}|{err}> */
+  fatPunchAdd: o => appCall('kalite', '__tmsPunchAdd', [o]),
+  /** FAT punch'ını aynı projenin başka FAT modellerine taşır / kopyalar → Promise<{fats}|{err}> */
+  fatPunchMove: o => appCall('kalite', '__tmsPunchMove', [o]),
+  fatPunchPhoto: r => appCall('kalite', '__tmsPunchPhoto', [r]),
+  fatPunchClose: (L, m) => appCall('kalite', '__tmsPunchClose', [L, m]),
+  fatPunchEdit: o => appCall('kalite', '__tmsPunchEdit', [o]),
+  fatPunchReopen: L => appCall('kalite', '__tmsPunchReopen', [L]),
+  fatPunchDelete: o => appCall('kalite', '__tmsPunchDelete', [o]),
+  fatPunchScope: o => appCall('kalite', '__tmsPunchScope', [o]),
+  /** FAT projeleri (FAT programı arka planda açılıp okunur) */
+  fatProjects: () => appCall('kalite', '__tmsFatProjects', []),
+  toast,
+  /** program içinden üst sekmeye geçiş (ör. FAT'tan bir kalibrasyon cihazına tıklanınca) */
+  goto: k => { const tt = TABS.find(t => t[0] === k); if (tt && TAB !== k && tt[2] !== curView()[2]) { showTab(k); return; } if (TABS.some(t => t[0] === k) && TAB !== k) { TAB = k; try { sessionStorage.setItem('tms-hub-tab', k); } catch (e) {} $('nav').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === k)); $('subnav').hidden = true; } },
+};
+const PQ = [];
+function planCall(fn, args) {
+  PQ.push([fn, args]); if (!FR.plan) frame('plan'); flushPQ(); return true;
+}
+function flushPQ(tries) {
+  const r = FR.plan; let w = null; try { w = r && r.ready ? r.el.contentWindow : null; } catch (e) {}
+  while (PQ.length && w && typeof w[PQ[0][0]] === 'function') { const [fn, args] = PQ.shift(); try { w[fn].apply(w, args); } catch (e) { console.warn(e); } }
+  if (PQ.length && (tries || 0) < 60) setTimeout(() => flushPQ((tries || 0) + 1), 500);
+}
+/* başka programdaki bir işlevi çağırır (program açık değilse arka planda yüklenir), sonucu döndürür */
+const AQ = []; let CKOV = false;
+function appCall(app, fn, args) { return new Promise(res => { AQ.push({ app, fn, args, res, n: 0 }); if (!FR[app]) frame(app); flushAQ(); }); }
+function flushAQ() {
+  for (let i = 0; i < AQ.length;) { const q = AQ[i], r = FR[q.app]; let w = null; try { w = r && r.ready ? r.el.contentWindow : null; } catch (e) {}
+    if (w && typeof w[q.fn] === 'function') { AQ.splice(i, 1); Promise.resolve().then(() => w[q.fn].apply(w, q.args)).then(q.res, e => { console.warn(e); q.res({ err: e.message }); }); }
+    else if (++q.n > 60) { AQ.splice(i, 1); q.res({ err: 'program yüklenemedi' }); } else i++; }
+  if (AQ.length) setTimeout(flushAQ, 500);
+}
+function regChanged(src) {
+  updateBadges();
+  for (const k in FR) { if (k === src) continue; try { const w = FR[k].el.contentWindow; if (w && w.__tmsRegChanged) w.__tmsRegChanged(); } catch (e) {} }
+}
+
+/* ---------------- sekmeler ve iframe'ler ---------------- */
+/* üst sekme → [ad, program, görünüm] */
+const TABS = [
+  ['home', 'Ana sayfa', null, null], ['test', 'Test Merkezi', 'test', 'main'], ['cz', 'CoolZone', 'test', 'coolzone'], ['fat', 'FAT', 'kalite', 'fat'], ['cal', 'Kalibrasyon', 'kalite', 'cal'],
+  ['plan', 'Planlama', 'plan', ['takip', 'gantt', 'tamam', 'gaz', 'personel', 'degisim']], ['pmob', 'Plan', 'plan', ['takip', 'gantt', 'gaz']], ['punch', 'Punch', 'plan', ['eksik']], ['etiket', 'Etiket', 'plan', ['etiket']], ['proses', 'Proses Kontrol', 'proses', 'main'], ['gorev', 'Görevler', 'gorev', 'main'], ['s5', '5S', 's5', 'main'], ['mobil', 'Fotoğraf', 'foto', 'main'], ['tmm', 'Test', 'tmm', 'main'], ['canli', 'Canlı izleme', 'test', 'live'], ['n2', 'Azot hesabı', 'n2', 'main'], ['ayar', 'Ayarlar', null, null],
+];
+/* Ayarlar alt bölümleri */
+const SUBS = [
+  ['kisi', 'Personel ve kullanıcılar', null, null], ['test', 'Test Merkezi ayarları', 'test', 'settings'], ['fat', 'FAT ayarları', 'kalite', 'fatset'],
+  ['cal', 'Kalibrasyon ayarları', 'kalite', 'calset'], ['s5', '5S alanları ve personel', 's5', 'set'], ['proses', 'Proses Kontrol ayarları', 'proses', 'set'], ['yedek', 'Yedek / geri yükle', null, null], ['hata', 'Hata kayıtları', null, null], ['plan', 'Planlama ayarları', 'plan', ['ayar', 'tanim']],
+];
+let SUB = 'kisi'; try { SUB = sessionStorage.getItem('tms-hub-sub') || 'kisi'; } catch (e) {}
+const curView = () => TAB === 'ayar' ? (SUBS.find(x => x[0] === SUB) || SUBS[0]) : (TABS.find(x => x[0] === TAB) || TABS[0]);
+const FR = {};      // app → {el, ready}
+let TAB = null;
+try { TAB = sessionStorage.getItem('tms-hub-tab'); } catch (e) {}
+/* ================= hata kayıtları: kullanıcıların ekranındaki JS hataları sunucuda toplanır ================= */
+const ERRJS = app => `<style>*:not(pre):not(code){font-family:Arial,Helvetica,sans-serif!important}</style><script>(function(){var A=${JSON.stringify(app)};function S(m,s,st){try{parent.TMSERR&&parent.TMSERR(A,m,s,st)}catch(_){}}addEventListener('error',function(e){if(e.target&&e.target!==window&&e.target.tagName){return}S(e.message,(e.filename?'':'')+(e.lineno?'satır '+e.lineno+':'+e.colno:''),e.error&&e.error.stack)});addEventListener('unhandledrejection',function(e){var r=e.reason;S('Promise: '+(r&&r.message||String(r)),'',r&&r.stack)})})()<\/script>`;
+const ERRSEEN = new Set(); let ERRN = 0;
+function TMSERR(app, msg, src, stack) { try { msg = String(msg || '').slice(0, 500); if (!msg || /ResizeObserver loop|Script error\.?$/.test(msg)) return; const k = app + '|' + msg; if (ERRSEEN.has(k) || ++ERRN > 30) return; ERRSEEN.add(k);
+  if (!SESSION || !TMSSRV.on) return; fetch('/api/err', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ app, msg, src: (src || '') + ' · ' + (TAB || '') + (TMSVER && TMSVER.BUILD ? ' · sürüm ' + TMSVER.BUILD : ''), stack: String(stack || '').slice(0, 2000) }) }).catch(() => {}); } catch (e) {} }
+window.addEventListener('error', e => { if (e.target && e.target !== window && e.target.tagName) return; TMSERR('kabuk', e.message, e.lineno ? 'satır ' + e.lineno + ':' + e.colno : '', e.error && e.error.stack); });
+window.addEventListener('unhandledrejection', e => { const r = e.reason; TMSERR('kabuk', 'Promise: ' + (r && r.message || String(r)), '', r && r.stack); });
+async function renderHata(el) { if (!SESSION || SESSION.role !== 'admin') { el.innerHTML = '<div class="card">Yalnız yönetici görür.</div>'; return; }
+  el.innerHTML = '<div class="card">Yükleniyor…</div>'; let L = null; try { const r = await fetch('/api/err', { cache: 'no-store' }); if (r.ok) L = await r.json(); } catch (e) {}
+  if (!L) { el.innerHTML = '<div class="card">Hata kayıtları yalnız program sunucudan açıldığında görülür.</div>'; return; }
+  const nm = { kabuk: 'Ana çerçeve' }, an = a => nm[a] || (APPS[a] ? APPS[a].title : a), dt = t => new Date(t * 1000).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' });
+  el.innerHTML = `<div class="card" style="max-width:1100px"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h2 style="margin:0">Hata kayıtları</h2><span class="muted">${L.length} farklı hata · toplam ${L.reduce((s, x) => s + x.n, 0)} kez</span><span style="flex:1"></span><button type="button" class="btn" id="erRef">Yenile</button>${L.length ? '<button type="button" class="btn" id="erClr">Hepsini temizle</button>' : ''}</div>
+    <p class="muted" style="font-size:12.5px">Kullanıcıların ekranında oluşan program hataları burada toplanır; en çok tekrarlayan en üsttedir. Listeyi Claude'a verirseniz düzeltilir. Düzeltildikten sonra “Temizle” ile silin.</p>
+    ${L.length ? `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="text-align:left;border-bottom:2px solid #dbe3ec"><th style="padding:6px">Kez</th><th>Sayfa</th><th>Hata</th><th>Kimde</th><th>İlk / son</th><th></th></tr></thead><tbody>${L.map(x => `<tr style="border-bottom:1px solid #eef2f6;vertical-align:top"><td style="padding:6px;font-weight:700;color:${x.n > 9 ? '#b42318' : 'inherit'}">${x.n}</td><td>${esc(an(x.app))}</td><td style="max-width:520px"><b>${esc(x.msg)}</b><div class="muted" style="font-size:11.5px">${esc(x.src || '')}</div>${x.stack ? `<details><summary class="muted" style="font-size:11.5px">ayrıntı</summary><pre style="white-space:pre-wrap;font-size:11px;margin:4px 0">${esc(x.stack)}</pre></details>` : ''}</td><td style="font-size:12px">${esc((x.users || '').split('|').join(', '))}</td><td style="font-size:12px;white-space:nowrap">${dt(x.t0)}<br>${dt(x.t1)}</td><td><button type="button" class="btn" data-ers="${esc(x.sig)}">Temizle</button></td></tr>`).join('')}</tbody></table></div>` : '<p><b>Kayıtlı hata yok.</b></p>'}</div>`;
+  $('erRef').onclick = () => renderHata(el);
+  const del = async q => { try { await fetch('/api/err' + q, { method: 'DELETE' }); } catch (e) {} renderHata(el); };
+  if ($('erClr')) $('erClr').onclick = () => del('');
+  el.querySelectorAll('[data-ers]').forEach(b => b.onclick = () => del('?sig=' + encodeURIComponent(b.dataset.ers)));
+}
+function frame(app) {
+  if (FR[app]) return FR[app];
+  const el = document.createElement('iframe'); el.title = APPS[app].title; el.id = 'f-' + app; el.allow = 'camera; microphone; clipboard-write; fullscreen; local-fonts; bluetooth';
+  const rec = FR[app] = { el, ready: false };
+  el.addEventListener('load', () => { try { const st = el.contentDocument.createElement('style'); st.textContent = 'html,body,*{overflow-anchor:none}'; el.contentDocument.head.appendChild(st); } catch (e) {} rec.ready = true; applyGuard(app); roleChanged(app); applyView(app); });
+  $('main').appendChild(el);
+  el.srcdoc = APPS[app].html.replace(/<head[^>]*>/i, m => m + ERRJS(app));
+  return rec;
+}
+let booted = false;
+/** telefonda yalnız Fotoğraf, 5S ve Haftalık plan; ağır programlar yüklenmez (plan, haftalık plan verisi için arkada açılır) */
+const MOB = new Set(['home', 'pmob', 'punch', 'mobil', 's5', 'tmm', 'canli', 'n2']), MONLY = new Set(['pmob', 'tmm', 'canli', 'n2']), isMob = () => matchMedia('(max-width: 760px)').matches;
+function bootFrames() { if (booted) return; booted = true; if (isMob()) { frame('plan'); setTimeout(() => frame('s5'), 1500); return; } frame('test'); setTimeout(() => frame('plan'), 1200); setTimeout(() => frame('kalite'), 2600); setTimeout(() => frame('s5'), 4200); setTimeout(() => frame('foto'), 6000); }
+const isGuest = () => !SESSION || SESSION.role === 'guest';
+function renderNav() {
+  document.body.classList.toggle('cn', NAV2 && !!SESSION && !isGuest() && !isMob());
+  if (!isMob() && MONLY.has(TAB)) setTimeout(() => showTab('plan'), 0);
+  if (isMob() && !isGuest() && !MOB.has(TAB)) setTimeout(() => showTab('home'), 0);
+  const inP = TAB === 'punch', home = TAB === 'home', ay = TAB === 'ayar'; const bt = $('brandT'); if (bt && !document.body.classList.contains('cn')) bt.textContent = inP ? 'TMS Punch' : home || ay ? 'TMS Operasyon Merkezi' : 'TMS Kalite Merkezi';
+  $('nav').innerHTML = TABS.filter(([k]) => (!isGuest() || k === 'test') && permOf(k) !== 'n' && (isGuest() || (k === 'ayar' ? true : home ? false : k === 'home' ? kmTabs().length + (permOf('punch') !== 'n' ? 1 : 0) > 1 : ay ? true : inP ? k === 'punch' : k !== 'punch'))).map(([k, n]) => `<button type="button" data-t="${k}" class="${TAB === k ? 'on' : ''} ${MOB.has(k) ? 'mob' : 'dsk'}${MONLY.has(k) ? ' mobonly' : ''}">${esc(n)}<span class="bdg" id="bdg-${k}" hidden></span></button>`).join('');
+  $('nav').querySelectorAll('button').forEach(b => b.onclick = () => showTab(b.dataset.t));
+  updateBadges();
+}
+/* ---------- Sayfa kodları (Canias tipi): kod veya adla aranır, favorilere eklenir; kodlar Ayarlar'dan değiştirilebilir ---------- */
+/* Yeni gezinme (Canias tipi ana sayfa, sol çubuk, açık sekmeler, sayfa kodları) hazır ama şimdilik kapalı: true yapınca açılır */
+const NAV2 = false;
+const PAGES = [
+  ['test', 'KL01', 'Test Merkezi', 'Test yürütme, ölçüm, rapor ve test arşivi'], ['canli', 'KL02', 'Canlı izleme', 'Çalışan testleri izleme'], ['cz', 'KL03', 'CoolZone', 'CoolZone kayıtları'],
+  ['fat', 'KL04', 'FAT', 'FAT projeleri, ITP, prosedür, FAT punch'], ['cal', 'KL05', 'Kalibrasyon', 'Ölçüm aletleri ve kalibrasyon takibi'], ['proses', 'KL06', 'Proses Kontrol', 'Proses kontrol çeklistleri ve kayıtları'],
+  ['mobil', 'KL07', 'Fotoğraf', 'Cihaz ve paketleme fotoğrafları, yağmur testi videosu'], ['s5', 'KL08', '5S', '5S denetimleri ve aksiyonlar'], ['tmm', 'KL09', 'Test (mobil)', 'Telefonda test girişi'], ['n2', 'KL10', 'Azot hesabı', 'Azot testi hesaplayıcı'],
+  ['punch', 'PUN01', 'Punch', 'Şirket içi ve FAT punch listesi, punch açma / kapatma'],
+  ['plan', 'KL11', 'Planlama', 'Cihaz takip, Gantt, tamamlananlar, gaz, personel'], ['etiket', 'KL12', 'Etiket', 'Ürün etiketleri'], ['pmob', 'KL13', 'Haftalık plan', 'Telefonda haftalık plan'],
+  ['ayar', 'AY01', 'Ayarlar', 'Personel ve yetkiler, sayfa kodları, Test / FAT / Kalibrasyon / 5S / Planlama ayarları, yedek ve sunucu diski'],
+];
+const PGRP = [['KL', 'Kalite'], ['PUN', 'Punch'], ['AY', 'Ayarlar']];
+const pgCode = p => ((DATA.pcodes || {})[p[0]] || p[1]).toUpperCase();
+const pgTab = p => p[0];
+function pgOk(p) { const t = pgTab(p); if (isGuest()) return t === 'test'; if (t === 'ayar') return true; if (!TABS.some(x => x[0] === t) || permOf(t) === 'n') return false;
+  if (isMob()) return MOB.has(t); return !MONLY.has(t); }
+const pgList = () => PAGES.filter(pgOk);
+const pgFind = q => { q = String(q || '').trim().toLocaleLowerCase('tr'); if (!q) return pgList(); const c = q.toUpperCase();
+  return pgList().map(p => { const cd = pgCode(p), n = (p[2] + ' ' + p[3]).toLocaleLowerCase('tr'); const sc = cd === c ? 0 : cd.startsWith(c) ? 1 : p[2].toLocaleLowerCase('tr').startsWith(q) ? 2 : n.includes(q) ? 3 : 9; return [sc, p]; }).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0]).map(x => x[1]); };
+const ukey = k => 'tms-' + k + '-' + (SESSION ? SESSION.id : '');
+function favs() { try { return JSON.parse(localStorage.getItem(ukey('fav')) || 'null') || ['test', 'punch', 'proses', 'plan', 'cal', 'fat']; } catch (e) { return []; } }
+function favSet(L) { try { localStorage.setItem(ukey('fav'), JSON.stringify(L)); } catch (e) {} }
+function recents() { try { return JSON.parse(localStorage.getItem(ukey('rec')) || '[]'); } catch (e) { return []; } }
+function openPage(id) { const p = PAGES.find(x => x[0] === id); if (!p) return; try { const r = recents().filter(x => x !== id); r.unshift(id); localStorage.setItem(ukey('rec'), JSON.stringify(r.slice(0, 8))); } catch (e) {}
+  const q = $('pgQ'); if (q) { q.value = ''; q.blur(); } const R = $('pgR'); if (R) R.hidden = true;
+  showTab(id); }
+function pgBadge(id) { const m = { test: 'bdg-test', cal: 'bdg-cal', fat: 'bdg-fat' }[id], b = m && $(m); return b && !b.hidden && b.textContent ? `<span class="bdg">${esc(b.textContent)}</span>` : ''; }
+const pgItem = (p, cls) => `<div class="pgRow"><button type="button" class="pgI ${cls || ''}" data-pg="${p[0]}"><span class="pgC">${esc(pgCode(p))}</span><span style="flex:1"><b>${esc(p[2])}</b>${p[3] ? `<br><span class="pgD">${esc(p[3])}</span>` : ''}</span>${pgBadge(p[0])}</button><button type="button" class="pgStar ${favs().includes(p[0]) ? 'on' : ''}" data-fav="${p[0]}" title="Favorilere ekle / çıkar" aria-label="Favori">★</button></div>`;
+/* üst çubuktaki arama */
+(function pgSearch() { const q = $('pgQ'), R = $('pgR'); if (!q) return; let sel = 0;
+  const draw = () => { const L = pgFind(q.value).slice(0, 12); sel = Math.min(sel, Math.max(0, L.length - 1)); R.innerHTML = L.length ? L.map((p, i) => `<button type="button" data-pg="${p[0]}" class="${i === sel ? 'on' : ''}"><span class="pgC">${esc(pgCode(p))}</span><span style="flex:1"><b>${esc(p[2])}</b>${p[3] ? ` <span class="pgD">· ${esc(p[3])}</span>` : ''}</span></button>`).join('') : '<div class="pgD" style="padding:10px">Sayfa bulunamadı</div>'; R.hidden = false; return L; };
+  q.addEventListener('focus', () => { sel = 0; draw(); }); q.addEventListener('input', () => { sel = 0; draw(); });
+  q.addEventListener('keydown', e => { const L = pgFind(q.value).slice(0, 12); if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, L.length - 1); draw(); e.preventDefault(); } else if (e.key === 'ArrowUp') { sel = Math.max(0, sel - 1); draw(); e.preventDefault(); } else if (e.key === 'Enter') { if (L[sel]) openPage(L[sel][0]); e.preventDefault(); } else if (e.key === 'Escape') { R.hidden = true; q.blur(); } });
+  q.addEventListener('blur', () => setTimeout(() => { R.hidden = true; }, 180));
+  R.addEventListener('mousedown', e => { const b = e.target.closest('[data-pg]'); if (b) { e.preventDefault(); openPage(b.dataset.pg); } });
+  document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && document.body.classList.contains('cn')) { e.preventDefault(); q.focus(); q.select(); } });
+  const br = document.querySelector('.hb .brand'); if (br) br.addEventListener('click', () => { if (SESSION) showTab('home'); });
+})();
+/* sol çubuk paneli */
+let RP = '';
+function railRender() { const P = $('railP'), q = ($('rpQ').value || ''), T = { all: 'Bütün ekranlar', rec: 'Geçmiş', fav: 'Favoriler' };
+  $('rpT').textContent = T[RP] || ''; document.querySelectorAll('#rail [data-rp]').forEach(b => b.classList.toggle('on', b.dataset.rp === RP && !P.hidden));
+  let L = RP === 'fav' ? favs().map(id => PAGES.find(p => p[0] === id)) : RP === 'rec' ? recents().map(id => PAGES.find(p => p[0] === id)) : pgList();
+  L = L.filter(p => p && pgOk(p)); if (q.trim()) { const f = new Set(pgFind(q)); L = L.filter(p => f.has(p)); }
+  const F = favs();
+  $('rpL').innerHTML = L.map(p => `<div class="rpI"><button type="button" class="go" data-pg="${p[0]}"><span class="pgC">${esc(pgCode(p))}</span><span class="nm">${esc(p[2])}</span></button><button type="button" class="hrt ${F.includes(p[0]) ? 'on' : ''}" data-fav="${p[0]}" title="${F.includes(p[0]) ? 'Favorilerden çıkar' : 'Favorilere ekle'}">${F.includes(p[0]) ? '♥' : '♡'}</button></div>`).join('') || `<div class="pgD" style="padding:14px 16px">${RP === 'fav' ? 'Favori yok: ekran listesinde ♡ ile ekleyin.' : RP === 'rec' ? 'Henüz açılan ekran yok.' : 'Ekran bulunamadı.'}</div>`; }
+function railOpen(k) { const P = $('railP'); if (!P.hidden && RP === k) { P.hidden = true; railRender(); return; } RP = k; P.hidden = false; $('rpQ').value = ''; railRender(); setTimeout(() => $('rpQ').focus(), 30); }
+(function railInit() { const R = $('rail'); if (!R) return;
+  R.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.rp) railOpen(b.dataset.rp); if (b.dataset.rgo) { $('railP').hidden = true; railRender(); openPage(b.dataset.rgo); } });
+  $('rpQ').addEventListener('input', railRender); $('rpQ').addEventListener('keydown', e => { if (e.key === 'Enter') { const b = $('rpL').querySelector('[data-pg]'); if (b) b.click(); } if (e.key === 'Escape') { $('railP').hidden = true; railRender(); } });
+  $('rpX').onclick = () => { $('railP').hidden = true; railRender(); };
+  $('rpL').addEventListener('click', e => { const f = e.target.closest('[data-fav]'); if (f) { const id = f.dataset.fav, A = favs(); favSet(A.includes(id) ? A.filter(x => x !== id) : [...A, id]); railRender(); if (TAB === 'home') renderHome(); return; }
+    const g = e.target.closest('[data-pg]'); if (g) { $('railP').hidden = true; railRender(); openPage(g.dataset.pg); } });
+  document.addEventListener('mousedown', e => { const P = $('railP'); if (!P.hidden && !P.contains(e.target) && !$('rail').contains(e.target)) { P.hidden = true; railRender(); } });
+})();
+let OPEN = []; try { OPEN = JSON.parse(sessionStorage.getItem('tms-open') || '[]'); } catch (e) {}
+function wtabs() { const el = $('wtabs'); if (!el) return; const on = document.body.classList.contains('cn');
+  OPEN = OPEN.filter(id => { const p = PAGES.find(x => x[0] === id); return p && pgOk(p); });
+  if (on && TAB && TAB !== 'home' && !OPEN.includes(TAB) && PAGES.some(p => p[0] === TAB)) OPEN.push(TAB);
+  try { sessionStorage.setItem('tms-open', JSON.stringify(OPEN)); } catch (e) {}
+  el.hidden = !on; document.body.classList.toggle('wto', on); const rl = $('rail'); if (rl) rl.hidden = !on; if (!on && $('railP')) $('railP').hidden = true;
+  el.innerHTML = `<button type="button" class="wt ${TAB === 'home' ? 'on' : ''}" data-wt="home" title="Ana sayfa">🏠 <span class="n">Ana sayfa</span></button>` + OPEN.map(id => { const p = PAGES.find(x => x[0] === id); return `<div class="wt ${TAB === id ? 'on' : ''}" data-wt="${id}" role="tab" title="${esc(p[2])}"><span class="pgC">${esc(pgCode(p))}</span><span class="n">${esc(p[2])}</span><button type="button" class="wx" data-wx="${id}" title="Kapat" aria-label="${esc(p[2])} kapat">×</button></div>`; }).join('');
+  el.onclick = e => { const x = e.target.closest('[data-wx]'); if (x) { e.stopPropagation(); const id = x.dataset.wx, i = OPEN.indexOf(id); OPEN = OPEN.filter(v => v !== id); try { sessionStorage.setItem('tms-open', JSON.stringify(OPEN)); } catch (er) {} if (TAB === id) showTab(OPEN[Math.min(i, OPEN.length - 1)] || 'home'); else wtabs(); return; }
+    const t = e.target.closest('[data-wt]'); if (t && t.dataset.wt !== TAB) showTab(t.dataset.wt); };
+  el.onauxclick = e => { const t = e.target.closest('[data-wt]'); if (t && e.button === 1 && t.dataset.wt !== 'home') { const b = t.querySelector('[data-wx]'); if (b) b.click(); } };
+}
+/** ana sayfa: giriş sonrası Punch ve Kalite Merkezi; yalnız biri yetkiliyse doğrudan ona gidilir */
+const kmTabs = () => TABS.filter(([k]) => k !== 'home' && k !== 'punch' && permOf(k) !== 'n');
+function gvFill() { TMSGOREV.homeHtml().then(h => { const e = $('hmGv'); if (!e) return; e.innerHTML = h;
+  e.onclick = async ev => { const t = ev.target.closest('[data-gvperm],[data-gvopen],[data-gvgo]'); if (!t) return; if (t.dataset.gvgo) { showTab(t.dataset.gvgo); return; } if (t.dataset.gvopen) { showTab('gorev'); return; }
+    try { const r = await Notification.requestPermission(); if (r === 'granted') TMSGOREV.notify('Bildirimler açık', 'İşler günü gelince burada görünecek.'); } catch (x) {} gvFill(); }; }).catch(() => {}); }
+TMSGOREV.on(() => { if (TAB === 'home') gvFill(); });
+function renderHomeOld() {
+  const P = permOf('punch') !== 'n', K = kmTabs().filter(([k]) => !MONLY.has(k) || isMob()).length > 0, nm = SESSION ? SESSION.name.split(' ')[0] : '';
+  const tile = (k, t, d, c, ic) => `<button type="button" class="hmT" data-home="${k}" style="--c:${c}"><svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ic}</svg><b>${t}</b><span>${d}</span></button>`;
+  $('pg-home').innerHTML = `<div class="hmW"><h2>Merhaba ${esc(nm)}, nereye gitmek istiyorsunuz?</h2><div id="hmGv"></div><div class="hmG">${P ? tile('punch', 'Punch', 'Punch girişi, kapatma ve proje bazında açık / kapalı punch listesi', '#c2410c', '<path d="M9 4h6v3H9z"/><path d="M7 5H5v16h14V5h-2"/><path d="M9 12h6M9 16h4"/>') : ''}${K ? tile('km', 'Kalite Merkezi', 'Test Merkezi, FAT, kalibrasyon, planlama ve diğer bölümler', '#0b5c9e', '<path d="M12 3l7 3v6c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6z"/><path d="M9 12l2 2 4-4"/>') : ''}</div></div>`;
+  gvFill();
+  $('pg-home').querySelectorAll('[data-home]').forEach(b => b.onclick = () => { const h = b.dataset.home; if (h === 'punch') showTab('punch'); else { let last = ''; try { last = sessionStorage.getItem('tms-hub-km') || ''; } catch (e) {} const L = kmTabs(); showTab(L.some(t => t[0] === last) ? last : (isMob() ? (L.find(t => MOB.has(t[0])) || L[0])[0] : L[0][0])); } });
+}
+function renderHome() {
+  if (!NAV2) return renderHomeOld();
+  const nm = SESSION ? SESSION.name.split(' ')[0] : '', el = $('pg-home'); const hq = el.dataset.q || '', ht = el.dataset.t || 'fav';
+  const F = favs().map(id => PAGES.find(p => p[0] === id)).filter(p => p && pgOk(p)), Rc = recents().map(id => PAGES.find(p => p[0] === id)).filter(p => p && pgOk(p));
+  const row = p => `<div class="rpI"><button type="button" class="go" data-pg="${p[0]}"><span class="pgC">${esc(pgCode(p))}</span><span class="nm">${esc(p[2])}</span></button>${pgBadge(p[0])}<button type="button" class="hrt ${favs().includes(p[0]) ? 'on' : ''}" data-fav="${p[0]}">${favs().includes(p[0]) ? '♥' : '♡'}</button></div>`;
+  const L = hq ? pgFind(hq) : ht === 'fav' ? F : Rc;
+  el.innerHTML = `<div class="hmW" style="max-width:1100px;margin:0 auto"><h2 style="margin:0 0 4px">Merhaba ${esc(nm)}</h2><div class="pgD">Ekran kodunu ya da adını yazın, Enter ile açın. Soldaki ☰ bütün ekranlar, 🕘 geçmiş, ♡ favoriler. (Ctrl+K: üstteki arama)</div>
+    <input class="hmS" id="hmQ" type="search" placeholder="Ekran ara: KL01, punch, kalibrasyon…" value="${esc(hq)}" autocomplete="off">
+    <div class="hmCard"><div class="hmBan"><svg width="150" height="120" viewBox="0 0 150 120" aria-hidden="true"><path d="M75 112 C20 76 8 52 8 34 C8 15 23 4 40 4 C55 4 67 13 75 24 Z" fill="#fff"/><path d="M75 112 C130 76 142 52 142 34 C142 15 127 4 110 4 C95 4 83 13 75 24 Z" fill="#e9e9e9"/></svg></div>
+      <div class="hmTabs">${hq ? '<button type="button" class="on">Arama sonucu</button>' : `<button type="button" data-ht="fav" class="${ht === 'fav' ? 'on' : ''}">Sık Kullanılanlar</button><button type="button" data-ht="rec" class="${ht === 'rec' ? 'on' : ''}">Geçmiş</button>`}</div>
+      <div class="hmList">${L.map(row).join('') || `<div class="pgD" style="padding:14px 16px">${hq ? 'Ekran bulunamadı.' : ht === 'fav' ? 'Favori yok: soldaki ☰ listesinde ♡ ile ekleyin.' : 'Henüz açılan ekran yok.'}</div>`}</div></div></div>`;
+  const hQ = $('hmQ');
+  hQ.oninput = () => { el.dataset.q = hQ.value; renderHome(); const x = $('hmQ'); x.focus(); x.setSelectionRange(x.value.length, x.value.length); };
+  hQ.onkeydown = e => { if (e.key === 'Enter') { const r = pgFind(hQ.value); if (r[0]) { el.dataset.q = ''; openPage(r[0][0]); } } };
+  el.onclick = e => { const t = e.target.closest('[data-ht]'); if (t) { el.dataset.t = t.dataset.ht; renderHome(); return; }
+    const f = e.target.closest('[data-fav]'); if (f) { e.stopPropagation(); const id = f.dataset.fav, A = favs(); favSet(A.includes(id) ? A.filter(x => x !== id) : [...A, id]); renderHome(); return; }
+    const b = e.target.closest('[data-pg]'); if (b) { el.dataset.q = ''; openPage(b.dataset.pg); } };
+}
+function showTab(k, sub) {
+  if (!TABS.some(t => t[0] === k) || isGuest()) k = isGuest() ? 'test' : 'home';
+  if (permOf(k) === 'n') k = 'home';
+  if (!NAV2 && k === 'home' && !isGuest()) { const P = permOf('punch') !== 'n', K = kmTabs().length; if (P && !K) k = 'punch'; else if (!P && K) k = kmTabs()[0][0]; }
+  if (k !== 'home' && k !== 'punch' && k !== 'ayar') { try { sessionStorage.setItem('tms-hub-km', k); } catch (e) {} }
+  if (permOf(k) === 'n') k = (TABS.find(t => permOf(t[0]) !== 'n') || ['ayar'])[0];
+  TAB = k; if (sub) SUB = sub; try { sessionStorage.setItem('tms-hub-tab', k); sessionStorage.setItem('tms-hub-sub', SUB); } catch (e) {}
+  $('nav').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.t === k));
+  const sn = $('subnav'); sn.hidden = k !== 'ayar';
+  if (k === 'ayar') { sn.innerHTML = '<b>Ayarlar</b>' + SUBS.filter(x => x[0] !== 'hata' || (SESSION && SESSION.role === 'admin')).map(([s1, n]) => `<button type="button" data-s="${s1}" class="${SUB === s1 ? 'on' : ''}">${esc(n)}</button>`).join(''); sn.querySelectorAll('button').forEach(b => b.onclick = () => showTab('ayar', b.dataset.s)); }
+  const v = curView(), app = v[2];
+  if (app) frame(app);
+  for (const a in FR) FR[a].el.classList.toggle('on', a === app);
+  $('pg-ayar').hidden = !(k === 'ayar' && !app); if (k === 'ayar' && !app) renderAyar();
+  $('pg-home').hidden = k !== 'home'; if (k === 'home') renderHome(); renderNav();
+  document.body.classList.toggle('ay', NAV2 && k === 'ayar'); wtabs();
+  if (app) applyView(app);
+  for (const a in FR) applyGuard(a);
+  { const pg = PAGES.find(p => p[0] === k); const bt = $('brandT'); if (bt && document.body.classList.contains('cn')) bt.textContent = pg ? pgCode(pg) + ' · ' + pg[2] : 'TMS Operasyon Merkezi'; }
+  document.title = (k === 'ayar' ? 'Ayarlar › ' + v[1] : v[1]) + ' · TMS Operasyon Merkezi';
+}
+/** programın görünümünü seçili sekmeye göre ayarlar (program henüz hazır değilse kısa aralıklarla dener) */
+function applyView(app, tries) {
+  const v = curView(); if (v[2] !== app) return;
+  const r = FR[app]; if (!r || !r.ready) return;
+  let ok = false;
+  try { const w = r.el.contentWindow; if (app === 'plan') { if (w.__tmsSetTabs) { w.__tmsSetTabs(v[3]); ok = true; } } else if (w.__tmsView) ok = w.__tmsView(v[3]) !== false; } catch (e) {}
+  if (!ok && (tries || 0) < 40) setTimeout(() => applyView(app, (tries || 0) + 1), 250);
+}
+function roleChanged(app) { const r = FR[app]; if (!r || !r.ready) return; applyGuard(app); try { const w = r.el.contentWindow; if (w.__tmsRoleChanged) w.__tmsRoleChanged(); } catch (e) {} }
+function updateBadges() {
+  const b = $('bdg-test'); if (!b) return;
+  const n = Object.values(REG.test || {}).filter(x => x.status === 'Onay bekliyor').length;
+  b.hidden = !(n && SESSION && SESSION.role === 'admin'); b.textContent = n; b.title = n + ' test yönetici onayı bekliyor';
+  let k = {}; try { const r = FR.kalite; if (r && r.ready && r.el.contentWindow.__tmsBadges) k = r.el.contentWindow.__tmsBadges() || {}; } catch (e) {}
+  const bc = $('bdg-cal'); if (bc) { bc.hidden = !k.cal; bc.textContent = k.cal || ''; bc.title = (k.cal || 0) + ' Kalite Kontrol / AR-GE cihazının kalibrasyonu geçmiş veya gönderilmeli'; }
+  const bf = $('bdg-fat'); if (bf) { bf.hidden = !k.fat; bf.textContent = k.fat || ''; bf.title = (k.fat || 0) + ' açık punch'; }
+}
+setInterval(updateBadges, 20000);
+
+/* ---------------- izleyici (şifresiz giriş) koruması ----------------
+   Şifresiz girişte programların içinde yalnız gezinme, filtre, izleme ve rapor düğmeleri çalışır. */
+const VIEW_OK = {
+  test: '#tabs button, .langsw button, #win, #chartSys, #showIdle, #aq, #as, #af, #at, #aApv, #tab-archive tr[data-id], [data-rep], [data-go], #aWatch, #btnReport, #btnAirRep, #btnCsv, #aRep, .modal-bg, #logSave, #rawCopy, #rawSave, #rawLink, details > summary',
+  kalite: '[data-tab], [data-mod], .rail-nav button, [data-ctab], [data-ctab2], [data-gomod], [data-model], #projSel, [data-openp], [data-sub], [data-goto], [data-cf], [data-calscope], [data-calprio], [data-calrow], [data-caltab], [data-calgo], [data-calmonth], #cfClear, #dlWord, #dlXlsx, #dlPunch, #dlPunchPdf, #calPdf, #dimPdf, #repGo, [data-csort], [data-unit-sel], [data-usel], [data-recpdf], [data-toggle], [data-zoom], details > summary',
+  s5: '[data-v], [data-f], #q, .s5photo, [data-ph], details > summary, .modal-bg',
+  plan: '#tabs button, [data-tab], [data-go], [data-nav], [data-view], [data-etf], [data-tmf], [data-tmsel], [data-close], [data-u], [data-etopen], [data-tfclr], [data-tf], #g-q, #g-flt, #g-group, #g-done, #g-pk, #tm-m, #tm-csv, #xl-out, #bk-csv, #bk-dl, [data-lopen], [data-lk], [data-lsel], [data-lpdf], [data-lgpdf], #l-multi, #l-hist, #lh-more, #dh-more, #gz-rep-csv, #gz-rep-print, details > summary',
+};
+const ACTIVE = 'button, a[href], input, select, textarea, label, summary, [role=button], [role=tab], [contenteditable="true"], [tabindex]:not([tabindex="-1"]), [data-plst], [data-etc], [data-te]';
+/** salt okunur mu: şifresiz her yerde; kullanıcı Test Merkezi verileri dışında her yerde (Test Merkezi ayarları dahil); yönetici hiçbir yerde */
+function isRO(app) { const r = SESSION ? SESSION.role : 'guest'; if (r === 'admin') return false; if (r === 'guest') return true;
+  if (app === 'proses' && CKOV) return permOf('mobil') !== 'e' && permOf('proses') !== 'e';
+  if (TAB === 'ayar') return !(app === 'test' || app === 's5' || app === 'foto') || SUB === 'test' || SUB === 's5' || SUB === 'foto';
+  const t = TABS.find(x => x[0] === TAB && x[2] === app) || TABS.find(x => x[2] === app && permOf(x[0]) === 'e') || TABS.find(x => x[2] === app); return !t || permOf(t[0]) !== 'e'; }
+function applyGuard(app) {
+  const r = FR[app]; if (!r || !r.ready) return;
+  let w; try { w = r.el.contentWindow; if (!w || !w.document) return; } catch (e) { return; }
+  const d = w.document, guest = isRO(app);
+  d.documentElement.classList.toggle('tms-ro', guest);
+  const ptab = curView()[2] === app ? TAB : ((TABS.find(t => t[2] === app) || [])[0]);
+  d.documentElement.classList.toggle('tms-nodel', !guest && !subCan('d', ptab));
+  if (w.__tmsHideDel) w.__tmsHideDel();
+  if (w.__tmsGuard) return; w.__tmsGuard = true;
+  const st = d.createElement('style');
+  st.textContent = '.tms-ro input:not([type=search]),.tms-ro textarea,.tms-ro select{cursor:not-allowed}' +
+    /* bütün programlarda Arial, gövde metni 10 pt */
+    '*{font-family:Arial,Helvetica,sans-serif!important}body{font-size:10pt!important}' +
+    /* şifresiz giriş: Test Merkezi'nde yalnız İzleme Merkezi; işlem düğmeleri gizli */
+    '.tms-ro #btnNew,.tms-ro #btnRec,.tms-ro #btnStop,.tms-ro #btnReport,.tms-ro #btnAirRep,.tms-ro #btnCsv,.tms-ro #btnRecalc,.tms-ro #btnReset{display:none!important}';
+  (d.head || d.documentElement).appendChild(st);
+  /* silme yetkisi olmayan: data-…del… düğmeleri gizli ve engelli */
+  const isDel = el => { for (const a of el.attributes || []) { if (/^data-[a-z0-9]*del[a-z0-9]*$/.test(a.name) && a.name !== 'data-model' && !/^data-(delay|deliv|delta)/.test(a.name)) return true; } return /^(sil|🗑|delete)$/i.test((el.textContent || '').trim()); };
+  const st2 = d.createElement('style'); st2.textContent = '.tms-nodel [data-del],.tms-nodel .del,.tms-nodel .tms-delx{display:none!important}'; (d.head || d.documentElement).appendChild(st2);
+  const hideDel = () => { if (!d.documentElement.classList.contains('tms-nodel')) return; d.querySelectorAll('button:not(.tms-delx),a:not(.tms-delx),[role=button]:not(.tms-delx)').forEach(b => { if (isDel(b)) b.classList.add('tms-delx'); }); };
+  w.__tmsHideDel = hideDel; hideDel();
+  try { new w.MutationObserver(hideDel).observe(d.documentElement, { childList: true, subtree: true }); } catch (e) {}
+  d.addEventListener('click', e => { if (!d.documentElement.classList.contains('tms-nodel')) return; const el = e.target.closest && e.target.closest('button,a,[role=button]'); if (el && isDel(el)) { e.preventDefault(); e.stopImmediatePropagation(); toast('Silme yetkiniz yok (Ayarlar › Bölüm yetkileri).'); } }, true);
+  let lastT = 0;
+  const block = e => {
+    if (!d.documentElement.classList.contains('tms-ro')) return;
+    const t = e.target; if (!t || !t.closest) return;
+    const el = t.closest(ACTIVE); if (!el || el.closest(VIEW_OK[app])) return;
+    if (el.tagName === 'SUMMARY') return;
+    if (e.type === 'keydown' && !(el.matches('input,textarea,select,[contenteditable="true"]') || e.key === 'Enter' || e.key === ' ')) return;
+    if (e.type === 'focusin') { if (el.matches('input,textarea,select')) el.blur(); return; }
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (Date.now() - lastT > 1500) { lastT = Date.now(); toast(SESSION && SESSION.role === 'tester' ? 'Bu bölümde yalnız görüntüleme yetkiniz var. Yetkiyi yönetici Ayarlar › Personel ve kullanıcılar › Bölüm yetkileri’nden verir.' : 'Şifresiz (izleyici) girişte değişiklik yapılamaz.', 'bad'); }
+  };
+  for (const ev of ['click', 'mousedown', 'keydown', 'focusin', 'change', 'input', 'paste', 'drop']) d.addEventListener(ev, block, true);
+}
+
+/* ---------------- personel ve kullanıcılar sayfası ---------------- */
+let pwOpen = null;
+/* sunucu diski: Ayarlar'da doluluk; boş yer %20'nin altına inince uyarı */
+let DISK = null, DISKT = 0, DISKW = 0;
+const gb = n => n < 1073741824 ? Math.round(n / 1048576) + ' MB' : (n / 1073741824).toFixed(n < 10737418240 ? 1 : 0) + ' GB';
+const dCap = d => (d.used + d.free) || d.total;   // df ile aynı: kullanılan / (kullanılan + boş)
+async function diskLoad(force) { if (!force && Date.now() - DISKT < 60000) return DISK; DISKT = Date.now();
+  try { const r = await fetch('/api/disk', { cache: 'no-store' }); DISK = r.ok ? await r.json() : null; } catch (e) { DISK = null; }
+  if (DISK && DISK.total && SESSION && SESSION.role === 'admin' && DISK.free / dCap(DISK) < 0.2 && Date.now() - DISKW > 6 * 3600e3) { DISKW = Date.now(); toast('⚠ Sunucu diskinde yalnız %' + Math.round(DISK.free / dCap(DISK) * 100) + ' boş yer kaldı (' + gb(DISK.free) + '). Ayarlar › Yedekleme', 'err'); }
+  return DISK; }
+setInterval(() => { if (SESSION && SESSION.role === 'admin') diskLoad(true); }, 3 * 3600e3);
+setTimeout(() => { if (SESSION && SESSION.role === 'admin') diskLoad(true); }, 15000);
+function diskCard() { const d = DISK; if (!d) return '<div class="card" style="max-width:860px"><h2 style="margin-top:0">Sunucu diski</h2><p class="muted">Okunuyor…</p></div>';
+  if (d.err || !d.total) return `<div class="card" style="max-width:860px"><h2 style="margin-top:0">Sunucu diski</h2><p class="muted">Okunamadı${d.err ? ': ' + esc(d.err) : ' (sunucu programı eski olabilir: tms_sunucu.py güncellenmeli)'}</p></div>`;
+  const C = dCap(d), g = d.grp || {}, fo = (g.foto || [0, 0])[1], vi = (g.video || [0, 0])[1], fi = (g.dosya || [0, 0])[1];
+  const prog = Math.max(0, d.db - fo - vi - fi), sys = Math.max(0, d.used - d.db - d.yedek), low = d.free / C < 0.2, pu = Math.round(d.used / C * 100);
+  const S = [['Fotoğraflar', fo, '#2f7fd1', (g.foto || [0])[0] + ' adet'], ['Videolar', vi, '#8e44ad', (g.video || [0])[0] + ' adet'], ['Diğer dosyalar (PDF, Excel…)', fi, '#16a2a2', (g.dosya || [0])[0] + ' adet'],
+    ['Program kayıtları', prog, '#e08a1e', 'test, planlama, punch…'], ['Günlük yedek', d.yedek, '#c8372d', 'yalnız son gün'], ['Sistem ve diğer', sys, '#7f8c99', 'işletim sistemi, diğer programlar'], ['Boş', d.free, 'rgba(127,127,127,.22)', '%' + (100 - pu)]];
+  const bar = S.map(([n, v, c]) => v > 0 ? `<div title="${n}: ${gb(v)}" style="width:${Math.max(0.4, v / C * 100)}%;background:${c}"></div>` : '').join('');
+  return `<div class="card" style="max-width:860px;margin-bottom:16px;${low ? 'border:2px solid #c8372d' : ''}"><div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><h2 style="margin:0">Sunucu diski</h2><b>${gb(d.used)} / ${gb(C)} kullanılıyor (%${pu})</b>${low ? '<b style="color:#c8372d">⚠ %20\'den az boş yer</b>' : ''}<span style="flex:1"></span><button type="button" class="btn" id="diskRef">Yenile</button></div>
+    <div style="display:flex;height:22px;border-radius:8px;overflow:hidden;margin:12px 0;gap:1px;background:rgba(127,127,127,.22)">${bar}</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px 18px">${S.map(([n, v, c, x]) => `<div style="display:flex;gap:8px;align-items:center"><span style="width:12px;height:12px;border-radius:3px;background:${c};flex-shrink:0"></span><span style="flex:1">${n}<br><span class="muted" style="font-size:12px">${x}</span></span><b>${gb(v)}</b></div>`).join('')}</div>
+    <p class="muted" style="font-size:12px;margin:10px 0 0">Klasör: ${esc(d.path || '')}</p></div>`; }
+function renderAyar() {
+  const el = $('pg-ayar'); if (!SESSION) return;
+  if (SUB === 'yedek') { renderYedek(el); return; }
+  if (SUB === 'hata') { renderHata(el); return; }
+  const R = SESSION.role, adm = R === 'admin', edit = adm;   // personel ve unvanları yalnız yönetici değiştirir
+  const dsel = (p) => `<select data-pf="dept" data-id="${p.id}" ${edit ? '' : 'disabled'}><option value="">—</option>${deptsOf().map(d => `<option${p.dept === d.n ? ' selected' : ''}>${esc(d.n)}</option>`).join('')}</select>`;
+  const tsel = (p) => { const d = deptsOf().find(x => x.n === p.dept), L = d ? d.titles : DATA.titles; return `<select data-pf="title" data-id="${p.id}" ${edit ? '' : 'disabled'}><option value="">—</option>${L.map(t => `<option${p.title === t ? ' selected' : ''}>${esc(t)}</option>`).join('')}${p.title && !L.includes(p.title) ? `<option selected>${esc(p.title)}</option>` : ''}</select>`; };
+  const rows = DATA.people.map(p => `<tr>
+    <td><input data-pf="name" data-id="${p.id}" value="${esc(p.name)}" ${edit ? '' : 'disabled'}></td>
+    <td>${dsel(p)}</td><td>${tsel(p)}</td>
+    <td><select data-pf="planRole" data-id="${p.id}" ${edit ? '' : 'disabled'}>${PLAN_R.map(([k, n]) => `<option value="${k}"${(p.planRole || '') === k ? ' selected' : ''}>${n}</option>`).join('')}</select></td>
+    <td style="text-align:center"><input type="checkbox" data-pf="active" data-id="${p.id}" ${p.active !== false ? 'checked' : ''} ${edit ? '' : 'disabled'} title="Aktif" style="width:18px;height:18px"></td>
+    ${R === 'guest' ? '' : `<td><input data-pf="user" data-id="${p.id}" value="${esc(p.user)}" placeholder="${adm ? 'kullanıcı adı' : ''}" ${adm ? '' : 'disabled'} autocomplete="off" spellcheck="false"></td>
+    <td>${adm ? (pwOpen === p.id ? `<div class="pw"><input id="pwNew" type="text" placeholder="yeni şifre" autocomplete="off"><button class="btnA pri" type="button" data-pwsave="${p.id}">Kaydet</button><button class="btnA" type="button" data-pwx>Vazgeç</button></div>`
+      : `<div class="pw"><span class="st ${p.pass ? 'ok' : ''}">${p.pass ? '✓ belirlendi' : 'yok'}</span><button class="btnA" type="button" data-pw="${p.id}">${p.pass ? 'Değiştir' : 'Şifre belirle'}</button></div>`) : `<span class="u">${p.pass ? '••••' : '—'}</span>`}</td>
+    <td><select data-pf="role" data-id="${p.id}" ${adm ? '' : 'disabled'}>${['none', 'punch', 'tester', 'admin'].map(k => `<option value="${k}"${p.role === k ? ' selected' : ''}>${ROLE_N[k]}</option>`).join('')}</select></td>
+    <td><button class="btnA del" type="button" data-pdel="${p.id}" title="Personeli sil">Sil</button></td>`}</tr>`).join('');
+  el.innerHTML = `<div class="wrapA">
+    <div><h2>Personel ve kullanıcılar</h2><div class="u" style="color:var(--muted)">Giriş yapan: <b>${esc(SESSION.name)}</b> · ${ROLE_N[R]}</div></div>
+    ${adm ? '' : `<div class="noteA">${R === 'guest' ? 'Şifresiz girişte bu sayfa yalnız görüntülenir.' : 'Kullanıcı bu sayfayı yalnız görüntüler; personel, unvan, kullanıcı adı, şifre ve yetkileri yönetici belirler.'}</div>`}
+    <div class="cardA"><h3>Personel</h3><div class="u">Tek ortak liste: Test Merkezi'ndeki test personeli, Planlama'daki iş dağıtımı ve giriş hesapları buradan gelir.</div>
+      <div class="noteA info" style="margin-top:8px"><b>Her kişi için doldurmanız gerekenler:</b> <b>Ad soyad</b> ve <b>Unvan</b> (raporlarda ve listelerde görünür) · <b>Planlama görevi</b> (Test Hazırlık, Elektrik / Run / Performance / PLC testçi veya Sevkiyat Hazırlık – planlamada işler bu göreve göre dağıtılır; planlamada olmayacaksa boş bırakın) · <b>Aktif</b> (ayrılan / izindeki kişiyi kapatın, işi başkasına geçer) · programa girecekse <b>Kullanıcı adı, Şifre ve Yetki</b> (Yönetici veya Test personeli).</div>
+      <div class="tblA"><table><thead><tr><th style="width:16%">Ad soyad</th><th style="width:13%">Birim</th><th style="width:18%">Unvan</th><th>Planlama görevi</th><th>Aktif</th>${R === 'guest' ? '' : '<th>Kullanıcı adı</th><th>Şifre</th><th>Yetki</th><th></th>'}</tr></thead><tbody>${rows}</tbody></table></div>
+      ${edit ? `<div class="rowA"><input class="inA" id="npName" placeholder="Ad soyad" style="max-width:240px"><select class="inA" id="npDept" style="max-width:200px"><option value="">Birim seçin…</option>${deptsOf().map(d => `<option>${esc(d.n)}</option>`).join('')}</select><select class="inA" id="npTitle" style="max-width:260px"><option value="">Unvan seçin…</option>${deptsOf().map(d => `<optgroup label="${esc(d.n)}">${d.titles.map(t => `<option>${esc(t)}</option>`).join('')}</optgroup>`).join('')}</select><select class="inA" id="npPlan" style="max-width:200px">${PLAN_R.map(([k, n]) => `<option value="${k}">${k ? n : 'Planlama görevi yok'}</option>`).join('')}</select><button class="btnA pri" type="button" id="npAdd">+ Personel ekle</button></div>` : ''}
+    </div>
+    <div class="cardA"><h3>Birimler ve unvanlar</h3><div class="u">TMS organizasyon şeması (rev. 09.04.2026). Kişiye önce birimi, sonra o birimin unvanını seçin.</div>
+      ${deptsOf().map((d, di) => `<div style="margin-top:10px"><b>${esc(d.n || 'Unvanlar')}</b> <span class="u">${d.titles.length} unvan · ${DATA.people.filter(p => p.dept === d.n).length} kişi</span>${edit && d.n ? ` <button class="btnA" type="button" data-ddel="${di}" title="Birimi kaldır">Birimi kaldır</button>` : ''}
+        <div class="rowA">${d.titles.map((t, i) => `<span class="chipA">${esc(t)}${edit ? `<button type="button" data-tdel="${di}|${i}" title="Unvanı kaldır" aria-label="${esc(t)} kaldır">×</button>` : ''}</span>`).join('')}</div></div>`).join('')}
+      ${edit ? `<div class="rowA" style="margin-top:12px"><select class="inA" id="ntDept" style="max-width:220px">${deptsOf().map((d, i) => `<option value="${i}">${esc(d.n || 'Unvanlar')}</option>`).join('')}</select><input class="inA" id="ntTitle" placeholder="Yeni unvan" style="max-width:300px"><button class="btnA" type="button" id="ntAdd">+ Unvan ekle</button>
+        <input class="inA" id="ndName" placeholder="Yeni birim" style="max-width:220px"><button class="btnA" type="button" id="ndAdd">+ Birim ekle</button></div>` : ''}</div>
+    <div class="cardA"><h3>Birim yetkileri</h3><div class="u">Kişiye birim seçilince bölüm yetkileri ve punch hakları bu tablodan atanır. Tabloyu değiştirdiğinizde o birimdeki kişilere uygulamak için satırdaki düğmeye basın. Kişiye özel değişikliği aşağıdaki "Bölüm yetkileri"nden yapabilirsiniz. Yönetici her şeyi yapar.</div>
+      <div class="tblA"><table style="min-width:1100px"><thead><tr><th>Birim</th>${PERM_TABS.map(([, n]) => `<th>${esc(n)}</th>`).join('')}${PK_RIGHTS.filter(x => x[0] !== 'dir').map(([, n]) => `<th class="pkh">${esc(n)}</th>`).join('')}<th></th></tr></thead><tbody>
+      ${deptsOf().filter(d => d.n).map(d => { const P = deptPerm(d.n), np = DATA.people.filter(p => p.dept === d.n && p.role !== 'admin').length; return `<tr><td><b>${esc(d.n)}</b></td>${PERM_TABS.map(([k]) => `<td><select data-dpt="${esc(d.n)}|${k}" ${adm ? '' : 'disabled'} class="pm ${P.tabs[k] || 'n'}">${['e', 'v', 'n'].map(x => `<option value="${x}"${(P.tabs[k] || 'n') === x ? ' selected' : ''}>${PERM_N[x]}</option>`).join('')}</select></td>`).join('')}${PK_RIGHTS.filter(x => x[0] !== 'dir').map(([k]) => `<td style="text-align:center"><input type="checkbox" data-dpk="${esc(d.n)}|${k}" ${P.pk[k] ? 'checked' : ''} ${adm ? '' : 'disabled'} style="width:18px;height:18px"></td>`).join('')}<td>${adm && np ? `<button class="btnA" type="button" data-dapply="${esc(d.n)}">${np} kişiye uygula</button>` : ''}</td></tr>`; }).join('')}
+      </tbody></table></div></div>
+    <div class="cardA"><h3>Punch direkt onay yetkisi</h3><div class="u">İşaretlenen kişinin kapattığı punch (Kapat ya da Düzenle ile) onaya düşmez: kalite onayı (çift onaylı projede tasarım onayı da) kapatanın adıyla kendiliğinden verilir. Her kaliteciye değil, yalnız seçtiğiniz kişiye verin.</div>
+      <div class="rowA" style="margin-top:8px">${DATA.people.filter(p => p.active !== false && p.role !== 'guest').map(p => `<label class="chipA" style="cursor:pointer"><input type="checkbox" data-pkdir="${p.id}" ${p.pk && p.pk.dir ? 'checked' : ''} ${adm ? '' : 'disabled'}> ${esc(p.name)}</label>`).join('')}</div></div>
+    <div class="cardA"><h3>Bölüm yetkileri</h3><div class="u">Her kullanıcı için sayfa sayfa seçin: <b>Düzenler</b> (veri girer, kaydeder), <b>Görüntüler</b> (yalnız bakar), <b>Göremez</b> (sayfa ana sayfada ve aramada çıkmaz). Düzenler seçiliyse alt yetkiler: <b>Ekler</b> (yeni kayıt / form oluşturur), <b>Siler</b> (silme düğmeleri görünür). Yönetici her yerde düzenler; test onayı, silme, şifre ve yetki vermek yalnız yöneticidedir. Şifresiz giriş yalnız Test Merkezi › İzleme Merkezi'ni görür.</div>
+      <div class="tblA"><table style="min-width:760px"><thead><tr><th>Kişi</th>${PERM_TABS.map(([k, n]) => { const pg = NAV2 && PAGES.find(p => p[0] === k); return `<th>${pg ? `<span class="pgC" style="font-size:11px">${esc(pgCode(pg))}</span><br>` : ''}${esc(n)}</th>`; }).join('')}</tr></thead><tbody>
+      ${DATA.people.filter(p => p.role === 'tester' || p.role === 'admin').map(p => `<tr><td><b>${esc(p.name)}</b><div class="u">${ROLE_N[p.role]}</div></td>${PERM_TABS.map(([k]) => p.role === 'admin' ? '<td class="u">Düzenler</td>' : `<td><select data-perm="${p.id}|${k}" ${adm ? '' : 'disabled'} class="pm ${permOf(k, p)}">${['e', 'v', 'n'].map(x => `<option value="${x}"${permOf(k, p) === x ? ' selected' : ''}>${PERM_N[x]}</option>`).join('')}</select>${permOf(k, p) === 'e' ? `<div class="u" style="white-space:nowrap;margin-top:3px">${[['a', 'Ekler'], ['d', 'Siler']].map(([r, t]) => `<label style="margin-right:6px"><input type="checkbox" data-psub="${p.id}|${k}|${r}" ${((p.sub || {})[k] || {})[r] === false ? '' : 'checked'} ${adm ? '' : 'disabled'}> ${t}</label>`).join('')}</div>` : ''}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${PERM_TABS.length + 1}" class="u">Henüz kullanıcı yok: önce yukarıda kişiye kullanıcı adı ve şifre verin.</td></tr>`}
+      </tbody></table></div></div>
+    ${adm && NAV2 ? `<div class="cardA"><h3>Sayfa kodları</h3><div class="u">Ana sayfadaki ve üst çubuktaki aramada kullanılan kodlar (Canias'taki gibi). Kalite sayfaları KL, Punch PUN, Planlama PL, Ayarlar AY ile başlar; değiştirmek için kodu yazıp kutudan çıkın.</div>
+      <div class="tblA"><table><thead><tr><th style="width:110px">Kod</th><th>Sayfa</th><th>Açıklama</th></tr></thead><tbody>${PAGES.map(p => `<tr><td><input data-pcode="${p[0]}" value="${esc(pgCode(p))}" style="width:90px;font-family:Consolas,monospace;font-weight:700"></td><td>${esc(p[2])}</td><td class="u">${esc(p[3])}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
+    <div class="noteA info">Kullanıcılar ve şifreler bu bilgisayarın tarayıcısında saklanır. Dosya bilgisayar başında açıkken yetkisiz kullanımı engeller; gerçek bir güvenlik duvarı değildir. Program şirket ağı dışına açılmamalıdır.</div>
+  </div>`;
+  const dpSet = (n, f) => { DATA.deptPerm = DATA.deptPerm || {}; const cur = deptPerm(n); f(cur); DATA.deptPerm[n] = cur; saveUsers(); };
+  el.querySelectorAll('[data-dpt]').forEach(i => i.addEventListener('change', () => { if (SESSION.role !== 'admin') return; const [n, k] = i.dataset.dpt.split('|'); dpSet(n, c => c.tabs[k] = i.value); i.className = 'pm ' + i.value; }));
+  el.querySelectorAll('[data-pkdir]').forEach(i => i.addEventListener('change', () => { if (SESSION.role !== 'admin') return; const p = DATA.people.find(x => x.id === i.dataset.pkdir); if (!p) return; p.pk = Object.assign({}, p.pk || deptPerm(p.dept || '').pk); if (i.checked) p.pk.dir = 1; else delete p.pk.dir; saveUsers(); if (SESSION.id === p.id) { SESSION = sessionFrom(p.id) || SESSION; } toast(p.name + (i.checked ? ': direkt onay yetkisi verildi.' : ': direkt onay yetkisi kaldırıldı.')); }));
+  el.querySelectorAll('[data-dpk]').forEach(i => i.addEventListener('change', () => { if (SESSION.role !== 'admin') return; const [n, k] = i.dataset.dpk.split('|'); dpSet(n, c => c.pk[k] = i.checked ? 1 : 0); }));
+  el.querySelectorAll('[data-dapply]').forEach(b => b.onclick = () => { if (SESSION.role !== 'admin') return; const n = b.dataset.dapply, L = DATA.people.filter(p => p.dept === n && p.role !== 'admin'); L.forEach(applyDeptPerm); saveUsers(); toast(n + ': ' + L.length + ' kişiye birim yetkileri uygulandı.'); renderAyar(); });
+  el.querySelectorAll('[data-psub]').forEach(i => i.addEventListener('change', () => { if (SESSION.role !== 'admin') return; const [id, k, r] = i.dataset.psub.split('|'), p = DATA.people.find(x => x.id === id); if (!p) return;
+    p.sub = Object.assign({}, p.sub || {}); p.sub[k] = Object.assign({}, p.sub[k] || {}, { [r]: i.checked }); saveUsers(); toast(p.name + ': ' + (r === 'a' ? 'ekleme' : 'silme') + ' yetkisi ' + (i.checked ? 'verildi' : 'kaldırıldı') + '.'); }));
+  el.querySelectorAll('[data-pcode]').forEach(i => i.addEventListener('change', () => { if (SESSION.role !== 'admin') return; const id = i.dataset.pcode, v = i.value.trim().toUpperCase(), pg = PAGES.find(p => p[0] === id);
+    if (!v || PAGES.some(p => p[0] !== id && pgCode(p) === v)) { toast(v ? v + ' başka sayfada kullanılıyor.' : 'Kod boş olamaz.'); i.value = pgCode(pg); return; }
+    DATA.pcodes = Object.assign({}, DATA.pcodes || {}); if (v === pg[1]) delete DATA.pcodes[id]; else DATA.pcodes[id] = v; saveUsers(); toast(pg[2] + ' kodu: ' + v); }));
+  el.querySelectorAll('[data-perm]').forEach(i => i.addEventListener('change', () => { if (SESSION.role !== 'admin') return; const [id, k] = i.dataset.perm.split('|'), p = DATA.people.find(x => x.id === id); if (!p) return; p.perm = Object.assign({}, p.perm || {}, { [k]: i.value }); saveUsers(); i.className = 'pm ' + i.value; toast(p.name + ' · ' + (PERM_TABS.find(x => x[0] === k) || [, k])[1] + ': ' + PERM_N[i.value]); }));
+  el.querySelectorAll('[data-pf]').forEach(i => i.addEventListener(i.tagName === 'SELECT' ? 'change' : 'change', () => setField(i.dataset.id, i.dataset.pf, i.value.trim(), i)));
+  el.querySelectorAll('[data-pdel]').forEach(b => b.onclick = () => delPerson(b.dataset.pdel));
+  el.querySelectorAll('[data-pw]').forEach(b => b.onclick = () => { pwOpen = b.dataset.pw; renderAyar(); setTimeout(() => $('pwNew') && $('pwNew').focus(), 30); });
+  el.querySelectorAll('[data-pwx]').forEach(b => b.onclick = () => { pwOpen = null; renderAyar(); });
+  el.querySelectorAll('[data-pwsave]').forEach(b => b.onclick = () => savePw(b.dataset.pwsave));
+  if ($('pwNew')) $('pwNew').onkeydown = e => { if (e.key === 'Enter') savePw(pwOpen); };
+  if ($('npAdd')) $('npAdd').onclick = () => { const n = $('npName').value.trim(); if (!n) { $('npName').focus(); return; } const tt = $('npTitle').value, dd = $('npDept').value || ((deptsOf().find(x => x.titles.includes(tt)) || {}).n || ''); DATA.people.push({ id: 'p' + Date.now().toString(36), name: n, dept: dd, title: tt, user: '', pass: '', role: 'none', planRole: $('npPlan').value, active: true }); applyDeptPerm(DATA.people[DATA.people.length - 1]); saveUsers(); renderAyar(); toast(n + ' eklendi.'); };
+  const ensureDepts = () => { if (!DATA.depts || !DATA.depts.length) DATA.depts = [{ n: '', titles: (DATA.titles || []).slice() }]; };
+  if ($('ntAdd')) $('ntAdd').onclick = () => { const t = $('ntTitle').value.trim(); if (!t) return; ensureDepts(); const d = DATA.depts[+$('ntDept').value] || DATA.depts[0]; if (!d.titles.includes(t)) d.titles.push(t); syncTitles(); saveUsers(); renderAyar(); };
+  if ($('ndAdd')) $('ndAdd').onclick = () => { const n = $('ndName').value.trim(); if (!n) return; ensureDepts(); if (!DATA.depts.some(x => x.n === n)) DATA.depts.push({ n, titles: [] }); saveUsers(); renderAyar(); };
+  el.querySelectorAll('[data-tdel]').forEach(b => b.onclick = () => { if (SESSION.role !== 'admin') return toast('Unvanı yalnız yönetici kaldırabilir.', 'bad'); ensureDepts(); const [di, i] = b.dataset.tdel.split('|').map(Number); DATA.depts[di].titles.splice(i, 1); syncTitles(); saveUsers(); renderAyar(); });
+  el.querySelectorAll('[data-ddel]').forEach(b => b.onclick = () => { if (SESSION.role !== 'admin') return toast('Birimi yalnız yönetici kaldırabilir.', 'bad'); const d = DATA.depts[+b.dataset.ddel]; if (!d) return; if (DATA.people.some(p => p.dept === d.n) && !confirm(d.n + ' biriminde kayıtlı kişiler var; birim yine de kaldırılsın mı?')) return; DATA.depts.splice(+b.dataset.ddel, 1); syncTitles(); saveUsers(); renderAyar(); });
+}
+const admins = () => DATA.people.filter(p => p.role === 'admin' && p.user && p.pass);
+function setField(id, f, v, inp) {
+  const p = DATA.people.find(x => x.id === id); if (!p) return;
+  if (SESSION.role !== 'admin') return;
+  if (['user', 'role'].includes(f) && SESSION.role !== 'admin') { toast('Kullanıcı adı ve yetkiyi yalnız yönetici değiştirebilir.', 'bad'); renderAyar(); return; }
+  if (f === 'name' && !v) { inp.value = p.name; return; }
+  if (f === 'active') v = inp.checked;
+  if (f === 'user' && v && DATA.people.some(x => x.id !== id && x.user && x.user.toLocaleLowerCase('tr') === v.toLocaleLowerCase('tr'))) { toast('Bu kullanıcı adı başka bir personelde kullanılıyor.', 'bad'); inp.value = p.user; return; }
+  if (f === 'role' && p.role === 'admin' && v !== 'admin' && admins().filter(x => x.id !== id).length === 0) { toast('En az bir yönetici kalmalı.', 'bad'); renderAyar(); return; }
+  if (f === 'role' && v !== 'none' && (!p.user || !p.pass)) toast('Giriş yapabilmesi için kullanıcı adı ve şifre de belirleyin.');
+  if (f === 'dept') { const d = deptsOf().find(x => x.n === v); if (d && p.title && !d.titles.includes(p.title)) p.title = ''; }
+  if (f === 'title' && v && !p.dept) { const d = deptsOf().find(x => x.titles.includes(v)); if (d) p.dept = d.n; }
+  p[f] = v; if (f === 'dept' || (f === 'role' && v !== 'admin' && !p.pk)) { applyDeptPerm(p); toast(p.name + ': yetkiler ' + (p.dept || 'birimsiz') + ' birimine göre atandı.'); } saveUsers();
+  if (SESSION.id === id) { SESSION = sessionFrom(id) || SESSION; renderWho(); }
+  if (f !== 'name' && f !== 'planRole' && f !== 'active') renderAyar();
+  if (f === 'planRole' || f === 'active') toast(p.name + ': ' + (f === 'active' ? (v ? 'aktif' : 'pasif') : 'planlama görevi ' + ((PLAN_R.find(x => x[0] === v) || [, '—'])[1])) + ' – Planlama’ya aktarıldı.');
+}
+async function savePw(id) {
+  if (SESSION.role !== 'admin') return toast('Şifreyi yalnız yönetici değiştirebilir.', 'bad');
+  const p = DATA.people.find(x => x.id === id), v = $('pwNew') ? $('pwNew').value : '';
+  if (!p) return; if (!v) { toast('Şifre boş olamaz.', 'bad'); return; }
+  p.pass = await hashPw(v); if (!p.user) p.user = suggestUser(p.name); if (p.role === 'none') p.role = 'tester';
+  saveUsers(); pwOpen = null; renderAyar(); toast(p.name + ' için şifre belirlendi (kullanıcı adı: ' + p.user + ').');
+}
+const suggestUser = n => { const t = String(n).toLocaleLowerCase('tr').replace(/ç/g, 'c').replace(/ğ/g, 'g').replace(/ı/g, 'i').replace(/ö/g, 'o').replace(/ş/g, 's').replace(/ü/g, 'u').split(/\s+/).filter(Boolean); let u = t.length > 1 ? t[0][0] + t[t.length - 1] : (t[0] || 'kullanici'); let k = u, i = 2; while (DATA.people.some(x => x.user === k)) k = u + i++; return k; };
+function delPerson(id) {
+  if (SESSION.role !== 'admin') { toast('Sadece yönetici silebilir.', 'bad'); return; }
+  const p = DATA.people.find(x => x.id === id); if (!p) return;
+  if (p.id === SESSION.id) { toast('Kendi hesabınızı silemezsiniz.', 'bad'); return; }
+  if (p.role === 'admin' && admins().filter(x => x.id !== id).length === 0) { toast('En az bir yönetici kalmalı.', 'bad'); return; }
+  const b = document.querySelector(`[data-pdel="${id}"]`);
+  if (b && !b.dataset.confirm) { b.dataset.confirm = '1'; b.textContent = 'Emin misiniz?'; b.classList.add('pri'); setTimeout(() => { if (b.isConnected) { delete b.dataset.confirm; b.textContent = 'Sil'; b.classList.remove('pri'); } }, 3500); return; }
+  DATA.people = DATA.people.filter(x => x.id !== id); saveUsers(); renderAyar(); toast(p.name + ' silindi.');
+}
+
+/* ---------------- kar yağışı (giriş ekranı) ---------------- */
+const Snow = (() => {
+  const cv = $('snow'), cx = cv.getContext('2d'); let W = 0, H = 0, flakes = [], raf = 0, on = false, last = 0, dpr = 1;
+  function size() { dpr = Math.min(2, window.devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0); }
+  function mk(top) {
+    const crystal = Math.random() < .16, r = crystal ? 7 + Math.random() * 12 : 1.2 + Math.pow(Math.random(), 2) * 6;
+    return { x: Math.random() * W, y: top ? -20 - Math.random() * H : Math.random() * H, r, crystal, vy: (crystal ? 18 : 22) + r * (crystal ? 2.4 : 7) + Math.random() * 14,
+      sw: .4 + Math.random() * 1.4, ph: Math.random() * 6.28, rot: Math.random() * 6.28, vr: (Math.random() - .5) * .6, a: crystal ? .55 + Math.random() * .35 : .35 + Math.random() * .6 };
+  }
+  function drawCrystal(f) {
+    cx.save(); cx.translate(f.x, f.y); cx.rotate(f.rot); cx.strokeStyle = `rgba(255,255,255,${f.a})`; cx.lineWidth = Math.max(1, f.r / 9); cx.lineCap = 'round';
+    for (let i = 0; i < 6; i++) { cx.beginPath(); cx.moveTo(0, 0); cx.lineTo(0, -f.r); cx.moveTo(0, -f.r * .55); cx.lineTo(f.r * .26, -f.r * .78); cx.moveTo(0, -f.r * .55); cx.lineTo(-f.r * .26, -f.r * .78); cx.moveTo(0, -f.r * .28); cx.lineTo(f.r * .16, -f.r * .42); cx.moveTo(0, -f.r * .28); cx.lineTo(-f.r * .16, -f.r * .42); cx.stroke(); cx.rotate(Math.PI / 3); }
+    cx.restore();
+  }
+  function frameF(t) {
+    const dt = Math.min(.05, (t - (last || t)) / 1000); last = t; cx.clearRect(0, 0, W, H);
+    const wind = Math.sin(t / 4200) * 18;
+    for (const f of flakes) {
+      f.y += f.vy * dt; f.ph += dt * f.sw; f.x += (Math.sin(f.ph) * 22 + wind) * dt; f.rot += f.vr * dt;
+      if (f.y - f.r > H) Object.assign(f, mk(true), { y: -f.r - 4 }); if (f.x < -30) f.x = W + 20; if (f.x > W + 30) f.x = -20;
+      if (f.crystal) drawCrystal(f);
+      else { const g = cx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r); g.addColorStop(0, `rgba(255,255,255,${f.a})`); g.addColorStop(.6, `rgba(235,245,255,${f.a * .7})`); g.addColorStop(1, 'rgba(255,255,255,0)'); cx.fillStyle = g; cx.beginPath(); cx.arc(f.x, f.y, f.r, 0, 6.283); cx.fill(); }
+    }
+    if (on) raf = requestAnimationFrame(frameF);
+  }
+  function start() { if (on) return; on = true; size(); const n = Math.round(Math.min(260, Math.max(90, W * H / 6500))); flakes = Array.from({ length: n }, () => mk(false)); last = 0; raf = requestAnimationFrame(frameF); }
+  function stop() { on = false; cancelAnimationFrame(raf); }
+  window.addEventListener('resize', () => { if (on) size(); });
+  return { start, stop };
+})();
+
+/* ---------------- başlatma ---------------- */
+/* adres çubuğunda kullanıcı adı / şifre kalmasın (eski sürümde form erken gönderilince ?username=…&password=… ekleniyordu) */
+try { const q = new URLSearchParams(location.search); if (q.has('password') || q.has('username')) { q.delete('password'); q.delete('username'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); } } catch (e) {}
+(async () => {
+  await loadUsers();
+  $('lform').addEventListener('submit', async e => {
+    e.preventDefault(); const u = $('lu').value, pw = $('lp').value;
+    if (!u.trim()) { $('lmsg').textContent = 'Kullanıcı adını yazın.'; $('lu').focus(); return; }
+    if (!(await doLogin(u, pw))) { $('lmsg').textContent = 'Kullanıcı adı veya şifre hatalı.'; $('lp').select(); }
+  });
+  $('lguest').onclick = () => startSession('guest');
+  $('logout').onclick = logout;
+  /* sunucudan açıldıysa giriş sunucuda yapılmıştır: oturum sunucudan okunur (şifre özetleri tarayıcıya hiç gelmez) */
+  if (TMSSRV.on && TMSSRV.auth) { let me = null; try { const r = await fetch('/api/me', { cache: 'no-store' }); me = r.ok ? await r.json() : null; } catch (e) {}
+    if (!me) { location.replace('/'); return; }
+    const id = me.uid === 'guest' ? 'guest' : me.uid; if (sessionFrom(id)) { startSession(id); return; }
+    document.documentElement.classList.remove('srvload'); toast('Hesabınız programda bulunamadı; yöneticinize başvurun.', 'bad'); setTimeout(logout, 2500); return; }
+  let sid = null; try { sid = sessionStorage.getItem('tms-hub-session'); } catch (e) {}
+  document.documentElement.classList.remove('srvload');
+  if (sid && sessionFrom(sid)) startSession(sid); else { Snow.start(); setTimeout(() => $('lu').focus(), 60); }
+})();
+</script>
+</body>
+</html>

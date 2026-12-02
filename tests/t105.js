@@ -1,0 +1,17 @@
+const { chromium } = require('playwright');
+const SP='/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/';
+(async()=>{ const b=await chromium.launch(); const ctx=await b.newContext({viewport:{width:1500,height:1000}}); const pg=await ctx.newPage(); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('file:///home/claude/tmc/dist/TMS_Kalite_Merkezi.html'); await pg.waitForTimeout(1000);
+ await pg.fill('#lu','adikici'); await pg.fill('#lp','1'); await pg.click('.lbtn'); await pg.waitForTimeout(6000);
+ const f=await (await pg.$('#f-test')).contentFrame();
+ await f.evaluate(()=>{ const t0=Date.now()-3600e3; T.kind='cool'; rec.samples=[]; for(let i=0;i<720;i++){ const q=i<300?20+i/20:35+Math.sin(i/9); const c={}; c[DEVI]={qCool:q,pEl:12+Math.sin(i/5)}; rec.samples.push({t:t0+i*5000,run:1,m:'cool',c}); } T.rec.start=t0; T.rec.end=t0+719*5000; });
+ await f.evaluate(()=>openReportDialog()); await f.waitForTimeout(500);
+ await f.click('label:has(input[name=rt][value=customer])'); await f.waitForTimeout(1500);
+ const sv=await f.$('[data-rgsvg]'); const bb=await sv.boundingBox();
+ await pg.mouse.move(bb.x+bb.width*0.6,bb.y+40); await pg.mouse.down(); await pg.mouse.move(bb.x+bb.width*0.8,bb.y+40,{steps:5}); await pg.mouse.up();
+ console.log(await f.$eval('[data-rgst]',x=>x.textContent));
+ await (await f.$('#rgPer')).screenshot({path:SP+'rg.png'});
+ const [pop]=await Promise.all([ctx.waitForEvent('page'), f.click('#repGo')]); await pop.waitForTimeout(4000);
+ await pop.setViewportSize({width:1100,height:900}); const ch=await pop.$('svg.ch[data-hv]'); console.log('charts',await pop.$$eval('svg.ch[data-hv]',x=>x.length)); await ch.scrollIntoViewIfNeeded(); const cb=await ch.boundingBox(); await pop.mouse.move(cb.x+cb.width*0.5,cb.y+cb.height*0.5); await pop.waitForTimeout(300);
+ console.log('heatcard', await pop.evaluate(()=>document.body.innerText.includes('ISITMA KAPASİTESİ'))); console.log(await pop.$eval('.hvtip',x=>x.hidden+' '+x.innerText)); await pop.screenshot({path:SP+'hv.png'}); await pop.evaluate(()=>(document.querySelector('.sx-lead')||document.body).closest('svg').scrollIntoView()); await pop.screenshot({path:SP+'sx.png'});
+ console.log(E.slice(0,3)); await b.close(); })();

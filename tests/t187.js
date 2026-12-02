@@ -1,0 +1,12 @@
+const { chromium } = require('playwright'); const S=process.argv[2];
+(async()=>{ const b=await chromium.launch(); const pg=await b.newPage({viewport:{width:1300,height:900}}); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('http://127.0.0.1:8099/'); await pg.waitForTimeout(1500); await pg.fill('#u','adikici'); await pg.fill('#p','1'); await pg.click('button[type=submit]'); await pg.waitForTimeout(8000);
+ await pg.evaluate(()=>showTab('ayar','s5')); await pg.waitForTimeout(2500); const f=await (await pg.$('#f-s5')).contentFrame();
+ const omer=await pg.evaluate(()=>DATA.people.find(p=>/Ömer/.test(p.name)).id);
+ await f.check(`[data-f="lead"][data-p="${omer}"]`); await pg.waitForTimeout(800);
+ await pg.screenshot({path:S+'/lead.png'});
+ const out=await pg.evaluate(async(id)=>{ await TMSSTORE('s5').put('a:zz2',{id:'zz2',src:'manual',area:'GKK Alanı',desc:'Test aksiyonu',status:'open',due:'2026-12-20',assignee:DATA.people.find(p=>/Sefa/.test(p.name)||p.id!==id&&p.id!==SESSION.id).id,before:[],after:[]});
+   const old=SESSION; SESSION=Object.assign({},old,{id,role:'tester'}); const h=await TMSGOREV.homeHtml(); SESSION=old; await TMSSTORE('s5').del('a:zz2'); const d=document.createElement('div'); d.innerHTML=h; return d.innerText; }, omer);
+ console.log(out.replace(/\s+/g,' ').slice(0,600));
+ await f.uncheck(`[data-f="lead"][data-p="${omer}"]`); await pg.waitForTimeout(500);
+ console.log(E); await b.close(); })();

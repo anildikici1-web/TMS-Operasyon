@@ -1,0 +1,579 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Fotoğraf ve haftalık plan</title>
+<style>
+:root{--bg:#f3f5f8;--card:#fff;--fg:#17202a;--mute:#5d6b78;--line:#dfe4ea;--acc:#0064a8;--ok:#1a8f5c;--warn:#c98500;--bad:#c8372d;--chip:#eef2f6;--th:#c98500;--t:#e8662a;--sh:#1a8f5c}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e1217;--card:#161c23;--fg:#e6ebf0;--mute:#93a1ae;--line:#26303a;--acc:#4ea3e6;--chip:#1f2730;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0e1217;--card:#161c23;--fg:#e6ebf0;--mute:#93a1ae;--line:#26303a;--acc:#4ea3e6;--chip:#1f2730;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+[hidden]{display:none!important}
+.wrap{max-width:860px;margin:0 auto;padding:14px max(14px,env(safe-area-inset-left)) 60px}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:16px 0 8px}
+.sub{color:var(--mute);font-size:13px}
+input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
+button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:9px 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 0}
+.u{display:flex;gap:10px;align-items:center;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--card);margin:6px 0;cursor:pointer;width:100%;text-align:left}
+.u b{font-size:15px}.u .r{margin-left:auto;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.pill{display:inline-block;padding:1px 8px;border-radius:20px;font-size:11.5px;font-weight:600;background:var(--chip)}
+.pill.ok{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}.pill.warn{background:color-mix(in srgb,var(--warn) 20%,transparent);color:var(--warn)}.pill.bad{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}
+.big{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%;min-height:110px;border-radius:16px;border:2px solid var(--acc);background:color-mix(in srgb,var(--acc) 8%,var(--card));color:var(--acc);font-weight:700;font-size:17px}
+.big small{font-weight:500;color:var(--mute);font-size:12.5px}
+.big.p2{border-color:var(--ok);color:var(--ok);background:color-mix(in srgb,var(--ok) 8%,var(--card))}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:520px){.grid2{grid-template-columns:1fr}}
+.thumbs{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.thumbs img{width:72px;height:72px;object-fit:cover;border-radius:8px}
+.prog{height:8px;background:var(--chip);border-radius:6px;overflow:hidden;margin-top:6px}.prog i{display:block;height:100%;background:var(--acc);width:0}
+.msg{padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--warn) 14%,var(--card));font-size:13.5px;margin:8px 0}
+.msg.ok{background:color-mix(in srgb,var(--ok) 14%,var(--card))}
+.day{background:var(--card);border:1px solid var(--line);border-radius:14px;margin:10px 0;overflow:hidden}
+.day h3{margin:0;padding:9px 12px;font-size:14px;background:var(--chip);display:flex;gap:8px}.day h3 .sp{flex:1}
+.day.today{border-color:var(--acc)}.day.today h3{background:color-mix(in srgb,var(--acc) 14%,var(--card))}
+.op{display:flex;gap:10px;padding:8px 12px;border-top:1px solid var(--line);align-items:flex-start}
+.op .st{flex:none;width:36px;text-align:center;font-weight:700;font-size:12px;border-radius:7px;padding:2px 0;color:#fff}
+.st.TH{background:var(--th)}.st.T{background:var(--t)}.st.SH{background:var(--sh)}
+.op.done{opacity:.55}.op .w{font-size:12.5px;color:var(--mute)}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}.seg button{flex:1;border:0;border-radius:0;padding:8px 6px;font-size:14px}.seg button.on{background:var(--acc);color:#fff}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.lg{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0;font-size:13px}
+.gw{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--card);margin-bottom:14px}
+.gt{min-width:760px}.gr{display:flex;border-bottom:1px solid var(--line)}.gr:last-child{border-bottom:0}
+.gl{width:150px;flex:none;padding:6px 8px;font-size:13px;position:sticky;left:0;background:var(--card);z-index:2;border-right:1px solid var(--line)}
+.gm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.gb{flex:1;position:relative;display:flex;min-height:44px}.gd{flex:1;border-left:1px solid var(--line);font-size:12px;text-align:center;padding:6px 2px;color:var(--mute)}.gd:first-child{border-left:0}
+.gh .gd{font-weight:600}.gd.today{background:var(--chip);color:var(--acc)}
+.bar{position:absolute;top:9px;height:26px;border-radius:6px;color:#fff;font-size:11px;font-weight:600;line-height:26px;padding:0 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;z-index:1}
+.bar.TH{background:var(--th)}.bar.T{background:var(--t)}.bar.SH{background:var(--sh)}.bar.done{opacity:.45}
+.gn{position:absolute;top:0;bottom:0;width:2px;background:var(--bad);z-index:1}
+.gz{width:100%;border-collapse:collapse;font-size:14px}.gz th,.gz td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}.gz th:nth-child(n+2),.gz td:nth-child(n+2){text-align:right}.gz tfoot td{font-weight:700;border-bottom:0}
+.dirs{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px;max-height:55vh;overflow:auto}.dirb{text-align:left;justify-content:flex-start;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lay{display:grid;grid-template-columns:1fr;gap:16px}@media(min-width:980px){.lay{grid-template-columns:minmax(0,1fr) 360px}.wrap{max-width:1280px}}
+.side{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;align-self:start}.pl{margin-top:10px}.plh{font-weight:700;margin-bottom:6px}.pi{border-top:1px solid var(--line);padding:8px 0}.mono{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;word-break:break-all}
+.kc{border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:12px}.kc.pak{border-color:color-mix(in srgb,var(--ok) 40%,var(--line))}
+.th{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:4px;margin-top:8px}.th img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;background:var(--chip)}
+.big1{min-height:56px;flex:1;min-width:160px;font-size:16px;font-weight:700;border:2px solid var(--acc);color:var(--acc);border-radius:12px;background:transparent}.big1.p2{border-color:var(--ok);color:var(--ok)}
+.seg2{display:flex;gap:0;margin:8px 0;border:1px solid var(--line);border-radius:10px;overflow:hidden;width:max-content;max-width:100%}.seg2 button{border:0;border-radius:0;padding:8px 16px;background:var(--card)}.seg2 button.on{background:var(--acc);color:#fff}.seg2.top{margin:0 0 12px}
+.tc .vtag{position:absolute;left:4px;bottom:3px;font-size:14px;pointer-events:none}.tc{position:relative}.tx{position:absolute;top:2px;right:2px;width:26px;height:26px;padding:0;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:13px;line-height:26px;min-height:0}.tx.sure{width:auto;padding:0 8px;border-radius:13px;background:var(--bad)}
+.seg2.flt{flex-wrap:wrap;width:auto;margin-top:12px}.seg2.flt button{padding:7px 10px;font-size:13px}.seg2 .cn{opacity:.75;font-size:11.5px}.pill.miss{background:color-mix(in srgb,var(--bad) 12%,var(--card));color:var(--bad)}
+#cam{position:fixed;top:0;left:0;right:0;height:100dvh;z-index:50;background:#000;display:flex;flex-direction:column}#cam video{flex:1;min-height:0;width:100%;object-fit:contain;background:#000}
+.camtop{position:absolute;top:0;left:0;right:0;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;color:#fff;background:linear-gradient(#0009,#0000);font-size:14px}
+.cambar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px calc(14px + env(safe-area-inset-bottom,0px));background:#000;color:#fff}.cambar span{min-width:90px;text-align:right;font-size:13px}
+#camFl{background:#0006;color:#fff;border:1px solid #fff8;border-radius:10px;padding:10px 12px;font-weight:700;font-size:14px}#camFl.on{background:#ffd43b;color:#000;border-color:#ffd43b}#camFl:disabled{opacity:.5}
+#camX{background:#fff;color:#000;border:0;border-radius:10px;padding:10px 16px;font-weight:700}#camS{width:76px;height:76px;border-radius:50%;border:5px solid #fff;background:#fff3;padding:0;min-height:0}#camS:active{background:#fff}
+.camfl{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}.camfl.on{animation:fl .25s}@keyframes fl{from{opacity:.8}to{opacity:0}}
+#vw{position:fixed;inset:0;z-index:60;background:#000;display:flex;flex-direction:column;color:#fff}.vwtop{display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top,0px)) 12px 8px;font-size:14px}
+#vwX{background:#fff2;color:#fff;border:0;border-radius:50%;width:40px;height:40px;font-size:18px;padding:0;min-height:0}.vwim{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center}
+#vwI{max-width:100%;max-height:100%;object-fit:contain}.vwn{position:absolute;top:50%;transform:translateY(-50%);width:48px;height:72px;border:0;border-radius:10px;background:#fff2;color:#fff;font-size:34px;padding:0}.vwn.l{left:8px}.vwn.r{right:8px}
+.th img{cursor:zoom-in}.th video{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;background:#000;cursor:zoom-in;display:block}
+.came{position:absolute;left:10px;right:10px;bottom:calc(120px + env(safe-area-inset-bottom,0px));background:#c8372dee;color:#fff;border-radius:10px;padding:8px 12px;font-size:13px}
+
+.pform textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;margin-top:8px;resize:vertical}
+.pform select{margin-top:6px}.dseg{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.dseg button{padding:7px 11px;font-size:13.5px;border-radius:20px}.dseg button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+button.pri{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:600}button:disabled{opacity:.5;cursor:not-allowed}
+.ptw{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--card);margin-top:10px}
+.pt{width:100%;border-collapse:collapse;font-size:13.5px;min-width:720px}.pt th,.pt td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.pt th{font-size:12px;color:var(--mute);background:var(--chip)}
+.pt tr.pcl td{opacity:.6}.pt .mono{font-family:ui-monospace,Consolas,monospace;white-space:nowrap}.pth{display:flex;gap:4px;margin-top:5px}.pth img{width:46px;height:46px;object-fit:cover;border-radius:6px;cursor:pointer;background:var(--chip)}
+.pill.fatp{background:color-mix(in srgb,var(--acc) 16%,transparent);color:var(--acc)}.tyseg button{border-radius:10px!important;font-weight:600}
+.pact{display:flex;flex-direction:column;gap:4px;min-width:96px}.pact button{padding:5px 9px;font-size:12.5px}.pact .pdel{color:var(--bad)}
+@media(max-width:620px){.pt{min-width:0}.pt thead{display:none}.pt tr{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;padding:8px;border-bottom:1px solid var(--line)}.pt td{border:0;padding:2px 0}.pt td:nth-child(n+3){grid-column:1/-1}.pact{flex-direction:row;flex-wrap:wrap}}
+.pkan{position:fixed;inset:0;z-index:100000;background:#111;color:#fff;display:flex;flex-direction:column}.pkan-top{padding:8px 12px;display:flex;flex-direction:column;font-size:13px}.pkan-top span{opacity:.75}.pkan-cv{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:4px}.pkan-cv canvas{max-width:100%;max-height:100%;touch-action:none;background:#000}.pkan-bar{padding:8px 10px calc(8px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;background:#1b1b1b}.pkan-col{display:flex;gap:12px;justify-content:center}.pkan-tool{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}.pkan-tool button{background:#2a2a2a;color:#fff;border:1px solid #444;border-radius:8px;padding:8px 14px;font:inherit;font-size:15px;min-height:40px}.pkan-tool button.on{background:#0b5fa5;border-color:#0b5fa5}.pkan-tool input{flex:1 1 220px;min-width:0;font:inherit;font-size:16px;padding:8px;border-radius:8px;border:1px solid #555;background:#fff;color:#111}.pkan-col button{width:34px;height:34px;border-radius:50%;border:3px solid #555;cursor:pointer}.pkan-bar{gap:6px!important;padding-top:6px!important}.pkan-act .btn{min-height:38px!important;padding:6px 14px!important;font-size:15px!important}.pkan-tool button{padding:6px 12px!important;min-height:36px!important}.pkan-col button.on{border-color:#fff;box-shadow:0 0 0 2px #fff}.pkan-act{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}.pkan-act .btn{background:#2a2a2a;color:#fff;border-color:#444}.pkan-act .btn.primary{background:#0b5fa5;border-color:#0b5fa5}.pkan .btn{padding:6px 12px;border-radius:8px;border:1px solid #444;font:inherit;font-size:14px;cursor:pointer}.pkan .btn.primary{background:#0b5fa5;border-color:#0b5fa5;color:#fff}
+</style></head><body>
+<div class="wrap" id="app"></div>
+<input type="file" id="fIn" accept="image/*" multiple hidden>
+<input type="file" id="vIn" accept="video/*" capture="environment" hidden>
+<input type="file" id="vgIn" accept="video/*" multiple hidden>
+<input type="file" id="pIn" accept="image/*" multiple hidden>
+<script>
+'use strict';
+const HUB = (() => { try { return parent !== window && parent.TMSHUB ? parent.TMSHUB : null; } catch (e) { return null; } })();
+const SRVO = (() => { try { return parent.TMSSRV; } catch (e) { return null; } })();
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const toast = m => HUB ? HUB.toast(m) : console.log(m);
+const ST = HUB ? HUB.store('foto') : null;
+const GUN = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
+const fD = t => { const d = new Date(t); return String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0'); };
+const fT = t => { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+const norm = s => String(s || '').toLocaleLowerCase('tr');
+let VIEW = 'foto', SRV = false, ROOT = null, Q = '', SEL = null, LOG = {}, UP = null, WK = 0, WHO = '';
+const KIND = { once: 'Paketleme öncesi', pak: 'Paketleme' };
+const units = () => (HUB ? HUB.lookup() : []).filter(x => (x.src === 'plan' || x.src === 'plandone') && x.pr && x.sn);
+const me = () => HUB ? HUB.user() : { name: '' };
+
+/* ---------------- fotoğraf ---------------- */
+async function shrink(file) { try { const bm = await createImageBitmap(file); const k = Math.min(1, 2200 / Math.max(bm.width, bm.height)); const c = document.createElement('canvas'); c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k); c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height); return await new Promise(r => c.toBlob(r, 'image/jpeg', 0.86)); } catch (e) { return null; } }
+/* fotoğraflar programın deposunda (sunucu) kalır: kayıt anahtarı "cihaz|tür"; personel "tamamlandı" der, ofis klasörü indirip şirket sunucusuna yükler ve "yüklendi" işaretler */
+const PS = HUB ? HUB.store('fotos') : null; let PH = {};
+const KN = { once: 'Cihaz fotoğrafı', pak: 'Paketleme fotoğrafı', yag: 'Yağmur testi videosu' };
+/* Proses Kontrol çeklistleri: paketleme fotoğrafından önce FG-O-09.06, yağmur testi videosundan önce FG-O-09.31 */
+const CKF = { pak: ['pak', 'Paketleme kontrol çeklisti (FG-O-09.06)'], yag: ['yag', 'Yağmur testi çeklisti (FG-O-09.31)'] };
+const PRS = HUB ? HUB.store('proses') : null; let PRR = {};
+if (PRS) { PRS.all().then(o => { for (const [k, v] of Object.entries(o || {})) if (k.startsWith('r:')) PRR[v.id] = v; if (SEL) render(); }).catch(() => {}); PRS.watch(ch => { for (const x of ch) if (x.k.startsWith('r:')) { if (x.del) delete PRR[x.k.slice(2)]; else PRR[x.k.slice(2)] = x.v; } if (SEL && !CAM) { render(); thumbs(); } }); }
+const ckRec = (u, f) => Object.values(PRR).filter(r => r.k === u.id && r.form === f).sort((a, b) => (b.start || 0) - (a.start || 0))[0] || null;
+const RESN = { kabul: 'Kabul', sartli: 'Şartlı kabul', eksik: 'Eksik kabul', red: 'Red' };
+/** çeklist tamam değilse önce çeklisti açar; tamamlanınca true */
+async function ckFirst(kind) { const c = CKF[kind]; if (!c || !SEL) return true; const r = ckRec(SEL, c[0]); if (r && r.status === 'done') return true;
+  if (!HUB || !HUB.ckOpen) { toast('Proses Kontrol bağlantısı yok.'); return false; }
+  toast('Önce ' + c[1] + ' doldurulmalı.'); const o = await HUB.ckOpen(c[0], { id: SEL.id, pr: SEL.pr, sn: SEL.sn, model: SEL.model }); if (o && o.err) { toast(o.err); return false; }
+  if (o && o.done) { toast('Çeklist tamamlandı; şimdi ' + (kind === 'yag' ? 'videoyu çekebilirsiniz.' : 'fotoğrafları çekebilirsiniz.')); return true; } return false; }
+const isVid = x => /^\.(mp4|mov|m4v|webm|3gp|avi)$/i.test(x.ext || '');
+let MF = '';   // liste süzgeci: '' eksiği olanlar · once · pak · up · ok (tamamlananlar)
+/** cihazın eksikleri: cihaz fotoğrafı, paketleme fotoğrafı (tamamlanmadı), sunucu yüklemesi (tamamlandı ama yüklenmedi) */
+const stOf = u => { const a = recOf(u, 'once') || {}, b = recOf(u, 'pak') || {}; return { o: !!(a.done || (u.tm && u.tm.foto)), p: !!(b.done || (u.tm && u.tm.pak)), up: !!((a.done && !a.up) || (b.done && !b.up)) }; };
+/** eksikler: önce cihaz fotoğrafı, o tamamsa yalnız paketleme; paketleme tamamsa cihaz fotoğraf listesine gelmez (yükleme ayrı süzgeçte) */
+function needs(u) { const x = stOf(u), n = []; if (!x.o) n.push(['once', 'Cihaz fotoğrafı']); if (!x.p) n.push(['pak', 'Paketleme fotoğrafı']); if (x.up) n.push(['up', 'Sunucu yüklemesi']); return n; }
+const inF = (u, k) => { const x = stOf(u); return k === 'once' ? !x.o : k === 'pak' ? x.o && !x.p : k === 'up' ? x.up : k === 'ok' ? x.p && !x.up : !x.p; };
+const pk = (u, kind) => u.id + '|' + kind;
+const recOf = (u, kind) => { const r = PH[pk(u, kind)]; if (r && (r.ph || []).some(x => !x.b)) r.ph = r.ph.filter(x => x.b); return r || null; };   // eski sunucuda kimliksiz kalan (yüklenemeyen) kayıtlar gösterilmez
+function cnt(u, kind) { const r = recOf(u, kind); return r ? (r.ph || []).length : 0; }
+const safe = x => String(x || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+const folderOf = r => [r.pr, safe(r.model), r.sn].filter(Boolean).join('.');
+async function thumbs() { for (const im of document.querySelectorAll('img[data-bid],video[data-bid]')) { if (im.src) continue; try { im.src = await PS.blobUrl(im.dataset.bid); } catch (e) {} } }
+function kindCard(u, kind) { const r = recOf(u, kind) || {}, n = (r.ph || []).length, c = CKF[kind], cr = c ? ckRec(u, c[0]) : null, nv = (r.ph || []).filter(isVid).length;
+  const ck = c ? `<div class="row" style="margin-top:6px;gap:6px;flex-wrap:wrap"><span>📋 ${c[1]}:</span>${cr && cr.status === 'done' ? `<span class="pill ok">${RESN[cr.res] || 'tamamlandı'} · ${fD(cr.end)} ${fT(cr.end)} · ${esc(cr.by || '')}</span><button type="button" data-f="ck" data-k="${kind}">Görüntüle</button>` : `<span class="pill miss">${cr ? 'devam ediyor' : 'yapılmadı'}</span><button type="button" class="pri" data-f="ck" data-k="${kind}">Çeklisti ${cr ? 'sürdür' : 'aç'}</button>`}</div>` : '';
+  if (kind === 'yag') return `<div class="kc ${kind}"><div class="row"><b>🌧 ${KN[kind]}</b><span class="sub">${n} dosya</span><span style="flex:1"></span>${r.up ? '<span class="pill ok">sunucuya yüklendi</span>' : r.done ? '<span class="pill ok">tamamlandı</span>' : ''}</div>${ck}
+    ${n ? `<div class="th">${r.ph.map((x, i) => tile(x, kind, i, r)).join('')}</div>` : ''}
+    <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><button type="button" class="big1" data-f="vid" data-k="yag">🎥 Video çek</button><button type="button" data-f="vidg" data-k="yag">Galeriden video</button>
+      ${n && !r.done ? `<button type="button" class="pri" data-f="done" data-k="${kind}">✓ Video tamamlandı</button>` : ''}${r.done && !r.up ? `<button type="button" data-f="undone" data-k="${kind}">Tamamlandı'yı geri al</button>` : ''}</div>
+    ${r.done ? `<div class="sub" style="margin-top:6px">Tamamlandı: ${fD(r.done.at)} ${fT(r.done.at)} · ${esc(r.done.by || '')}${r.up ? ' · Yüklendi: ' + fD(r.up.at) + ' ' + esc(r.up.by || '') : ''}</div>` : ''}${purgeNote(r)}</div>`;
+  return `<div class="kc ${kind}"><div class="row"><b>${kind === 'pak' ? '📦' : '📷'} ${KN[kind]}</b><span class="sub">${n - nv} fotoğraf${nv ? ' · ' + nv + ' video' : ''}</span><span style="flex:1"></span>${r.up ? '<span class="pill ok">sunucuya yüklendi</span>' : r.done ? '<span class="pill ok">tamamlandı</span>' : ''}</div>
+    ${ck}${n ? `<div class="th">${r.ph.map((x, i) => tile(x, kind, i, r)).join('')}</div>` : ''}
+    <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><button type="button" class="big1 ${kind === 'pak' ? 'p2' : ''}" data-f="cam" data-k="${kind}">${kind === 'pak' ? '📦' : '📷'} Fotoğraf çek (seri)</button><button type="button" data-f="shot" data-k="${kind}" title="Telefonun kamera uygulaması ya da galeriden seç">🖼 Galeri / tek</button><button type="button" data-f="vid" data-k="${kind}">🎥 Video</button>
+      ${n && !r.done ? `<button type="button" class="pri" data-f="done" data-k="${kind}">✓ Fotoğraf tamamlandı</button>` : ''}${r.done && !r.up ? `<button type="button" data-f="undone" data-k="${kind}">Tamamlandı'yı geri al</button>` : ''}</div>
+    ${r.done ? `<div class="sub" style="margin-top:6px">Tamamlandı: ${fD(r.done.at)} ${fT(r.done.at)} · ${esc(r.done.by || '')}${r.up ? ' · Yüklendi: ' + fD(r.up.at) + ' ' + esc(r.up.by || '') : ''}</div>` : ''}${purgeNote(r)}</div>`; }
+/* "Yüklendi" denince fotoğraf / videolar 5 gün sonra programdan silinir (asıl kopyası şirket sunucusundaki klasörde) */
+const KEEP = 5 * 864e5;
+async function purgeOld() { if (!PS || !PS.blobDel || (me().role || 'guest') === 'guest') return; let n = 0;
+  for (const [key, r] of Object.entries(PH)) { if (!r || !r.up || !r.up.at || Date.now() - r.up.at < KEEP || !(r.ph || []).length) continue;
+    const nr = JSON.parse(JSON.stringify(r)); for (const x of nr.ph) { try { await PS.blobDel(x.b); } catch (e) {} }
+    nr.purged = { at: Date.now(), n: nr.ph.length, nv: nr.ph.filter(isVid).length }; nr.ph = []; PH[key] = nr; try { await PS.put(key, nr); n++; } catch (e) {} }
+  if (n) { render(); toast(n + ' cihazın yüklenmiş fotoğraf/videoları (5 günü dolan) programdan silindi.'); } }
+const purgeNote = r => r.purged ? `<div class="sub" style="margin-top:6px">${r.purged.n} dosya şirket sunucusuna yüklendikten 5 gün sonra programdan silindi (${fD(r.purged.at)}).</div>` : r.up && (r.ph || []).length ? `<div class="sub" style="margin-top:6px">Yüklendi; fotoğraf/videolar ${fD(r.up.at + KEEP)} tarihinde programdan silinecek.</div>` : '';
+function tile(x, kind, i, r) { return `<div class="tc">${isVid(x) ? `<video data-bid="${esc(x.b)}" muted playsinline preload="metadata" data-f="view" data-k="${kind}" data-i="${i}"></video><span class="vtag">🎬</span>` : `<img data-bid="${esc(x.b)}" alt="${i + 1}. fotoğraf" data-f="view" data-k="${kind}" data-i="${i}">`}${r.up ? '' : `<button type="button" class="tx" data-f="phdel" data-k="${kind}" data-i="${i}" title="Sil" aria-label="Sil">✕</button>`}</div>`; }
+function pendList() { const L = Object.values(PH).filter(r => r.done && !r.up && (r.ph || []).length).sort((a, b) => a.done.at - b.done.at);
+  const blk = kind => { const A = L.filter(r => r.kind === kind); return `<div class="pl"><div class="plh">${KN[kind]} <span class="pill">${A.length}</span></div>${A.map(r => `<div class="pi"><div><b>${esc(r.pr)}</b> · ${esc(r.model)} <span class="sub">${esc(r.sn)}</span><div class="sub">${r.ph.length} foto · tamamlandı ${fD(r.done.at)} · ${esc(r.done.by || '')}</div><div class="sub mono">${esc(folderOf(r))}${kind === 'pak' ? '\\PAKETLEME' : ''}</div></div>
+      <div class="row" style="gap:6px;margin-top:6px"><button type="button" data-f="zip" data-r="${esc(r.key)}">📁 Klasör oluştur</button><button type="button" class="pri" data-f="up" data-r="${esc(r.key)}">✓ Yüklendi</button></div></div>`).join('') || '<div class="sub">Bekleyen yok</div>'}</div>`; };
+  return `<aside class="side"><h2 style="margin-top:0">Tamamlananlar · sunucuya yüklenmeyenler</h2><p class="sub">Personel “Fotoğraf tamamlandı” dedi; klasörü indirip şirket sunucusuna yükleyin, sonra “Yüklendi”ye basın.</p>${blk('once')}${blk('pak')}${blk('yag')}</aside>`; }
+let SRVOLD = false;
+function viewFoto() {
+  let h = (SRVOLD ? `<div class="msg" style="background:#fde8e6;color:#9b1c13;border:1px solid #f3b4ad"><b>Sunucu programı eski — büyük fotoğraflar yüklenemez.</b> Sunucuda TMS_Kalite_Sunucu.zip içindeki <b>tms_sunucu.py</b> ve <b>tms_5s.py</b> dosyalarını değiştirip sunucu programını <b>kapatıp yeniden başlatın</b> (yalnız dosyayı kopyalamak yetmez).</div>` : '') + `<h1>Ürün fotoğrafları</h1><div class="sub">Cihazı seçin, <b>cihaz</b> ve <b>paketleme</b> fotoğraflarını ayrı çekin; yanlış çekileni küçük resimdeki ✕ ile silin; farklı zamanlarda eklenebilir. Bitince “Fotoğraf tamamlandı”ya basın. Fotoğraflar programda (sunucuda) saklanır.</div>`;
+  if (!PS) return h + '<div class="msg">Fotoğraf deposu açılamadı.</div>';
+  if (SEL) { const u = SEL; h += `<div class="card"><div class="row"><div><b style="font-size:17px">${esc(u.pr)} / ${esc(u.sn)}</b><div class="sub">${esc(u.model)} · ${esc(String(u.customer || '').slice(0, 40))}</div></div><span style="flex:1"></span><button type="button" data-f="back">Değiştir</button></div>
+      ${UP ? `<div class="prog"><i style="width:${UP.n / UP.t * 100}%"></i></div><div class="sub">${UP.n} / ${UP.t} kaydediliyor…</div>` : ''}
+      ${kindCard(u, 'once')}${kindCard(u, 'pak')}${kindCard(u, 'yag')}</div>`; return wrapSide(h); }
+  h += `<input id="q" type="search" placeholder="Seri no, proje no veya model ara" value="${esc(Q)}" inputmode="search" style="margin-top:12px">`;
+  const q = norm(Q).trim(); let L = units().filter(u => !q || norm(u.pr + ' ' + u.sn + ' ' + u.model + ' ' + u.customer).includes(q));
+  const sh = u => { const o = (u.ops || []).find(x => x[0] === 'SH'); return o ? o[1] : 9e15; };
+  const NE = new Map(L.map(u => [u.id, needs(u)])), cntF = k => L.filter(u => inF(u, k)).length;
+  h = h.replace('<input id="q"', `<div class="seg2 flt">${[['', 'Eksiği olan'], ['once', 'Cihaz fotoğrafı bekleyen'], ['pak', 'Yalnız paketleme bekleyen'], ['up', 'Sunucuya yüklenmedi'], ['ok', 'Tamamlanan']].map(([k, t]) => `<button type="button" data-f="mf" data-k="${k}" class="${MF === k ? 'on' : ''}">${t} <span class="cn">${cntF(k)}</span></button>`).join('')}</div><input id="q"`);
+  L = L.filter(u => inF(u, MF));
+  L.sort((a, b) => (a.done - b.done) || (sh(a) - sh(b)));
+  h += L.slice(0, 40).map(u => `<button type="button" class="u" data-f="pick" data-k="${esc(u.id)}"><div><b>${esc(u.sn)}</b> <span class="sub">${esc(u.pr)}</span><div class="sub">${esc(u.model)}${u.done || u.hist ? ' · <b>tamamlandı</b>' + (u.date ? ' ' + esc(u.date) : '') : ''}</div></div><span class="r">${NE.get(u.id).length ? NE.get(u.id).map(([k, t]) => `<span class="pill miss">${t}${k !== 'up' && cnt(u, k) ? ' · ' + cnt(u, k) + ' foto' : ''}</span>`).join('') : '<span class="pill ok">tamamlandı ✓</span>'}</span></button>`).join('') || `<div class="sub" style="margin-top:10px">${MF === 'ok' ? 'Tamamlanan cihaz yok.' : 'Bu süzgece uyan cihaz yok.'}</div>`;
+  return wrapSide(h);
+}
+const wrapSide = h => `<div class="lay"><div style="min-width:0">${h}</div>${pendList()}</div>`;
+/** fotoğrafı depoya yükler ve kayda ekler (sırayla; aynı anda gelen çekimler beklemeye alınır) */
+let ADDQ = Promise.resolve(), UPN = 0; const UPW = [];
+/* en çok 3 fotoğraf aynı anda yüklenir; kayda ekleme sırayla yapılır (çekim sırası korunur) */
+const slot = () => UPN < 3 ? (UPN++, Promise.resolve()) : new Promise(r => UPW.push(r)), free = () => { const r = UPW.shift(); if (r) r(); else UPN--; };
+
+const APEN = [['#e53935', 'Kırmızı'], ['#fdd835', 'Sarı'], ['#43a047', 'Yeşil'], ['#1e88e5', 'Mavi'], ['#111111', 'Siyah']];
+async function annotateAll(files) { const out = []; for (const f of files) { const r = await annotate(f); if (r && r.blob) out.push(r.blob); } return out; }
+/** çekilen fotoğrafın sol alt köşesine tarih / saat (çözülemeyen biçimde fotoğraf olduğu gibi kalır) */
+async function stampPhoto(blob) { try { const bm = await createImageBitmap(blob); const c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height; const x = c.getContext('2d'); x.drawImage(bm, 0, 0);
+  const t = new Date(), p2 = n => String(n).padStart(2, '0'), s = `${t.getFullYear()}-${p2(t.getMonth() + 1)}-${p2(t.getDate())} ${p2(t.getHours())}:${p2(t.getMinutes())}`, z = Math.max(16, Math.round(Math.max(c.width, c.height) * 0.028));
+  x.font = `bold ${z}px Arial, Helvetica, sans-serif`; x.lineJoin = 'round'; x.lineWidth = Math.max(3, z * 0.16); x.strokeStyle = 'rgba(0,0,0,.85)'; x.strokeText(s, z * 0.6, c.height - z * 0.6); x.fillStyle = '#39ff14'; x.fillText(s, z * 0.6, c.height - z * 0.6);
+  return await new Promise(r => c.toBlob(b => r(b || blob), 'image/jpeg', 0.9)); } catch (e) { return blob; } }
+function annotate(file,opts){ opts=opts||{}; return new Promise(async res=>{ let bmp; try{ bmp=await createImageBitmap(file); }catch(e){ res({blob:file}); return; }
+    const k=Math.min(1,1600/Math.max(bmp.width,bmp.height)), W=Math.round(bmp.width*k), Hh=Math.round(bmp.height*k), M=Math.max(W,Hh), LW=Math.max(6,Math.round(M*0.008)), FS=Math.max(22,Math.round(M*0.05));
+    const tm=new Date(file.lastModified&&Date.now()-file.lastModified<864e5*30?file.lastModified:Date.now()), p2=n=>String(n).padStart(2,'0'), STAMP=`${tm.getFullYear()}-${p2(tm.getMonth()+1)}-${p2(tm.getDate())} ${p2(tm.getHours())}:${p2(tm.getMinutes())}`;
+    const d=document.createElement('div'); d.className='pkan'; d.innerHTML=`<div class="pkan-cv"><canvas width="${W}" height="${Hh}"><\/canvas><\/div>
+      <div class="pkan-bar"><div class="pkan-tool"><button type="button" data-t="pen" class="on">✏️ Kalem<\/button><button type="button" data-t="arrow">➜ Ok<\/button><button type="button" data-t="text">T Yazı<\/button><input id="pkan-tx" placeholder="Yazı (sonra fotoğrafa dokunun)" hidden><\/div>
+      <div class="pkan-col">${APEN.map(([c,n],i)=>`<button type="button" data-c="${c}" title="${n}" aria-label="${n}" style="background:${c}" class="${i?'':'on'}"><\/button>`).join('')}<\/div>
+      <div class="pkan-act"><button type="button" class="btn sm" data-a="undo">↶ Geri al<\/button><button type="button" class="btn sm" data-a="clear">Temizle<\/button>${opts.remove?'<button type="button" class="btn sm pkdel" data-a="rm">Fotoğrafı kaldır<\/button>':''}<button type="button" class="btn sm" data-a="cancel">Vazgeç<\/button><button type="button" class="btn sm primary" data-a="ok">Kaydet<\/button><\/div><\/div>`;
+    document.body.appendChild(d); try{ const fr=window.frameElement, r=fr?fr.getBoundingClientRect():null, ph=r?Math.min(innerHeight,parent.innerHeight-Math.max(0,r.top)):innerHeight; d.style.top=(r?Math.max(0,-r.top):0)+'px'; d.style.bottom='auto'; d.style.height=Math.max(320,ph)+'px'; }catch(e){} const cv=d.querySelector('canvas'), cx=cv.getContext('2d'), TX=d.querySelector('#pkan-tx'); let col=APEN[0][0], tool='pen', S=[], cur=null;
+    const outline=(txt,x,y,fill,size,align)=>{ cx.font=`bold ${size}px Arial, Helvetica, sans-serif`; cx.textAlign=align||'left'; cx.textBaseline='alphabetic'; cx.lineJoin='round'; cx.lineWidth=Math.max(3,size*0.16); cx.strokeStyle='rgba(0,0,0,.85)'; cx.strokeText(txt,x,y); cx.fillStyle=fill; cx.fillText(txt,x,y); };
+    const arrow=(a,b,c)=>{ const ang=Math.atan2(b[1]-a[1],b[0]-a[0]), hl=Math.max(LW*4,M*0.035); cx.strokeStyle=c; cx.fillStyle=c; cx.lineWidth=LW; cx.lineCap='round'; cx.beginPath(); cx.moveTo(a[0],a[1]); cx.lineTo(b[0]-Math.cos(ang)*hl*.6,b[1]-Math.sin(ang)*hl*.6); cx.stroke();
+      cx.beginPath(); cx.moveTo(b[0],b[1]); cx.lineTo(b[0]-hl*Math.cos(ang-0.45),b[1]-hl*Math.sin(ang-0.45)); cx.lineTo(b[0]-hl*Math.cos(ang+0.45),b[1]-hl*Math.sin(ang+0.45)); cx.closePath(); cx.fill(); };
+    const draw=stamp=>{ cx.drawImage(bmp,0,0,W,Hh); cx.lineCap='round'; cx.lineJoin='round';
+      for(const s of S){ if(s.t==='arrow'){ if(Math.hypot(s.b[0]-s.a[0],s.b[1]-s.a[1])>3) arrow(s.a,s.b,s.c); continue; } if(s.t==='text'){ s.tx.split('\n').forEach((ln,i)=>outline(ln,s.x,s.y+i*FS*1.15,s.c,FS)); continue; }
+        if(s.p.length<1) continue; cx.strokeStyle=s.c; cx.lineWidth=LW; cx.beginPath(); cx.moveTo(s.p[0][0],s.p[0][1]); for(const q of s.p.slice(1)) cx.lineTo(q[0],q[1]); if(s.p.length===1) cx.lineTo(s.p[0][0]+.1,s.p[0][1]); cx.stroke(); }
+      const ss=Math.max(16,Math.round(M*0.028)); outline(STAMP,ss*0.6,Hh-ss*0.6,'#39ff14',ss); };
+    const pos=e=>{ const r=cv.getBoundingClientRect(); return [(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*Hh/r.height]; };
+    cv.addEventListener('pointerdown',e=>{ e.preventDefault(); const p=pos(e);
+      if(tool==='text'){ const t=TX.value.trim(); if(!t){ TX.focus(); toast('Önce yazıyı yazın, sonra fotoğrafa dokunun.'); return; } S.push({t:'text',c:col,x:p[0],y:p[1],tx:t}); TX.value=''; draw(); return; }
+      cv.setPointerCapture(e.pointerId); cur=tool==='arrow'?{t:'arrow',c:col,a:p,b:p}:{t:'pen',c:col,p:[p]}; S.push(cur); draw(); });
+    cv.addEventListener('pointermove',e=>{ if(!cur) return; e.preventDefault(); const p=pos(e); if(cur.t==='arrow') cur.b=p; else cur.p.push(p); draw(); });
+    const up=()=>{ cur=null; }; cv.addEventListener('pointerup',up); cv.addEventListener('pointercancel',up);
+    d.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return;
+      if(b.dataset.t){ tool=b.dataset.t; d.querySelectorAll('[data-t]').forEach(x=>x.classList.toggle('on',x===b)); TX.hidden=tool!=='text'; if(tool==='text') TX.focus(); return; }
+      if(b.dataset.c){ col=b.dataset.c; d.querySelectorAll('[data-c]').forEach(x=>x.classList.toggle('on',x===b)); return; }
+      const a=b.dataset.a; if(a==='undo'){ S.pop(); draw(); } else if(a==='clear'){ S=[]; draw(); }
+      else if(a==='cancel'){ d.remove(); res(null); } else if(a==='rm'){ d.remove(); res({remove:true}); }
+      else if(a==='ok'){ draw(); cv.toBlob(bl=>{ d.remove(); res({blob:bl||file}); },'image/jpeg',.88); } });
+    draw(); }); }
+function addPhoto(u, kind, blob, ext) { const at = Date.now(), by = me().name;
+  const vid = /^video\//.test(blob.type || '') || /^\.(mp4|mov|m4v|webm|3gp|avi)$/i.test(ext || ''); const upP = slot().then(() => vid ? blob : stampPhoto(blob)).then(b => { if (b !== blob) { blob = b; ext = '.jpg'; } return PS.blobPut(blob); }).finally(free);
+  const p = ADDQ.then(() => upP).then(async id => { const key = pk(u, kind); const r = PH[key] ? JSON.parse(JSON.stringify(PH[key])) : { key, id: u.id, pr: u.pr, sn: u.sn, model: u.model, kind, ph: [] };
+    if (r.done) { r.done = null; r.up = null; }   // tamamlandıktan sonra yeni fotoğraf: yeniden tamamlanmalı
+    r.ph.push({ b: id, at, by, ext: ext || '.jpg', size: blob.size }); PH[key] = r; await PS.put(key, r); });
+  ADDQ = p.catch(() => {}); return p; }
+async function upload(kind, files) {
+  const u = SEL; if (!u || !PS) return; files = [...files]; if (!files.length) return; UP = { n: 0, t: files.length }; render(); let ok = 0;
+  await Promise.all(files.map(async f => { try { await addPhoto(u, kind, f, (/\.(jpe?g|png|heic|heif|webp|mp4|mov|m4v|webm|3gp|avi)$/i.exec(f.name || '') || [/^video\//.test(f.type || '') ? (/quicktime/.test(f.type) ? '.mov' : '.mp4') : '.jpg'])[0].toLowerCase()); ok++; } catch (err) { toast('Kaydedilemedi: ' + (err.code === 'too_large' ? 'sunucu programı güncel değil (büyük dosya parça parça gönderilemedi)' : (err.message || err))); } UP.n++; render(); }));
+  UP = null; render(); thumbs(); if (ok) toast(ok + ' dosya kaydedildi (' + KN[kind] + ').');
+}
+/* ---------------- fotoğraf görüntüleyici: büyük görünüm, ‹ › / kaydırma / ok tuşları ile gezinme ---------------- */
+let VW = null;
+function viewOpen(u, kind, i) { const r = recOf(u, kind); if (!r || !(r.ph || []).length) return; VW = { u, kind, i };
+  const o = document.createElement('div'); o.id = 'vw';
+  o.innerHTML = `<div class="vwtop"><span id="vwT"></span><span style="flex:1"></span><button type="button" id="vwX" aria-label="Kapat">✕</button></div><div class="vwim"><img id="vwI" alt=""><button type="button" class="vwn l" id="vwP" aria-label="Önceki">‹</button><button type="button" class="vwn r" id="vwN" aria-label="Sonraki">›</button></div>`;
+  document.body.appendChild(o); $('vwX').onclick = viewClose; $('vwP').onclick = () => viewGo(-1); $('vwN').onclick = () => viewGo(1);
+  let x0 = null; o.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true }); o.addEventListener('touchend', e => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 50) viewGo(dx < 0 ? 1 : -1); x0 = null; });
+  viewShow(); }
+async function viewShow() { if (!VW) return; const r = recOf(VW.u, VW.kind), L = r ? r.ph : []; if (!L.length) return viewClose(); VW.i = (VW.i + L.length) % L.length; const x = L[VW.i];
+  $('vwT').textContent = `${KN[VW.kind]} · ${VW.i + 1} / ${L.length} · ${fD(x.at)} ${fT(x.at)}${x.by ? ' · ' + x.by : ''}`; const im = $('vwI'); im.removeAttribute('src'); let vv = $('vwV'); if (vv) vv.remove();
+  if (isVid(x)) { im.hidden = true; vv = document.createElement('video'); vv.id = 'vwV'; vv.controls = true; vv.playsInline = true; vv.style.cssText = 'max-width:100%;max-height:100%;background:#000'; im.parentNode.insertBefore(vv, im); try { vv.src = await PS.blobUrl(x.b); } catch (e) {} return; }
+  im.hidden = false; try { im.src = await PS.blobUrl(x.b); } catch (e) {} }
+function viewGo(k) { if (VW) { VW.i += k; viewShow(); } }
+function viewClose() { const o = $('vw'); if (o) o.remove(); VW = null; }
+document.addEventListener('keydown', e => { if (!VW) return; if (e.key === 'ArrowRight') viewGo(1); else if (e.key === 'ArrowLeft') viewGo(-1); else if (e.key === 'Escape') viewClose(); });
+/* ---------------- seri çekim: uygulama içi kamera; her deklanşörde fotoğraf arka planda yüklenir ---------------- */
+let CAM = null;
+async function camOpen(kind) {
+  const u = SEL; if (!u) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('Bu bağlantıda kamera açılamıyor (https adresi gerekir); “Galeri / tek” ile ekleyin.'); return; }
+  let st; try { st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 4096 }, height: { ideal: 3072 } }, audio: false }); }
+  catch (e) { toast('Kamera açılamadı: ' + (e.name === 'NotAllowedError' ? 'kamera izni verilmedi' : (e.message || e.name))); return; }
+  const tr = st.getVideoTracks()[0]; let ic = null; try { if (window.ImageCapture) ic = new ImageCapture(tr); } catch (e) {}
+  /* flaş: karar kullanıcının (kapalı / çekimde flaş / sürekli ışık); otomatik değil */
+  let torch = false, fl = [];
+  try { const c = tr.getCapabilities ? tr.getCapabilities() : {}; torch = !!c.torch; } catch (e) {}
+  try { if (ic && ic.getPhotoCapabilities) { const pc = await ic.getPhotoCapabilities(); fl = pc.fillLightMode || []; } } catch (e) {}
+  let fm = 'off'; try { fm = localStorage.getItem('tms-flash') || 'off'; } catch (e) {}
+  CAM = { kind, u, st, tr, ic, n: 0, ok: 0, err: 0, busy: Promise.resolve(), torch, fl, fm };
+  const o = document.createElement('div'); o.id = 'cam';
+  o.innerHTML = `<video id="camV" autoplay playsinline muted></video><div class="camtop"><b>${esc(u.pr)} / ${esc(u.sn)}</b> · ${KN[kind]}</div><div class="camfl" id="camF"></div><div class="came" id="camE" hidden></div>
+    <div class="cambar"><button type="button" id="camX">Bitti</button><button type="button" id="camFl" aria-label="Flaş"></button><button type="button" id="camS" aria-label="Fotoğraf çek"></button><span id="camN">0 çekildi</span></div>`;
+  document.body.appendChild(o); const v = $('camV'); v.srcObject = st; try { await v.play(); } catch (e) {}
+  $('camS').onclick = camShot; $('camX').onclick = camClose; $('camFl').onclick = camFlash; camFlashUi(); camTorch(); }
+const FLN = { off: '⚡ Flaş kapalı', on: '⚡ Flaş açık', torch: '🔦 Sürekli ışık' };
+const camCanFlash = C => C.torch || C.fl.includes('flash');
+function camFlashUi() { const C = CAM, b = $('camFl'); if (!C || !b) return; if (!camCanFlash(C)) { b.textContent = '⚡ Flaş yok'; b.title = 'Bu telefonda tarayıcı flaşı kontrol etmeye izin vermiyor (çoğu iPhone). Işık için telefonun fener düğmesini kullanın.'; b.disabled = true; return; }
+  if (C.fm === 'torch' && !C.torch) C.fm = 'on'; b.textContent = FLN[C.fm] || FLN.off; b.classList.toggle('on', C.fm !== 'off'); }
+async function camTorch(on) { const C = CAM; if (!C || !C.torch) return; const v = on != null ? on : C.fm === 'torch'; try { await C.tr.applyConstraints({ advanced: [{ torch: v }] }); } catch (e) {} }
+function camFlash() { const C = CAM; if (!C || !camCanFlash(C)) return; const L = ['off', 'on'].concat(C.torch ? ['torch'] : []); C.fm = L[(L.indexOf(C.fm) + 1) % L.length]; try { localStorage.setItem('tms-flash', C.fm); } catch (e) {} camFlashUi(); camTorch(); }
+function camCount() { const el = $('camN'); if (el && CAM) el.textContent = CAM.n + ' çekildi' + (CAM.n - CAM.ok - CAM.err > 0 ? ' · ' + (CAM.n - CAM.ok - CAM.err) + ' yükleniyor' : ' · hepsi kaydedildi') + (CAM.err ? ' · ' + CAM.err + ' hata' : ''); const m = $('camE'); if (m) { m.hidden = !CAM.lastErr; m.textContent = CAM.lastErr ? '⚠ ' + CAM.lastErr : ''; } }
+function camShot() { const C = CAM; if (!C) return; C.n++; camCount(); const f = $('camF'); if (f) { f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); }
+  C.busy = C.busy.then(async () => { let blob = null;
+    const useFlash = C.fm === 'on' && C.fl.includes('flash'), pulse = C.fm === 'on' && !useFlash && C.torch;
+    if (pulse) { await camTorch(true); await new Promise(r => setTimeout(r, 450)); }
+    if (C.ic) { const o = C.fl.length ? { fillLightMode: useFlash ? 'flash' : C.fl.includes('off') && C.fm !== 'torch' ? 'off' : undefined } : {}; if (!o.fillLightMode) delete o.fillLightMode;
+      try { blob = await C.ic.takePhoto(o); } catch (e) { try { blob = await C.ic.takePhoto(); } catch (e2) { blob = null; } } }
+    if (!blob) { const v = $('camV') || document.createElement('video'); const c = document.createElement('canvas'); c.width = v.videoWidth || 1920; c.height = v.videoHeight || 1080; c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.95)); }
+    if (pulse) camTorch(false); else if (C.fm === 'torch') camTorch(true);
+    addPhoto(C.u, C.kind, blob, /png/.test(blob.type) ? '.png' : '.jpg').then(() => { C.ok++; camCount(); if (!CAM) { render(); thumbs(); } }, e => { C.err++; C.lastErr = e.code === 'too_large' ? 'Sunucu programı güncel değil (büyük dosya parça parça gönderilemedi)' : (e.message || String(e)); camCount(); }); }); }
+function camClose() { const C = CAM; if (!C) return; try { C.st.getTracks().forEach(t => t.stop()); } catch (e) {} const o = $('cam'); if (o) o.remove(); CAM = null;
+  render(); thumbs(); const w = C.n - C.ok - C.err; toast(C.n + ' fotoğraf çekildi' + (w > 0 ? '; ' + w + ' tanesi arka planda yükleniyor' : '') + '.'); }
+async function b64Of(id) { const url = await PS.blobUrl(id); const buf = new Uint8Array(await (await fetch(url)).arrayBuffer()); let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000)); return btoa(s); }
+async function makeZip(r) {
+  if (!HUB || !HUB.zipDownload) { toast('ZIP hazırlanamadı (program güncel değil).'); return; }
+  const name = folderOf(r) + (r.kind === 'pak' ? ' PAKETLEME' : r.kind === 'yag' ? ' YAGMUR TESTI' : '') + '.zip';   // fotoğraflar ZIP'in kökünde; alt klasör yok
+  toast('Klasör hazırlanıyor (' + r.ph.length + ' fotoğraf)…');
+  try { const files = []; for (let i = 0; i < r.ph.length; i++) files.push({ path: [r.pr, r.sn, r.kind === 'pak' ? 'paketleme' : r.kind === 'yag' ? 'yagmur' : 'foto', String(i + 1).padStart(2, '0')].join('_') + (r.ph[i].ext || '.jpg'), url: await PS.blobUrl(r.ph[i].b) });
+    const n = await HUB.zipDownload(name, files); toast(name + ' indirildi (' + (n / 1048576).toFixed(1) + ' MB).'); }
+  catch (e) { toast('Klasör oluşturulamadı: ' + (e.message || e)); }
+}
+
+/* ---------------- plan: haftalık / günlük Gantt + haftalık gaz ihtiyacı ---------------- */
+let PV = 'week', DY = 0;
+const STN = { TH: 'Test hazırlık', T: 'Test', SH: 'Sevkiyat hazırlık' };
+function planOps() { const ops = []; for (const u of units()) for (const o of (u.ops || [])) ops.push({ u, s: o[0], start: o[1], end: o[2] || o[1], done: o[3], who: o[4] || '' }); return ops; }
+function ganttHtml(rows, cols, X, nowX, labelOf) {
+  let h = `<div class="gw"><div class="gt"><div class="gr gh"><div class="gl">Proje / cihaz</div><div class="gb">${cols.map(c => `<div class="gd ${c.on ? 'today' : ''}">${c.t}</div>`).join('')}</div></div>`;
+  h += rows.map(r => `<div class="gr"><div class="gl"><b>${esc(r.u.pr)}</b> <span class="sub">${esc(r.u.sn)}</span><div class="w gm">${esc(r.u.model)}</div></div><div class="gb">${cols.map(() => '<div class="gd"></div>').join('')}${nowX != null ? `<i class="gn" style="left:${nowX}%"></i>` : ''}${r.L.map(o => { const l = X(o.start), w = Math.max(1.2, X(o.end) - l); return `<span class="bar ${o.s} ${o.done ? 'done' : ''}" style="left:${l}%;width:${w}%" title="${STN[o.s]} · ${fT(o.start)}–${fT(o.end)}${o.who ? ' · ' + esc(o.who) : ''}">${labelOf(o)}</span>`; }).join('')}</div></div>`).join('') || '<div class="gr"><div class="gl sub">İş yok</div><div class="gb"></div></div>';
+  return h + '</div></div>'; }
+function viewHafta() {
+  const ops = planOps(), people = [...new Set(ops.map(o => o.who).filter(Boolean).flatMap(x => x.split(/,\s*/)))].sort((a, b) => a.localeCompare(b, 'tr'));
+  const mine = o => !WHO || o.who.split(/,\s*/).includes(WHO), td = new Date(), H0 = 8, H1 = 18;
+  let h = `<h1>Plan</h1><div class="seg2"><button type="button" data-f="pv" data-k="day" class="${PV === 'day' ? 'on' : ''}">Günlük</button><button type="button" data-f="pv" data-k="week" class="${PV === 'week' ? 'on' : ''}">Haftalık</button></div>`;
+  let a, b, cols, X, title;
+  if (PV === 'day') { const d = new Date(td.getFullYear(), td.getMonth(), td.getDate() + DY); a = d.getTime(); b = a + 864e5;
+    title = GUN[d.getDay()] + ' ' + fD(d) + (DY === 0 ? ' · bugün' : '');
+    cols = Array.from({ length: H1 - H0 }, (_, i) => ({ t: String(H0 + i).padStart(2, '0') + ':00', on: DY === 0 && td.getHours() === H0 + i }));
+    X = t => { const x = new Date(Math.min(Math.max(t, a), b - 1)); const hh = x.getHours() + x.getMinutes() / 60; return t <= a ? 0 : t >= b ? 100 : Math.min(100, Math.max(0, (hh - H0) / (H1 - H0) * 100)); };
+  } else { const mon = new Date(td.getFullYear(), td.getMonth(), td.getDate() - ((td.getDay() + 6) % 7) + WK * 7); const days = [...Array(6)].map((_, i) => new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i)); a = days[0].getTime(); b = a + 6 * 864e5;
+    title = fD(days[0]) + ' – ' + fD(days[5]) + (WK === 0 ? ' · bu hafta' : '');
+    cols = days.map(d => ({ t: ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'][d.getDay()] + ' ' + fD(d), on: d.toDateString() === td.toDateString() }));
+    X = t => { const d = new Date(t); let i = Math.floor((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - a) / 864e5); if (i < 0) return 0; if (i > 5) return 100; const hh = d.getHours() + d.getMinutes() / 60; return (i + Math.min(1, Math.max(0, (hh - H0) / (H1 - H0)))) / 6 * 100; }; }
+  h += `<div class="row" style="margin:8px 0"><button type="button" data-f="nav" data-k="-1">‹</button><b style="flex:1;text-align:center">${title}</b><button type="button" data-f="nav" data-k="1">›</button></div>
+    <select data-f="who"><option value="">Bütün personel</option>${people.map(p => `<option ${WHO === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>`;
+  if (!ops.length) return h + '<div class="msg">Plan verisi henüz gelmedi; birkaç saniye sonra yenileyin.</div>';
+  const inR = ops.filter(o => o.start < b && o.end >= a && mine(o)); const byU = new Map(); for (const o of inR) { if (!byU.has(o.u.id)) byU.set(o.u.id, { u: o.u, L: [] }); byU.get(o.u.id).L.push(o); }
+  const rows = [...byU.values()].sort((x, y) => Math.min(...x.L.map(o => o.start)) - Math.min(...y.L.map(o => o.start)));
+  const now = Date.now(), nowX = now >= a && now < b ? X(now) : null;
+  h += `<div class="lg"><span class="st TH">TH</span> Test hazırlık <span class="st T">T</span> Test <span class="st SH">SH</span> Sevkiyat hazırlık <span class="sub">· ${rows.length} cihaz</span></div>`;
+  h += ganttHtml(rows, cols, X, nowX, o => o.s + (PV === 'day' ? ' ' + fT(o.start) + '–' + fT(o.end) : '') + (o.who ? ' · ' + esc(o.who) : ''));
+  if (PV === 'day') h += `<div class="card">${rows.flatMap(r => r.L.map(o => ({ o, u: r.u }))).sort((x, y) => x.o.start - y.o.start).map(({ o, u }) => `<div class="op ${o.done ? 'done' : ''}"><span class="st ${o.s}">${o.s}</span><div><b>${esc(u.pr)} · ${esc(u.model)}</b> <span class="sub">${esc(u.sn)}</span><div class="w">${STN[o.s]} · ${fT(Math.max(o.start, a))}–${fT(Math.min(o.end, b - 1))}${o.who ? ' · ' + esc(o.who) : ''}${o.done ? ' · bitti' : ''}</div></div></div>`).join('') || '<span class="sub">Bugün iş yok</span>'}</div>`;
+  /* haftalık gaz ihtiyacı: testi (yoksa test hazırlığı) bu haftaya düşen cihazlar */
+  if (PV === 'week') { const G = new Map();   // Planlama › Gaz ihtiyacı ile aynı kural: testi bitmemiş cihaz, planlanan Test başlangıcı; geciken test bu haftaya
+    for (const u of units()) { if (u.hist || !u.tc || u.tc[1] || u.tc[0] == null) continue; const t = u.tc[0]; const late = t < a; if (late ? WK !== 0 : (t >= b)) continue;
+      if (WHO && !(u.ops || []).some(x => (x[4] || '').split(/,\s*/).includes(WHO))) continue;
+      const k = String(u.ak || '').trim(); if (!k || /^(yok|-|—)/i.test(k)) continue; const kg = u.kgN != null ? +u.kgN : (+u.kg || 0); const g = G.get(k) || { n: 0, kg: 0, nk: 0, late: 0 }; g.n++; g.kg += kg || 0; if (!kg) g.nk++; if (late) g.late++; G.set(k, g); }
+    const GL = [...G.entries()].sort((x, y) => y[1].kg - x[1].kg), f2 = v => v.toLocaleString('tr-TR', { maximumFractionDigits: 1 });
+    h += `<h2>Haftalık gaz ihtiyacı</h2><p class="sub">Planlama › Gaz ihtiyacı ile aynı hesap: testi bu haftaya planlanan, henüz test edilmemiş cihazlar${WK === 0 ? '; geciken testler bu haftaya eklenir' : ''}.</p><div class="gw"><table class="gz"><thead><tr><th>Gaz</th><th>Cihaz</th><th>İhtiyaç kg</th></tr></thead><tbody>${GL.map(([k, g]) => `<tr><td><b>${esc(k)}</b></td><td>${g.n}${g.late ? ` <span class="sub">(${g.late} gecikmiş)</span>` : ''}${g.nk ? ` <span class="sub">(${g.nk} kg yok)</span>` : ''}</td><td>${f2(g.kg)}</td></tr>`).join('') || '<tr><td colspan="3" class="sub">Bu hafta test yok</td></tr>'}</tbody>${GL.length > 1 ? `<tfoot><tr><td>Toplam</td><td>${GL.reduce((s, x) => s + x[1].n, 0)}</td><td>${f2(GL.reduce((s, x) => s + x[1].kg, 0))}</td></tr></tfoot>` : ''}</table></div>`; }
+  return h; }
+
+/* ---------------- ayar ---------------- */
+let BR = null;   // klasör seçici: {path, dirs, parent, roots, auto}
+async function brLoad(path) {
+  const keep = BR && BR.roots ? BR.roots : []; BR = { open: true, loading: true, path: path || '', dirs: [], roots: keep }; render();
+  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 20000);
+  try { const r = await fetch('/api/dirs?path=' + encodeURIComponent(path || ''), { cache: 'no-store', signal: ac.signal });
+    if (r.status === 404) throw new Error('Sunucu programı eski: TMS_Kalite_Sunucu.zip içindeki tms_sunucu.py ve tms_5s.py dosyalarını sunucuya kopyalayıp sunucuyu yeniden başlatın.');
+    if (!r.ok) throw new Error('Sunucu hatası (HTTP ' + r.status + ')');
+    BR = await r.json(); BR.open = true; if (!BR.ok && path) BR.err = BR.err || 'Sunucu bu klasörü açamadı.'; }
+  catch (e) { BR = { open: true, err: e.name === 'AbortError' ? 'Sunucu 20 saniyede yanıt vermedi (ağ klasörüne ulaşamıyor olabilir).' : (e.message || 'Sunucuya ulaşılamadı'), dirs: [], roots: keep, path: path || '' }; }
+  finally { clearTimeout(tm); } render(); }
+function dirSave(v) { if (!SRVO) { toast('Program sunucudan açılmadığı için kaydedilemez.'); return; } SRVO.put('hub', 'photo', { dir: v }); BR = null; toast('Fotoğraf klasörü kaydedildi.'); setTimeout(chk, 1200); }
+function viewSet() {
+  const nm = x => String(x || '').split(/[\\/]/).filter(Boolean).pop() || x;
+  let h = `<h1>Fotoğraf klasörü</h1><p class="sub">Fotoğraflar bu klasörün altında proje aralığı (ör. <b>9000-10000 NO ARASI PROJELER</b>) › proje no › <b>PAKETLEME ÖNCESİ FOTOĞRAFLAR</b> / <b>PAKETLEME FOTOĞRAFLAR</b> klasörüne kaydedilir; olmayan klasörler açılır.</p>`;
+  if (!SRV) return h + '<div class="msg">Klasör seçimi için programı sunucu adresinden açın.</div>';
+  h += `<div class="card"><div class="sub">Şu an kaydedilen klasör</div><div style="font-weight:700;margin:4px 0;word-break:break-all">${ROOT ? esc(ROOT.path || ROOT.root || '—') : '…'}</div>
+    <div class="sub">${ROOT ? (ROOT.ok ? '✓ Sunucu bu klasörü görüyor; fotoğraflar buraya kaydedilir.' : '⚠ Sunucu bu klasörü göremiyor: aşağıdan klasörü seçin.') : 'Kontrol ediliyor…'}</div>
+    <div class="row" style="margin-top:10px"><button type="button" class="pri" data-f="brOpen">📁 Klasör seç</button></div></div>`;
+  if (BR && BR.open) {
+    if (BR.loading) h += '<div class="card"><div class="sub">📁 Klasörler yükleniyor…</div></div>';
+    if (BR.err && !BR.path) h += `<div class="msg">⚠ ${esc(BR.err)}</div>`;
+    h += `<div class="card"><div class="row" style="flex-wrap:wrap;gap:6px">${(BR.roots || []).map(r => `<button type="button" class="chip" data-f="brGo" data-p="${esc(r)}" title="${esc(r)}">${esc(nm(r))}</button>`).join('') || '<span class="sub">Başlangıç klasörü bulunamadı.</span>'}</div>
+      ${BR.auto ? `<p class="sub" style="margin-top:8px">Önerilen: <b>${esc(BR.auto)}</b> <button type="button" data-f="brUse" data-p="${esc(BR.auto)}">Bunu kullan</button></p>` : ''}
+      ${BR.path ? `<div style="margin:10px 0 6px;font-weight:600;word-break:break-all">📂 ${esc(BR.path)}</div>
+        <div class="row" style="gap:6px;margin-bottom:6px">${BR.parent ? `<button type="button" data-f="brGo" data-p="${esc(BR.parent)}">⬆ Üst klasör</button>` : ''}<button type="button" class="pri" data-f="brUse" data-p="${esc(BR.path)}">✓ Bu klasörü kullan</button></div>
+        ${BR.err ? `<div class="msg">${esc(BR.err)}</div>` : ''}
+        <div class="dirs">${(BR.dirs || []).map(x => `<button type="button" class="dirb" data-f="brGo" data-p="${esc(BR.path.replace(/[\\/]$/, '') + (BR.sep || '/') + x)}">📁 ${esc(x)}</button>`).join('') || '<span class="sub">Alt klasör yok</span>'}</div>` : '<p class="sub" style="margin-top:8px">Yukarıdan bir başlangıç klasörü seçin.</p>'}</div>`; }
+  h += `<details class="card"><summary class="sub">Yolu elle yaz</summary><div class="row" style="margin-top:8px"><input id="pdir" value="${esc((ROOT && ROOT.root) || '')}" placeholder="\\\\192.168.1.241\\tms_company\\KALITE\\KALİTE - KONTROL" style="flex:1"><button type="button" data-f="dirSave">Kaydet</button></div></details>`;
+  return h; }
+function render() { if (VIEW === 'hafta' || VIEW === 'punch') VIEW = 'foto'; $('app').innerHTML = ''+ (VIEW === 'hafta' ? viewHafta() : VIEW === 'punch' ? viewPunch() : VIEW === 'set' ? viewSet() : viewFoto()); if (VIEW === 'punch') pThumbs(); if (VIEW === 'foto') thumbs(); const q = $('q'); if (q) q.oninput = () => { Q = q.value; clearTimeout(q._t); q._t = setTimeout(() => { render(); const e = $('q'); e.focus(); e.setSelectionRange(e.value.length, e.value.length); }, 200); }; }
+let KND = 'once';
+document.addEventListener('click', async e => { const t = e.target.closest('[data-f]'); if (!t) return; const d = t.dataset;
+  if (d.f === 'pick') { SEL = units().find(x => x.id === d.k) || null; render(); scrollTo(0, 0); }
+  if (d.f === 'back') { SEL = null; render(); }
+  if (d.f === 'ck') { const c = CKF[d.k]; if (c && HUB && HUB.ckOpen) { await HUB.ckOpen(c[0], { id: SEL.id, pr: SEL.pr, sn: SEL.sn, model: SEL.model }); render(); thumbs(); } return; }
+  if (d.f === 'shot') { KND = d.k; if (!(await ckFirst(d.k))) return; $('fIn').click(); }
+  if (d.f === 'vid' || d.f === 'vidg') { KND = d.k; if (!(await ckFirst(d.k))) return; $(d.f === 'vid' ? 'vIn' : 'vgIn').click(); return; }
+  if (d.f === 'cam') { if (!(await ckFirst(d.k))) return; camOpen(d.k); return; }
+  if (d.f === 'view') { viewOpen(SEL, d.k, +d.i); return; }
+  if (d.f === 'done' || d.f === 'undone') { const u = SEL; const key = pk(u, d.k), r = PH[key]; if (!r) return; r.done = d.f === 'done' ? { at: Date.now(), by: me().name } : null; await PS.put(key, r); if (d.f === 'done' && HUB && HUB.tmSet && d.k !== 'yag') HUB.tmSet(u.id, d.k === 'pak' ? 'pak' : 'foto'); render(); thumbs(); toast(d.f === 'done' ? KN[d.k] + ' tamamlandı.' : 'Geri alındı.'); return; }
+  if (d.f === 'zip') { const r = PH[d.r]; if (r) makeZip(r); return; }
+  if (d.f === 'up') { const r = PH[d.r]; if (!r) return; r.up = { at: Date.now(), by: me().name }; await PS.put(d.r, r); render(); toast(folderOf(r) + (r.kind === 'pak' ? ' PAKETLEME' : r.kind === 'yag' ? ' YAGMUR TESTI' : '') + ' yüklendi olarak işaretlendi.'); return; }
+  if (d.f === 'wk') { WK += +d.k; render(); }
+  if (d.f === 'nav') { if (PV === 'day') DY += +d.k; else WK += +d.k; render(); }
+  if (d.f === 'pv') { PV = d.k; render(); }
+  if (d.f === 'mf') { MF = d.k; render(); }
+  if (d.f === 'phdel') { const u = SEL; if (!u) return; const key = pk(u, d.k), r = PH[key]; if (!r) return;
+    if (t.dataset.sure !== '1') { t.dataset.sure = '1'; t.textContent = 'Sil?'; t.classList.add('sure'); setTimeout(() => { if (t.isConnected) { t.dataset.sure = ''; t.textContent = '✕'; t.classList.remove('sure'); } }, 3000); return; }
+    const x = r.ph.splice(+d.i, 1)[0]; if (x && PS.blobDel) PS.blobDel(x.b); if (!r.ph.length) r.done = null; await PS.put(key, r); render(); toast('Fotoğraf silindi.'); return; }
+  if (d.f === 'vw') { VIEW = d.k; render(); scrollTo(0, 0); }
+  if (d.f === 'brOpen') { brLoad(''); return; }
+  if (d.f === 'brGo') { brLoad(d.p); return; }
+  if (d.f === 'brUse') { dirSave(d.p); return; }
+  if (d.f === 'dirSave') { dirSave($('pdir').value.trim()); return; }
+  if (d.f === 'dirSave') { const v = $('pdir').value.trim(); if (SRVO) { SRVO.put('hub', 'photo', { dir: v }); setTimeout(chk, 1500); toast('Fotoğraf klasörü kaydedildi.'); } }
+});
+document.addEventListener('change', e => { if (e.target.dataset.f === 'who') { WHO = e.target.value; render(); } });
+$('fIn').onchange = e => { const f = e.target.files; upload(KND, f).finally(() => { e.target.value = ''; }); };
+['vIn', 'vgIn'].forEach(id => { $(id).onchange = e => { const f = e.target.files; upload(KND, f).finally(() => { e.target.value = ''; }); }; });
+async function chk() { if (!SRV) return; try { ROOT = await (await fetch('/api/photo', { cache: 'no-store' })).json(); } catch (e) {} render(); }
+window.__tmsView = v => { VIEW = v === 'set' ? 'set' : v === 'main' ? (VIEW === 'set' ? 'foto' : VIEW) : 'foto'; render(); return true; };
+window.__tmsRegChanged = () => { const a = document.activeElement; if (!a || (a.id !== 'q' && !/TEXTAREA/.test(a.tagName))) render(); };
+(async () => { try { SRV = SRVO ? await SRVO.ready() : false; } catch (e) {} if (SRV && SRVO.srvInfo) { SRVO.srvInfo().then(j => { SRVOLD = !(j && j.build >= 3); if (SRVOLD) render(); }); } if (PS) { try { PH = await PS.all() || {}; } catch (e) {} purgeOld(); setInterval(purgeOld, 3600000); PS.watch(ch => { for (const x of ch) { if (x.del) delete PH[x.k]; else PH[x.k] = x.v; } if (!UP) render(); }); } if (ST) { try { LOG = await ST.all() || {}; } catch (e) {} ST.watch(ch => { for (const x of ch) { if (x.del) delete LOG[x.k]; else LOG[x.k] = x.v; } render(); }); } render(); chk(); })();
+</script>
+<script>/* =====================================================================
+   Punch listesi (mobil + masaüstü): proje bazında, birimlere ayrılmış punch maddeleri.
+   Kayıt: ortak depo "punchm" (sunucu). Madde FAT punch list'e bağlanabilir; bağlıysa durumu FAT'tan gelir.
+   ===================================================================== */
+const PDEPTS = [['Production', 'Üretim'], ['Design', 'Tasarım'], ['Purchasing', 'Satın Alma'], ['Quality Control', 'Kalite Kontrol'], ['Sales', 'Satış'], ['Customer', 'Müşteri'], ['Other', 'Diğer']];
+/* eski kayıtlardaki kaldırılmış birimler adıyla görünmeye devam eder */
+const PDN_OLD = { Electrical: 'Elektrik', 'R&D': 'Ar-Ge' };
+const PDN = Object.assign({}, PDN_OLD, Object.fromEntries(PDEPTS));
+const PM = HUB ? HUB.store('punchm') : null; let PU = {};
+let PPR = '', PDF = '', PST = 'open', PSN = '', PDEP = 'Production', PNEW = [], PBUSY = false, PTY = 'ic', PTF = '';
+let FATP = null, FATP_AT = 0;   // FAT projeleri (FAT programından)
+async function fatLoad(force) { if (!HUB || !HUB.fatProjects) return; if (!force && FATP && Date.now() - FATP_AT < 60000) return; FATP_AT = Date.now(); try { const r = await HUB.fatProjects(); if (Array.isArray(r)) { FATP = r; if (VIEW === 'punch' && !(document.activeElement && /TEXTAREA|INPUT/.test(document.activeElement.tagName))) render(); } } catch (e) {} }
+try { PPR = localStorage.getItem('tms-punch-pr') || ''; } catch (e) {}
+const pAll = () => Object.entries(PU).map(([id, v]) => Object.assign({ id }, v, { ty: v.ty || (v.fat ? 'fat' : 'ic') })).filter(x => x && x.pr);
+const TYN = { ic: 'Şirket içi', fat: 'FAT punch' };
+const pProjects = () => { const m = new Map(); for (const u of units()) { const k = String(u.pr).trim(); if (!m.has(k)) m.set(k, { pr: k, model: u.model || u.mo || '', cust: u.customer || '', sns: [] }); const x = m.get(k); if (u.sn && !x.sns.some(s => s.sn === u.sn)) x.sns.push({ sn: String(u.sn), mo: u.model || u.mo || '' }); }
+  for (const x of pAll()) if (!m.has(x.pr)) m.set(x.pr, { pr: x.pr, model: x.model || '', cust: '', sns: [] });
+  return [...m.values()].sort((a, b) => String(b.pr).localeCompare(String(a.pr), 'tr', { numeric: true })); };
+const fatOf = pr => { pr = String(pr || '').trim(); const a = (FATP || []).filter(x => x.pr === pr); return a.length ? a : (HUB ? HUB.lookup() : []).filter(x => x.src === 'fat' && String(x.pr).trim() === pr); };
+/** FAT'ta doğrudan açılmış punch'lar (mobilden gelmeyenler): madde başına bir satır */
+function fatRows(pr) { const linked = new Set(pAll().filter(x => x.fat && x.fat.id).map(x => x.fat.id)), m = new Map();
+  for (const y of (HUB ? HUB.lookup() : []).filter(y => y.src === 'punch' && (!pr || String(y.pr).trim() === pr))) { const id = String(y.id).split('|')[0]; if (linked.has(id)) continue; if (!m.has(id)) m.set(id, { id: 'fat:' + id, pr: String(y.pr).trim(), no: y.no, text: y.text, dept: y.dept || '', model: y.model || '', sns: [], openSns: [], at: y.at || 0, ext: true }); const r = m.get(id); if (y.sn) { r.sns.push(y.sn); if (y.open) r.openSns.push(y.sn); } if (y.open) r.open = true; }
+  return [...m.values()].map(r => Object.assign(r, { sn: r.sns.length > 1 ? r.sns.join(', ') : r.sns[0] || '', fat: { no: r.no }, ty: 'fat' })); }
+/** bağlı FAT maddesinin durumu (FAT'ın yayınladığı punch satırlarından) */
+function pStat(x) {
+  if (x.ext) return { open: !!x.open, t: x.open ? 'Açık (FAT)' : 'Kapandı (FAT)', fat: true };
+  if (x.fat && x.fat.id) { const L = (HUB ? HUB.lookup() : []).filter(y => y.src === 'punch' && String(y.id).split('|')[0] === x.fat.id);
+    if (L.length) { const open = L.some(y => y.open); return { open, t: open ? 'Açık (FAT)' : 'Kapandı (FAT)', fat: true }; } }
+  return { open: x.status !== 'closed', t: x.status === 'closed' ? 'Kapandı' : 'Açık', fat: false };
+}
+const pNo = pr => { const n = pAll().filter(x => x.pr === pr).reduce((m, x) => Math.max(m, parseInt(String(x.no || '').replace(/\D/g, ''), 10) || 0), 0) + 1; return 'P-' + String(n).padStart(3, '0'); };
+const fDT = t => t ? fD(t) + '.' + new Date(t).getFullYear() + ' ' + fT(t) : '';
+
+function viewPunch() {
+  const PS_ = pProjects(), cur = PS_.find(x => x.pr === PPR);
+  if (!FATP) fatLoad();
+  const all = pAll().concat(fatRows(PPR)), L = all.filter(x => !PTF || x.ty === PTF).filter(x => (!PPR || x.pr === PPR) && (!PDF || x.dept === PDF) && (PST === 'all' || (PST === 'open') === pStat(x).open))
+    .sort((a, b) => String(a.pr).localeCompare(String(b.pr), 'tr', { numeric: true }) || PDEPTS.findIndex(d => d[0] === a.dept) - PDEPTS.findIndex(d => d[0] === b.dept) || String(a.no).localeCompare(String(b.no)));
+  const scope = all.filter(x => !PPR || x.pr === PPR), byD = {}; for (const x of scope) { const o = byD[x.dept] = byD[x.dept] || { o: 0, c: 0 }; pStat(x).open ? o.o++ : o.c++; }
+  const fat = PPR ? fatOf(PPR) : [];
+  let h = `<h1>Punch listesi<\/h1><p class="sub">Proje bazında, birimlere ayrılmış punch maddeleri. FAT'ı olan projede madde FAT punch list'e de bağlanabilir.<\/p>
+  <div class="card"><label class="sub">Proje (no, model ya da müşteri yazarak arayın)<\/label><div class="row" style="flex-wrap:nowrap"><input data-pf="prq" list="pPrL" autocomplete="off" placeholder="Ör. 9405, VKS, Sosaco" value="${esc(cur ? [cur.pr, cur.model, cur.cust].filter(Boolean).join(' · ') : '')}">${PPR ? '<button type="button" data-pf="prx" title="Tüm projeler">✕<\/button>' : ''}<\/div>
+  <datalist id="pPrL">${PS_.map(p => `<option value="${esc([p.pr, p.model, p.cust].filter(Boolean).join(' · '))}">`).join('')}<\/datalist>`;
+  if (cur) {
+    h += `<div class="pform"><div class="sub" style="margin-top:10px">Yeni punch<\/div>
+      <select data-pf="sn"><option value="">Bütün proje (cihaz belirtmeden)<\/option>${cur.sns.map(s => `<option value="${esc(s.sn)}" ${PSN === s.sn ? 'selected' : ''}>${esc(s.sn)}${s.mo ? ' · ' + esc(s.mo) : ''}<\/option>`).join('')}<\/select>
+      ${fat.length ? `<div class="dseg tyseg">${[['ic', 'Şirket içi punch'], ['fat', 'FAT punch\'ı (müşteri)']].map(([k, t]) => `<button type="button" data-pf="ty" data-k="${k}" class="${PTY === k ? 'on' : ''}">${t}<\/button>`).join('')}<\/div>` : `<div class="sub" style="margin-top:6px">${FATP ? 'Bu projede FAT yok: punch şirket içi olarak kaydedilir.' : 'FAT bilgisi okunuyor…'}<\/div>`}
+      <div class="dseg">${PDEPTS.map(([k, t]) => `<button type="button" data-pf="dep" data-k="${esc(k)}" class="${PDEP === k ? 'on' : ''}">${t}<\/button>`).join('')}<\/div>
+      <textarea id="pTxt" rows="3" placeholder="Punch açıklaması: ne eksik / ne yapılmalı"><\/textarea>
+      ${PNEW.length ? `<div class="thumbs">${PNEW.map((b, i) => `<div class="tc"><img src="${URL.createObjectURL(b)}"><button type="button" class="tx" data-pf="pnx" data-i="${i}">✕<\/button><\/div>`).join('')}<\/div>` : ''}
+      <div class="row" style="margin-top:8px"><button type="button" data-pf="pph">📷 Fotoğraf${PNEW.length ? ' (' + PNEW.length + ')' : ''}<\/button>
+        <button type="button" class="pri" data-pf="add" ${PBUSY ? 'disabled' : ''} style="margin-left:auto">${PBUSY ? 'Kaydediliyor…' : 'Punch ekle'}<\/button><\/div><\/div>`;
+  } else h += `<p class="sub" style="margin-top:8px">Punch eklemek için proje seçin.<\/p>`;
+  h += `<\/div>`;
+  h += `<div class="row" style="margin-top:6px"><select data-pf="df" style="width:auto"><option value="">Tüm birimler<\/option>${PDEPTS.map(([k, t]) => `<option value="${esc(k)}" ${PDF === k ? 'selected' : ''}>${t}${byD[k] ? ' (' + byD[k].o + ' açık)' : ''}<\/option>`).join('')}<\/select>
+    <select data-pf="tf" style="width:auto"><option value="">Tüm punch'lar<\/option><option value="ic" ${PTF === 'ic' ? 'selected' : ''}>Şirket içi<\/option><option value="fat" ${PTF === 'fat' ? 'selected' : ''}>FAT punch'ı<\/option><\/select>
+    <div class="seg2" style="margin:0">${[['open', 'Açık'], ['closed', 'Kapanan'], ['all', 'Tümü']].map(([k, t]) => `<button type="button" data-pf="st" data-k="${k}" class="${PST === k ? 'on' : ''}">${t}<\/button>`).join('')}<\/div>
+    <button type="button" data-pf="xls" style="margin-left:auto" ${PPR ? '' : 'disabled title="Önce proje seçin"'}>⬇ Excel (${PPR ? esc(PPR) : 'proje seçin'})<\/button><\/div>`;
+  const ks = Object.keys(byD); if (ks.length) h += `<div class="lg">${PDEPTS.filter(([k]) => byD[k]).map(([k, t]) => `<span class="pill ${byD[k].o ? 'warn' : 'ok'}">${t}: ${byD[k].o} açık / ${byD[k].o + byD[k].c}<\/span>`).join('')}<\/div>`;
+  h += L.length ? `<div class="ptw"><table class="pt"><thead><tr><th>No<\/th>${PPR ? '' : '<th>Proje<\/th>'}<th>Tür<\/th><th>Birim<\/th><th>Cihaz<\/th><th>Açıklama<\/th><th>Durum<\/th><th>Açan<\/th><th><\/th><\/tr><\/thead><tbody>${L.map(x => { const st = pStat(x);
+    return `<tr class="${st.open ? '' : 'pcl'}"><td class="mono">${esc(x.no || '')}<\/td>${PPR ? '' : `<td>${esc(x.pr)}<\/td>`}<td><span class="pill ${x.ty === 'fat' ? 'fatp' : ''}">${TYN[x.ty]}<\/span><\/td><td>${esc(PDN[x.dept] || x.dept || '')}<\/td><td>${esc(x.sn || 'Proje geneli')}<\/td>
+      <td>${esc(x.text)}${(x.ph || []).length ? `<div class="pth"><span class="ptag">Önce<\/span>${x.ph.map((b, i) => `<img data-pbid="${esc(b)}" data-pf="pv" data-id="${esc(x.id)}" data-i="${i}" alt="">`).join('')}<\/div>` : ''}${(x.phAfter || []).length ? `<div class="pth"><span class="ptag ok">Sonra<\/span>${x.phAfter.map((b, i) => `<img data-pbid="${esc(b)}" data-pf="pva" data-id="${esc(x.id)}" data-i="${i}" alt="">`).join('')}<\/div>` : ''}${!st.open && (x.action || x.closeNote) ? `<div class="pcn"><b>${esc(x.action || 'Kapatıldı')}<\/b>${x.closeNote ? ' — ' + esc(x.closeNote) : ''}<span class="sub"> · ${esc(x.closedBy || '')}${x.closedAt ? ' · ' + fDT(x.closedAt) : ''}<\/span><\/div>` : ''}${!st.open && x.photoLater && !(x.phAfter || []).length ? '<div><span class="pill warn">Sonra fotoğrafı bekleniyor<\/span><\/div>' : ''}${x.fat && x.fat.no ? `<div class="sub">FAT ${esc(x.fat.no)}<\/div>` : ''}<\/td>
+      <td><span class="pill ${st.open ? 'warn' : 'ok'}">${st.t}<\/span><\/td><td class="sub">${esc(x.by || '')}<br>${fDT(x.at)}<\/td>
+      <td class="pact">${x.ext ? '<span class="sub">FAT\'ta açıldı<\/span>' : st.fat ? '<span class="sub">FAT\'ta kapatılır<\/span>' : (st.open ? `<button type="button" data-pf="pcl" data-id="${esc(x.id)}">Kapat<\/button>` : `<button type="button" data-pf="paf" data-id="${esc(x.id)}">+ Sonra foto<\/button><button type="button" data-pf="tog" data-id="${esc(x.id)}">Aç<\/button>`)}${x.ext ? '' : `${!x.fat && fatOf(x.pr).length ? `<button type="button" data-pf="tofat" data-id="${esc(x.id)}">FAT punch'ına çevir<\/button>` : ''}<button type="button" class="pdel" data-pf="del" data-id="${esc(x.id)}">Sil<\/button>`}<\/td><\/tr>`; }).join('')}<\/tbody><\/table><\/div>`
+    : `<p class="sub">Listelenecek punch yok.<\/p>`;
+  return h;
+}
+async function pThumbs() { for (const im of document.querySelectorAll('img[data-pbid]')) { if (im.src) continue; try { im.src = await PM.blobUrl(im.dataset.pbid); } catch (e) {} } }
+async function pToFat(x) {
+  if (!HUB || !HUB.fatPunchAdd) return toast('FAT bağlantısı bu sürümde yok.');
+  const urls = []; for (const b of x.ph || []) { try { urls.push(await PM.blobUrl(b)); } catch (e) {} }
+  const r = await HUB.fatPunchAdd({ pr: x.pr, sn: x.sn || '', text: x.text, dept: x.dept, photoUrls: urls, id: x.id, ref: 'Mobil punch ' + (x.no || '') });
+  if (!r || r.err) { toast('FAT\'a eklenemedi: ' + ((r && r.err) || 'bilinmeyen hata')); return false; }
+  x.fat = { pid: r.pid, id: r.id, no: r.no }; x.ty = 'fat'; const id = x.id; const v = Object.assign({}, x); delete v.id; PU[id] = v; await PM.put(id, v); toast('FAT punch list\'e eklendi: ' + r.no); return true;
+}
+document.addEventListener('change', e => { const d = e.target.dataset || {}; if (!d.pf) return;
+  if (d.pf === 'prq') { const v = e.target.value.trim(), P0 = pProjects(), pr = v.split(' · ')[0].trim(); const hit = P0.find(p => p.pr === pr) || P0.find(p => norm([p.pr, p.model, p.cust].join(' ')).includes(norm(v))); if (!hit && v) { toast('Proje bulunamadı: ' + v); return; } PPR = hit ? hit.pr : ''; PSN = ''; PTY = 'ic'; try { localStorage.setItem('tms-punch-pr', PPR); } catch (x) {} render(); fatLoad(true); }
+  if (d.pf === 'tf') { PTF = e.target.value; render(); }
+  if (d.pf === 'sn') PSN = e.target.value;
+  if (d.pf === 'df') { PDF = e.target.value; render(); } });
+document.addEventListener('click', async e => { const t = e.target.closest('[data-pf]'); if (!t || t.tagName === 'SELECT') return; const d = t.dataset;
+  if (d.pf === 'dep') { PDEP = d.k; document.querySelectorAll('[data-pf="dep"]').forEach(b => b.classList.toggle('on', b === t)); return; }
+  if (d.pf === 'st') { PST = d.k; render(); return; }
+  if (d.pf === 'ty') { PTY = d.k; document.querySelectorAll('[data-pf="ty"]').forEach(b => b.classList.toggle('on', b === t)); return; }
+  if (d.pf === 'prx') { PPR = ''; try { localStorage.setItem('tms-punch-pr', ''); } catch (x) {} render(); return; }
+  if (d.pf === 'pph') { $('pIn').click(); return; }
+  if (d.pf === 'pnx') { const tx = $('pTxt') ? $('pTxt').value : ''; PNEW.splice(+d.i, 1); render(); if ($('pTxt')) $('pTxt').value = tx; return; }
+  if (d.pf === 'pva') { try { window.open(await PM.blobUrl(PU[d.id].phAfter[+d.i]), '_blank'); } catch (x) {} return; }
+  if (d.pf === 'pcl' || d.pf === 'paf') { pCloseDlg(d.id, d.pf === 'paf' ? 'after' : 'close'); return; }
+  if (d.pf === 'pv') { try { window.open(await PM.blobUrl(PU[d.id].ph[+d.i]), '_blank'); } catch (x) {} return; }
+  if (d.pf === 'add') {
+    const txt = ($('pTxt') ? $('pTxt').value : '').trim(); if (!txt) { toast('Punch açıklamasını yazın.'); $('pTxt') && $('pTxt').focus(); return; }
+    if (!PM) return toast('Kayıt deposu yok.');
+    const toF = PTY === 'fat' && fatOf(PPR).length > 0; PBUSY = true; render(); if ($('pTxt')) $('pTxt').value = txt;
+    try { const ph = []; for (const b of PNEW) ph.push(await PM.blobPut(b));
+      const cur = pProjects().find(x => x.pr === PPR) || {}, mo = PSN ? ((cur.sns || []).find(s => s.sn === PSN) || {}).mo : cur.model;
+      const id = 'pm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+      const v = { pr: PPR, no: pNo(PPR), sn: PSN, model: mo || '', dept: PDEP, text: txt, ph, by: me().name || '', at: Date.now(), status: 'open', fat: null, ty: toF ? 'fat' : 'ic' };
+      PU[id] = v; await PM.put(id, v); PNEW = []; PBUSY = false; render(); toast((toF ? 'FAT punch\'ı' : 'Şirket içi punch') + ' eklendi: ' + v.no + ' · ' + PDN[PDEP]);
+      if (toF) { await pToFat(Object.assign({ id }, v)); render(); }
+    } catch (err) { PBUSY = false; render(); if ($('pTxt')) $('pTxt').value = txt; toast('Kaydedilemedi: ' + (err.message || err)); }
+    return; }
+  if (d.pf === 'tog') { const v = PU[d.id]; if (!v) return; const op = v.status !== 'closed'; v.status = op ? 'closed' : 'open'; v.closedAt = op ? Date.now() : null; v.closedBy = op ? me().name : ''; await PM.put(d.id, v); render(); return; }
+  if (d.pf === 'tofat') { const v = PU[d.id]; if (!v) return; t.disabled = true; t.textContent = 'Ekleniyor…'; await pToFat(Object.assign({ id: d.id }, v)); render(); return; }
+  if (d.pf === 'del') { if (t.dataset.sure !== '1') { t.dataset.sure = '1'; t.textContent = 'Emin misiniz?'; setTimeout(() => { if (t.isConnected) { t.dataset.sure = ''; t.textContent = 'Sil'; } }, 3000); return; }
+    const v = PU[d.id]; if (!v) return; for (const b of v.ph || []) try { PM.blobDel && PM.blobDel(b); } catch (x) {} delete PU[d.id]; await PM.del(d.id); render(); toast('Punch silindi' + (v.fat ? ' (FAT\'taki madde FAT\'tan ayrıca silinir)' : '') + '.'); return; }
+  if (d.pf === 'xls') { if (PPR) pExcel(PPR); return; }
+});
+$('pIn').onchange = async e => { const tx = $('pTxt') ? $('pTxt').value : ''; const fs = [...e.target.files]; e.target.value = ''; for (const f of await annotateAll(fs)) { try { PNEW.push(await shrink(f) || f); } catch (x) { PNEW.push(f); } } render(); if ($('pTxt')) $('pTxt').value = tx; };
+
+/* ---------------- Excel (proje başına): hangi birimden ne bekleniyor ---------------- */
+function xEsc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ''); }
+function xCol(i) { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
+function xSheet(rows, widths, merges) {
+  const cols = `<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}<\/cols>`;
+  const data = rows.map((r, ri) => `<row r="${ri + 1}"${r.h ? ` ht="${r.h}" customHeight="1"` : ''}>${r.c.map((c, ci) => { if (c == null) return ''; const o = typeof c === 'object' ? c : { v: c }; const ref = xCol(ci) + (ri + 1), st = o.s ? ` s="${o.s}"` : '';
+    return typeof o.v === 'number' ? `<c r="${ref}"${st}><v>${o.v}<\/v><\/c>` : `<c r="${ref}"${st} t="inlineStr"><is><t xml:space="preserve">${xEsc(o.v)}<\/t><\/is><\/c>`; }).join('')}<\/row>`).join('');
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetViews><sheetView workbookViewId="0"><pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/><\/sheetView><\/sheetViews>${cols}<sheetData>${data}<\/sheetData>${merges && merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join('')}<\/mergeCells>` : ''}<pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/><\/worksheet>`;
+}
+async function pExcel(pr) {
+  const Z = HUB && HUB.JSZip ? HUB.JSZip() : window.JSZip; if (!Z) return toast('Zip kütüphanesi yok.');
+  const P = pProjects().find(x => x.pr === pr) || { pr }, L = pAll().concat(fatRows(pr)).filter(x => x.pr === pr)
+    .sort((a, b) => PDEPTS.findIndex(d => d[0] === a.dept) - PDEPTS.findIndex(d => d[0] === b.dept) || (pStat(b).open - pStat(a).open) || String(a.no).localeCompare(String(b.no)));
+  const today = new Date(), dstr = fD(today) + '.' + today.getFullYear();
+  /* stiller: 1 başlık, 2 tablo başlığı, 3 metin (sarmal), 4 birim ara satırı, 5 açık, 6 kapandı, 7 alt bilgi */
+  const head = ['No', 'Tür', 'Birim', 'Cihaz / seri no', 'Açıklama', 'Durum', 'FAT no', 'Açan', 'Açılış', 'Kapanış'];
+  const rows = [{ h: 24, c: [{ v: `Punch listesi · ${pr}${P.model ? ' · ' + P.model : ''}${P.cust ? ' · ' + P.cust : ''}`, s: 1 }] }, { c: [{ v: `${L.filter(x => pStat(x).open).length} açık / ${L.length} madde · ${dstr}`, s: 7 }] }, { c: [] }, { h: 20, c: head.map(v => ({ v, s: 2 })) }];
+  const merges = ['A1:J1', 'A2:J2']; let last = null;
+  for (const x of L) { if (x.dept !== last) { last = x.dept; const n = L.filter(y => y.dept === x.dept), o = n.filter(y => pStat(y).open).length; rows.push({ c: [{ v: `${PDN[x.dept] || x.dept || 'Birim yok'} — ${o} açık / ${n.length}`, s: 4 }, ...Array(9).fill({ v: '', s: 4 })] }); merges.push(`A${rows.length}:J${rows.length}`); }
+    const st = pStat(x); rows.push({ c: [{ v: x.no || '', s: 3 }, { v: TYN[x.ty] || '', s: 3 }, { v: PDN[x.dept] || x.dept || '', s: 3 }, { v: x.sn ? x.sn + (x.model && !x.ext ? ' · ' + x.model : '') : 'Proje geneli', s: 3 }, { v: x.text, s: 3 }, { v: st.t + (!st.open && x.action ? ' — ' + x.action + (x.closeNote ? ': ' + x.closeNote : '') : ''), s: st.open ? 5 : 6 }, { v: (x.fat && x.fat.no) || '', s: 3 }, { v: x.by || '', s: 3 }, { v: fDT(x.at), s: 3 }, { v: st.open ? '' : fDT(x.closedAt) + (x.closedBy ? ' · ' + x.closedBy : ''), s: 3 }] }); }
+  const sum = [{ h: 24, c: [{ v: `Birim özeti · ${pr}`, s: 1 }] }, { c: [{ v: dstr, s: 7 }] }, { c: [] }, { h: 20, c: ['Birim', 'Açık', 'Kapanan', 'Toplam'].map(v => ({ v, s: 2 })) }];
+  for (const [k, t] of PDEPTS) { const n = L.filter(x => x.dept === k); if (!n.length) continue; const o = n.filter(x => pStat(x).open).length; sum.push({ c: [{ v: t, s: 3 }, { v: o, s: o ? 5 : 3 }, { v: n.length - o, s: 3 }, { v: n.length, s: 3 }] }); }
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<fonts count="5"><font><sz val="10"/><name val="Arial"/><\/font><font><b/><sz val="14"/><color rgb="FF0A2540"/><name val="Arial"/><\/font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/><\/font><font><b/><sz val="10"/><name val="Arial"/><\/font><font><i/><sz val="9"/><color rgb="FF666666"/><name val="Arial"/><\/font><\/fonts>
+<fills count="6"><fill><patternFill patternType="none"/><\/fill><fill><patternFill patternType="gray125"/><\/fill><fill><patternFill patternType="solid"><fgColor rgb="FF0A2540"/><\/patternFill><\/fill><fill><patternFill patternType="solid"><fgColor rgb="FFE8F2FB"/><\/patternFill><\/fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF1D6"/><\/patternFill><\/fill><fill><patternFill patternType="solid"><fgColor rgb="FFE3F4E8"/><\/patternFill><\/fill><\/fills>
+<borders count="2"><border/><border><left style="thin"><color rgb="FFBFC8D2"/><\/left><right style="thin"><color rgb="FFBFC8D2"/><\/right><top style="thin"><color rgb="FFBFC8D2"/><\/top><bottom style="thin"><color rgb="FFBFC8D2"/><\/bottom><\/border><\/borders>
+<cellStyleXfs count="1"><xf/><\/cellStyleXfs><cellXfs count="8"><xf/>
+<xf fontId="1" applyFont="1"/>
+<xf fontId="2" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1"><alignment vertical="center" wrapText="1"/><\/xf>
+<xf fontId="0" borderId="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/><\/xf>
+<xf fontId="3" fillId="3" borderId="1" applyFont="1" applyFill="1" applyBorder="1"/>
+<xf fontId="3" fillId="4" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top"/><\/xf>
+<xf fontId="0" fillId="5" borderId="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top"/><\/xf>
+<xf fontId="4" applyFont="1"/><\/cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/><\/cellStyles><\/styleSheet>`;
+  const z = new Z();
+  z.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><\/Types>');
+  z.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><\/Relationships>');
+  z.file('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Punch listesi" sheetId="1" r:id="rId1"/><sheet name="Birim özeti" sheetId="2" r:id="rId2"/><\/sheets><\/workbook>');
+  z.file('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><\/Relationships>');
+  z.file('xl/styles.xml', styles);
+  z.file('xl/worksheets/sheet1.xml', xSheet(rows, [9, 12, 14, 24, 60, 14, 10, 16, 16, 22], merges));
+  z.file('xl/worksheets/sheet2.xml', xSheet(sum, [22, 10, 10, 10], ['A1:D1', 'A2:D2']));
+  const b64 = await z.generateAsync({ type: 'base64', compression: 'DEFLATE' }), bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([u8], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); a.download = `Punch listesi - ${safe(pr)}${P.model ? ' - ' + safe(P.model) : ''} - ${dstr}.xlsx`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 5000);
+  toast('Excel indirildi: ' + L.length + ' madde.');
+}
+(async () => { if (!PM) return; try { PU = await PM.all() || {}; } catch (e) {} PM.watch(ch => { for (const x of ch) { if (x.del) delete PU[x.k]; else PU[x.k] = x.v; } if (VIEW === 'punch' && !(document.activeElement && /TEXTAREA|INPUT/.test(document.activeElement.tagName))) render(); }); if (VIEW === 'punch') render(); })();
+
+/* ---- kapatma: aksiyon kararı + açıklama + önce / sonra fotoğrafı (Planlama › Punch ile aynı kayıt) ---- */
+const PACTS = ['Düzeltildi', 'Yerinde düzeltildi (üretim)', 'Kabul edildi — sapma / müşteri onayı', 'Gerek yok / iptal', 'Diğer'];
+async function pShrink(file) { try { const bmp = await createImageBitmap(file); const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)); const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); return await new Promise(r => c.toBlob(b => r(b || file), 'image/jpeg', .82)); } catch (e) { return file; } }
+const pAdm = () => { try { return !!HUB && HUB.role() === 'admin'; } catch (e) { return false; } };
+function pCloseDlg(id, mode) { const v = PU[id]; if (!v || !PM) return; const add = { before: [], after: [] };
+  const d = document.createElement('div'); d.className = 'pdlg'; d.innerHTML = `<div class="pbox"><h3 style="margin:0 0 4px">${mode === 'after' ? 'Sonra fotoğrafı ekle' : 'Punch kapat'}<\/h3>
+    <div class="sub">${esc(v.pr || '')} · ${esc(v.sn || 'Proje geneli')} · ${esc(v.no || '')}<\/div><p><b>${esc(v.text || '')}<\/b><\/p>
+    ${mode === 'after' ? '' : `<label class="sub">Aksiyon kararı *<\/label><select id="pdA"><option value="">Seçin…<\/option>${PACTS.map(a => `<option ${v.action === a ? 'selected' : ''}>${esc(a)}<\/option>`).join('')}<\/select>
+    <label class="sub" style="display:block;margin-top:8px">Açıklama (ne yapıldı?)<\/label><textarea id="pdN" rows="3" placeholder="ör. Rakor PG16 ile değiştirildi">${esc(v.closeNote || '')}<\/textarea>
+    <div class="pdph"><b>Önce<\/b> <span class="sub">(${(v.ph || []).length} kayıtlı)<\/span><div class="pth" id="pdB"><\/div><label class="pbtn">+ Önce fotoğrafı<input type="file" accept="image/*" capture="environment" multiple data-padd="before" hidden><\/label><\/div>`}
+    <div class="pdph"><b>Sonra${mode === 'after' || pAdm() ? '' : ' *'}<\/b> <span class="sub">(${(v.phAfter || []).length} kayıtlı)<\/span><div class="pth" id="pdS"><\/div><label class="pbtn">📷 Sonra fotoğrafı çek / seç<input type="file" accept="image/*" capture="environment" multiple data-padd="after" hidden><\/label><\/div>
+    ${mode !== 'after' && pAdm() ? `<label style="display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" id="pdNF"> Sonra fotoğrafı olmadan kapat (yönetici onayı)<\/label>` : ''}
+    <div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button type="button" data-px="no">Vazgeç<\/button><button type="button" class="primary" data-px="ok">${mode === 'after' ? 'Kaydet' : 'Kapat ve kaydet'}<\/button><\/div><\/div>`;
+  document.body.appendChild(d);
+  d.addEventListener('change', async e => { const t = e.target; if (!t.dataset.padd) return; const fs0 = [...t.files]; t.value = ''; for (const f of await annotateAll(fs0)) { add[t.dataset.padd].push(f); const im = document.createElement('img'); im.src = URL.createObjectURL(f); d.querySelector(t.dataset.padd === 'after' ? '#pdS' : '#pdB').appendChild(im); } t.value = ''; });
+  d.addEventListener('click', async e => { const b = e.target.closest('[data-px]'); if (e.target === d || (b && b.dataset.px === 'no')) { d.remove(); return; } if (!b) return;
+    const act = mode === 'after' ? v.action : d.querySelector('#pdA').value; if (mode !== 'after' && !act) { toast('Aksiyon kararını seçin.'); return; }
+    const nof = mode !== 'after' && pAdm() && d.querySelector('#pdNF') && d.querySelector('#pdNF').checked;
+    if (!nof && !(v.phAfter || []).length && !add.after.length) { toast(pAdm() ? 'Sonra fotoğrafı ekleyin ya da "fotoğrafsız kapat" kutusunu işaretleyin.' : 'Sonra fotoğrafı ekleyin.'); return; }
+    b.disabled = true; b.textContent = 'Kaydediliyor…';
+    try { const up = async L => { const o = []; for (const f of L) o.push(await PM.blobPut(await pShrink(f))); return o; };
+      const nb = await up(add.before), na = await up(add.after);
+      const nv = Object.assign({}, v, { ph: [...(v.ph || []), ...nb], phAfter: [...(v.phAfter || []), ...na] });
+      if (mode !== 'after') Object.assign(nv, { status: 'closed', closedAt: Date.now(), closedBy: me().name || '', action: act, closeNote: d.querySelector('#pdN').value.trim(), photoLater: false });
+      else if (nv.phAfter.length) nv.photoLater = false;
+      PU[id] = nv; await PM.put(id, nv); d.remove(); render(); toast(mode === 'after' ? 'Sonra fotoğrafı eklendi.' : 'Punch kapatıldı: ' + act); }
+    catch (x) { b.disabled = false; b.textContent = 'Tekrar dene'; toast('Kaydedilemedi: ' + x.message); } }); }
+{ const st = document.createElement('style'); st.textContent = `.ptag{font-size:11px;font-weight:700;padding:1px 6px;border-radius:4px;background:#eef2f6;align-self:center;margin-right:2px}.ptag.ok{color:#1a8f5c}.pcn{margin-top:4px;font-size:12.5px}
+  .pdlg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:12px}
+  .pbox{background:#fff;color:#17202a;border-radius:12px;padding:14px;width:min(520px,100%);margin-top:3vh}.pbox input[type=checkbox]{width:auto;flex:none;margin:0}.pbox select,.pbox textarea{width:100%;font:inherit;padding:8px;border:1px solid #cfd6de;border-radius:8px;box-sizing:border-box}
+  .pdph{border:1px solid #dfe4ea;border-radius:8px;padding:8px;margin-top:8px}.pdph .pth img{width:72px;height:56px;object-fit:cover;border-radius:4px}.pbtn{display:inline-block;margin-top:6px;padding:8px 12px;border:1px solid #cfd6de;border-radius:8px;cursor:pointer;background:#f6f8fa}`; document.head.appendChild(st); }
+</script></body></html>

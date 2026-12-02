@@ -1,0 +1,17 @@
+const { chromium } = require('playwright');
+const SP='/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/';
+(async()=>{ const b=await chromium.launch(); const ctx=await b.newContext({viewport:{width:1400,height:1000}}); const pg=await ctx.newPage(); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('file:///home/claude/tmc/dist/TMS_Kalite_Merkezi.html'); await pg.waitForTimeout(1000);
+ await pg.fill('#lu','adikici'); await pg.fill('#lp','1'); await pg.click('.lbtn'); await pg.waitForTimeout(6000);
+ await pg.click('#nav button[data-t="fat"]'); await pg.waitForTimeout(6000);
+ let f=await (await pg.$('iframe.on')).contentFrame();
+ await f.click('#projNew2'); await f.waitForTimeout(800); await f.fill('#f_no','77777'); await f.press('#f_no','Tab'); await f.waitForTimeout(1500);
+ console.log(await f.evaluate(async()=>{ const P=await window.__tmsFatProjects(); const p=P.find(x=>(x.pr||x.no)==='77777')||P[0]; const a=await window.__tmsPunchAdd({pr:'77777',pid:p.pid||p.id,text:'Silinecek deneme',dept:'Production'}); return JSON.stringify(a); }));
+ await f.click('text=FAT sonucu & Punch list'); await f.waitForTimeout(1000);
+ console.log('ro', await f.evaluate(()=>[!!document.querySelector('.plquick[hidden]'), document.querySelectorAll('.pl textarea, [data-pldel]').length, (document.querySelector('.pl')||{}).innerText]));
+ await pg.click('#nav button[data-t="punch"]'); await pg.waitForTimeout(5000);
+ const g=await (await pg.$('iframe.on')).contentFrame();
+ await g.fill('#pkq-qn','Silinecek'); await g.waitForTimeout(600);
+ await g.click('[data-pkfdel]'); await g.waitForTimeout(300); await g.check('.pkdlg [data-fdl="0"]'); await g.click('.pkdlg [data-pex="ok"]'); await g.click('.pkdlg [data-pex="ok"]'); await g.waitForTimeout(3000);
+ console.log('after', await g.$eval('.pkcount',x=>x.innerText));
+ console.log(E.slice(0,3)); await b.close(); })();

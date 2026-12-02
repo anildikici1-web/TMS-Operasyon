@@ -1,0 +1,11 @@
+const { chromium } = require('playwright');
+(async()=>{ const b=await chromium.launch(); const pg=await b.newPage({viewport:{width:1300,height:1400}}); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('http://127.0.0.1:8099/'); await pg.waitForTimeout(1500); await pg.fill('#u','adikici'); await pg.fill('#p','1'); await pg.click('button[type=submit]'); await pg.waitForTimeout(9000);
+ const id=await pg.evaluate(()=>{ const t=[...document.querySelectorAll('iframe')].map(x=>x.id); showTab('s5'); return t; }); await pg.waitForTimeout(3000);
+ const f=await (await pg.$('#f-s5')).contentFrame();
+ console.log('TABS', (await f.locator('.tabs').innerText()).replace(/\n/g,' | '));
+ await f.click('[data-f="new"]'); await pg.waitForTimeout(400); await f.fill('#nDesc','Test aksiyon'); await f.selectOption('#nArea','Run Test Alanı'); await f.click('[data-f="nSave"]'); await pg.waitForTimeout(800);
+ await f.click('[data-k="Run Test Alanı"]'); await pg.waitForTimeout(500);
+ console.log('RUN', (await f.locator('table').first().innerText()).slice(0,300).replace(/\n/g,' | '));
+ await pg.screenshot({path:process.argv[2]+'/s5a.png'});
+ console.log(E.slice(0,3)); await b.close(); })();

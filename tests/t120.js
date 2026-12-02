@@ -1,0 +1,15 @@
+const { chromium } = require('playwright');
+const SP='/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/';
+(async()=>{ const b=await chromium.launch(); const ctx=await b.newContext({viewport:{width:390,height:740},isMobile:true,hasTouch:true}); const pg=await ctx.newPage(); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('file:///home/claude/tmc/dist/TMS_Kalite_Merkezi.html'); await pg.waitForTimeout(1000);
+ await pg.fill('#lu','adikici'); await pg.fill('#lp','1'); await pg.click('.lbtn'); await pg.waitForTimeout(6000);
+ await pg.click('#nav button[data-t="punch"]'); await pg.waitForTimeout(4000);
+ const f=await (await pg.$('iframe.on')).contentFrame();
+ await f.evaluate(()=>{ const u=unitsAll()[0]; UI.__pka.pr=String(u.pr).trim(); UI.__pk.st='new'; render(); }); await f.waitForTimeout(600);
+ await f.setInputFiles('#pka-file', SP+'ph.png'); await f.waitForTimeout(1200);
+ const cv=await f.$('.pkan canvas'); const bb=await cv.boundingBox();
+ await f.click('.pkan [data-t="arrow"]'); await pg.mouse.move(bb.x+bb.width*0.3,bb.y+bb.height*0.2); await pg.mouse.down(); await pg.mouse.move(bb.x+bb.width*0.45,bb.y+bb.height*0.45,{steps:6}); await pg.mouse.up();
+ await f.click('.pkan [data-t="text"]'); await f.fill('#pkan-tx','Dikey cepler'); await pg.mouse.click(bb.x+bb.width*0.1,bb.y+bb.height*0.15);
+ await f.click('.pkan [data-c="#fdd835"]'); await f.click('.pkan [data-t="pen"]'); await pg.mouse.move(bb.x+bb.width*0.6,bb.y+bb.height*0.6); await pg.mouse.down(); for(let i=0;i<20;i++) await pg.mouse.move(bb.x+bb.width*(0.6+0.08*Math.cos(i/3)),bb.y+bb.height*(0.6+0.08*Math.sin(i/3))); await pg.mouse.up();
+ await pg.screenshot({path:SP+'an3.png'}); const kb=await (await f.$('.pkan [data-a="ok"]')).boundingBox(); console.log('kaydet', JSON.stringify(kb));
+ console.log(E.slice(0,3)); await b.close(); })();

@@ -1,0 +1,11 @@
+const { chromium } = require('playwright');
+(async()=>{ const b=await chromium.launch(); const pg=await b.newPage({viewport:{width:1300,height:900}}); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('http://127.0.0.1:8099/'); await pg.waitForTimeout(1500); await pg.fill('#u','adikici'); await pg.fill('#p','1'); await pg.click('button[type=submit]'); await pg.waitForTimeout(9000);
+ await pg.evaluate(()=>showTab('s5')); await pg.waitForTimeout(3000);
+ const f=await (await pg.$('#f-s5')).contentFrame();
+ await f.evaluate(()=>{ save({id:'x1',area:'Sundurma',desc:'s1',status:'open',audit:'2026-11-01',due:'2026-11-20',before:[],after:[]}); save({id:'x2',area:'Kalite Kontrol Alanı',desc:'k1',status:'open',audit:'2026-11-01',before:[],after:[]}); save({id:'x3',area:'Kalite Kontrol Alanı',desc:'k2',status:'open',audit:'2026-11-01',before:[],after:[]}); render(); });
+ await pg.waitForTimeout(500); await pg.screenshot({path:process.argv[2]+'/s5b.png'});
+ console.log('TABS', (await f.locator('.tabs').innerText()).replace(/\n/g,' '));
+ await f.selectOption('[data-f="zn"]','Sevkiyat Hazırlık Alanı'); await pg.waitForTimeout(500);
+ console.log('TABS2', (await f.locator('.tabs').innerText()).replace(/\n/g,' '), await f.locator('[data-f="zn"]').count());
+ await f.evaluate(()=>{ for (const k of ['x1','x2','x3']) { delete A[k]; ST.del('a:'+k); } }); console.log(E.slice(0,3)); await b.close(); })();

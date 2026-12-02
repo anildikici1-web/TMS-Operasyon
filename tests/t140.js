@@ -1,0 +1,21 @@
+const { chromium } = require('playwright');
+(async()=>{ const b=await chromium.launch(); const pg=await b.newPage({viewport:{width:1500,height:950}}); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ pg.on('dialog',d=>d.accept());
+ await pg.goto('file:///home/claude/tmc/dist/TMS_Kalite_Merkezi.html'); await pg.waitForTimeout(1000);
+ await pg.fill('#lu','adikici'); await pg.fill('#lp','1'); await pg.click('.lbtn'); await pg.waitForTimeout(4000);
+ await pg.evaluate(()=>showTab('test')); await pg.waitForTimeout(6000);
+ const f=await (await pg.$('iframe.on')).contentFrame();
+ console.log('fn', await f.evaluate(()=>typeof completeTestDialog+' '+typeof startRec));
+ const st=()=>f.evaluate(()=>({rec:document.getElementById('btnRec').textContent+(document.getElementById('btnRec').hidden?'(gizli)':''), done:document.getElementById('btnDone').hidden?'-':document.getElementById('btnDone').textContent, chip:(document.querySelector('.chip.apv')||{}).textContent||''}));
+ console.log('0', JSON.stringify(await st()));
+ await f.evaluate(async()=>{ await startRec(Date.now()-60000); updateRecInfo(); renderStrip(); }); console.log('1', JSON.stringify(await st()));
+ await f.evaluate(()=>document.getElementById('btnRec').click()); await pg.waitForTimeout(800); console.log('2 stop', JSON.stringify(await st()));
+ await f.evaluate(()=>document.getElementById('btnDone').click()); await pg.waitForTimeout(600); console.log('3 gate', await f.evaluate(()=>(document.querySelector('.modal h3,dialog h3')||{}).textContent));
+ await f.evaluate(()=>{ document.querySelectorAll('.modal-bg').forEach(x=>x.remove()); });
+ await f.evaluate(()=>{ document.querySelectorAll('.modal-bg').forEach(x=>x.remove()); }); await f.evaluate(async()=>{ T.prod.noRef=true; T.prod.setT=20; T.prod.diff=2; T.info.volt='400'; T.info.phase=phasesFor('400')[0][0]; T.info.hz='50'; T.sound.out='60'; T.sound.inn='55'; console.log(setDiffIssues()); });
+ await f.evaluate(()=>document.getElementById('btnDone').click()); await pg.waitForTimeout(600); console.log('4 dlg', await f.evaluate(()=>(document.querySelector('.modal h3,dialog h3')||{}).textContent + ' iss=' + setDiffIssues().join('|')));
+ if(await f.$('#cmpGo')){ await f.evaluate(()=>document.getElementById('cmpGo').click()); await pg.waitForTimeout(800); }
+ console.log('5 done', JSON.stringify(await st()));
+ await f.evaluate(()=>document.getElementById('btnDone').click()); await pg.waitForTimeout(500); if(await f.$('#ucGo')){ await f.evaluate(()=>document.getElementById('ucGo').click()); await pg.waitForTimeout(800); } console.log('6 undo', JSON.stringify(await st()));
+ await f.evaluate(()=>document.getElementById('btnRec').click()); await pg.waitForTimeout(600); console.log('7 resume', JSON.stringify(await st()));
+ console.log(E.slice(0,3)); await b.close(); })();

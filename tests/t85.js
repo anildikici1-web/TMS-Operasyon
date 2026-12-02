@@ -1,0 +1,22 @@
+const { chromium } = require('playwright');
+const D='/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/';
+(async()=>{ const b=await chromium.launch(); const pg=await (await b.newContext({viewport:{width:1500,height:950}})).newPage(); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('file:///home/claude/tmc/dist/TMS_Kalite_Merkezi.html'); await pg.waitForTimeout(1000);
+ await pg.fill('#lu','adikici'); await pg.fill('#lp','1'); await pg.click('.lbtn'); await pg.waitForTimeout(6000);
+ const f=await (await pg.$('#f-test')).contentFrame();
+ await f.evaluate(()=>{ T.info.project='6782'; T.info.deviceName='VP3500H3 (I.M.)'; T.systems[0].ref='R513A';
+   CZ_LIB['cz:'+czN('6782 VP3500H3 Evaporator')]={coil:{kind:'ev',Q:42.5,V:8000,te:5,sh:6,tin:24,tout:14.2,rhin:50,rhout:88,bf:12,coil:'TMS 6782 EV',ref:'R513A'}};
+   showTab('info'); });
+ await pg.waitForTimeout(500);
+ await f.click('[data-dsgtab="prod"]'); await pg.waitForTimeout(400);
+ const card=await f.$('.card:has-text("Tasarım şartları")'); await card.screenshot({path:D+'ds1.png'});
+ // kapat
+ await f.click('[data-czonoff="tog"]'); await pg.waitForTimeout(500);
+ console.log('off:', await f.evaluate(()=>[T.cz.off, !!document.querySelector('[data-dsgtab]'), czCardHTML()==='', czChartsHTML([],0,1,1,[],{})==='']));
+ await (await f.$('.card:has-text("Tasarım şartları")')).screenshot({path:D+'ds2.png'});
+ await f.click('[data-czonoff="tog"]'); await pg.waitForTimeout(300);
+ await f.evaluate(()=>showTab('monitor')); await pg.waitForTimeout(500);
+ console.log('btn', await f.evaluate(()=>!!document.querySelector('button[data-czonoff]')));
+ await f.click('button[data-czonoff]'); await pg.waitForTimeout(300);
+ console.log('after card close', await f.evaluate(()=>[T.cz.off, !!document.querySelector('.czc')]));
+ console.log(E); await b.close(); })();

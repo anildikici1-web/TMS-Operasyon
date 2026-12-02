@@ -1,0 +1,24 @@
+const { chromium } = require('playwright');
+const SP='/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/';
+const RUN=String(Date.now()).slice(-6);
+(async()=>{ const b=await chromium.launch(); const ctx=await b.newContext({viewport:{width:1400,height:1000}}); const pg=await ctx.newPage(); const E=[]; pg.on('pageerror',e=>E.push(e.message)); pg.on('console',m=>{ if(m.type()==='error') E.push('c:'+m.text()); });
+ await pg.goto('http://localhost:8099/'); await pg.waitForTimeout(2500); await pg.screenshot({path:SP+'s0.png'});
+ await pg.fill('#u','adikici'); await pg.fill('#p','1'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(4000); try{ await pg.fill('#lu','adikici',{timeout:3000}); await pg.fill('#lp','1'); await pg.click('.lbtn'); }catch(e){}
+ await pg.waitForTimeout(6000); await pg.screenshot({path:SP+'s1.png'});
+ await pg.click('#nav button[data-t="fat"]'); await pg.waitForTimeout(6000);
+ let f=await (await pg.$('iframe.on')).contentFrame();
+ await f.click('#projNew2'); await f.waitForTimeout(800); await f.fill('#f_no','77777'); await f.press('#f_no','Tab'); await f.waitForTimeout(2000);
+ const c=await f.evaluate(()=>{ const c=document.createElement('canvas'); c.width=300;c.height=200; const g=c.getContext('2d'); g.fillStyle='#3a3'; g.fillRect(0,0,300,200); return c.toDataURL('image/jpeg'); });
+ console.log('add', await f.evaluate(async ([u,R])=>{ const P=await window.__tmsFatProjects(); const p=P.find(x=>x.pr==='77777'); return JSON.stringify(await window.__tmsPunchAdd({pr:'77777',pid:p.pid,text:'Foto deneme '+R,photoUrls:[u]})); },[c,RUN]));
+ await pg.waitForTimeout(1500);
+ const it=await pg.evaluate(R=>TMSHUB.lookup().find(x=>x.src==='punch'&&x.text==='Foto deneme '+R),RUN);
+ console.log('reg', JSON.stringify({ph:it.ph,uid:it.uid}));
+ console.log('close', JSON.stringify(await pg.evaluate(o=>TMSHUB.fatPunchClose([{pid:o.pid,uid:o.uid}],{by:'Anıl Dikici',action:'Düzeltildi',photoUrls:[o.c]}),{pid:it.pid,uid:it.uid,c})));
+ await pg.waitForTimeout(1500);
+ const it2=await pg.evaluate(R=>TMSHUB.lookup().find(x=>x.src==='punch'&&x.text==='Foto deneme '+R),RUN);
+ console.log('reg2', JSON.stringify({ph:it2.ph,phA:it2.phA,open:it2.open}));
+ console.log('reopen', JSON.stringify(await pg.evaluate(o=>TMSHUB.fatPunchReopen([{pid:o.pid,uid:o.uid}]),{pid:it.pid,uid:it.uid}))); await pg.waitForTimeout(1500);
+ const it3=await pg.evaluate(R=>TMSHUB.lookup().find(x=>x.src==='punch'&&x.text==='Foto deneme '+R),RUN);
+ console.log('reg3', JSON.stringify({ph:it3.ph,phA:it3.phA,open:it3.open,cby:it3.cby}));
+ console.log('blob after', await pg.evaluate(async r=>(await fetch('/_blob/'+r.slice(2))).status, it2.phA[0]));
+ console.log(E.slice(0,5)); await b.close(); })();

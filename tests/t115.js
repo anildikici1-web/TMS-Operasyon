@@ -1,0 +1,17 @@
+const { chromium } = require('playwright');
+const SP='/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/';
+(async()=>{ const b=await chromium.launch(); const ctx=await b.newContext({viewport:{width:1400,height:1000}}); const pg=await ctx.newPage(); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('file:///home/claude/tmc/dist/TMS_Kalite_Merkezi.html'); await pg.waitForTimeout(1000);
+ await pg.evaluate(()=>{ TMSHUB.aiOk=()=>Promise.resolve(true); TMSHUB.ai=async(task,items)=>({items:items.map(x=>({id:x.id,tr:x.text.replace('kacagi','kaçağı'),en:'EN: '+x.text}))}); });
+ await pg.fill('#lu','adikici'); await pg.fill('#lp','1'); await pg.click('.lbtn'); await pg.waitForTimeout(6000);
+ await pg.click('#nav button[data-t="punch"]'); await pg.waitForTimeout(5000);
+ const f=await (await pg.$('iframe.on')).contentFrame();
+ console.log('bulk btn', !!(await f.$('[data-aibulk]')));
+ await f.click('[data-pkst="new"], text=+ Yeni punch').catch(()=>{});
+ await f.evaluate(()=>{ const u=unitsAll()[0]; UI.__pka.pr=String(u.pr).trim(); UI.__pk.st='new'; render(); }); await f.waitForTimeout(600);
+ await f.fill('#pka-tx','Batarya hava kacagi olculecek'); await f.click('#pka-add'); await f.waitForTimeout(2500);
+ await f.evaluate(()=>{ UI.__pk.st='open'; render(); }); await f.waitForTimeout(500);
+ await f.fill('#pkq-qn','olculecek'); await f.waitForTimeout(600); console.log('card', (await f.$eval('article.pkc',x=>x.innerText)).replace(/\n/g,' | ').slice(0,200));
+ await f.click('article.pkc [data-pmedit]'); await f.waitForTimeout(400); console.log('tx', await f.inputValue('#pe-tx'), '| en', await f.inputValue('#pe-en')); console.log('edit ai btns', (await f.$$('.pkdlg [data-aitask]')).length);
+ await f.fill('#pe-en',''); await f.click('.pkdlg [data-aitask="both"]'); await f.waitForTimeout(400); console.log('pe-en', await f.inputValue('#pe-en'));
+ console.log(E.slice(0,3)); await b.close(); })();

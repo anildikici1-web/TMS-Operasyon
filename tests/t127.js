@@ -1,0 +1,17 @@
+const { chromium } = require('playwright');
+(async()=>{ const b=await chromium.launch(); const ctx=await b.newContext({viewport:{width:1400,height:1000}}); const pg=await ctx.newPage(); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('file:///home/claude/tmc/dist/TMS_Kalite_Merkezi.html'); await pg.waitForTimeout(1000);
+ await pg.fill('#lu','adikici'); await pg.fill('#lp','1'); await pg.click('.lbtn'); await pg.waitForTimeout(5000);
+ await pg.evaluate(()=>showTab('fat')).catch(()=>{}); await pg.waitForTimeout(6000);
+ let f=await (await pg.$('iframe.on')).contentFrame();
+ await f.click('#projNew2'); await f.waitForTimeout(800); await f.fill('#f_no','77777'); await f.press('#f_no','Tab'); await f.waitForTimeout(1500);
+ console.log(await f.evaluate(async()=>{ const P=await window.__tmsFatProjects(); const p=P.find(x=>(x.pr||x.no)==='77777'); const pid=p.pid||p.id; const o=[];
+   for(const [t,no] of [['A',''],['B',''],['C','P-002'],['D','']]) o.push((await window.__tmsPunchAdd({pr:'77777',pid,text:'Deneme '+t,dept:'Production',no})).no);
+   const ids=Object.entries(window.__tmsDbgPunch||{}).length; return o.join(','); }));
+ console.log(await pg.evaluate(async()=>{ const L=TMSHUB.lookup().filter(x=>x.src==='punch'&&/Deneme D/.test(x.text)); return JSON.stringify(await TMSHUB.fatPunchEdit({ids:[String(L[0].id).split('|')[0]],no:'PL-001'})); }));
+ await pg.waitForTimeout(1500); console.log('before', await pg.evaluate(()=>TMSHUB.lookup().filter(x=>x.src==='punch'&&x.pr==='77777').map(x=>x.no+':'+x.text).join(' ')));
+ await pg.evaluate(()=>showTab('punch')); await pg.waitForTimeout(6000);
+ const g=await (await pg.$('iframe.on')).contentFrame();
+ await g.waitForTimeout(3000);
+ console.log('nos', await pg.evaluate(()=>TMSHUB.lookup().filter(x=>x.src==='punch'&&x.pr==='77777').map(x=>x.no+':'+x.text).join(' ')));
+ console.log(E.slice(0,3)); await b.close(); })();

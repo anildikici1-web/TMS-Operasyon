@@ -1,0 +1,32 @@
+const { chromium } = require('playwright');
+(async()=>{ const b=await chromium.launch(); const pg=await b.newPage({viewport:{width:1400,height:1000}}); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('http://127.0.0.1:8099/'); await pg.waitForTimeout(2000); await pg.fill('#u','adikici'); await pg.fill('#p','1'); await pg.click('button[type=submit]'); await pg.waitForTimeout(8000);
+ console.log('deptPerm', await pg.evaluate(()=>['Üretim','Kalite','Tasarım-Elektrik','Muhasebe'].map(d=>d+':'+Object.entries(deptPerm(d).pk||{}).filter(x=>x[1]).map(x=>x[0]).join('+')).join(' | ')));
+ await pg.evaluate(()=>showTab('fat')); await pg.waitForTimeout(6000);
+ let f=await (await pg.$('iframe.on')).contentFrame();
+ await f.evaluate(async()=>{ const P=await window.__tmsFatProjects(); const p=P.find(x=>(x.pr||x.no)==='6782'); if(p) await window.__tmsPunchAdd({pr:'6782',pid:p.pid||p.id,text:'Test yetki punch',dept:'Production'}); });
+ await pg.evaluate(()=>showTab('punch')); await pg.waitForTimeout(6000);
+ const g=await (await pg.$('iframe.on')).contentFrame();
+ const btns=()=>g.evaluate(()=>{ const c=[...document.querySelectorAll('.pkbtns')].slice(0,1)[0]; return c?[...c.querySelectorAll('button')].map(b=>b.textContent.trim()).join(','):'-'; });
+ const note=()=>g.evaluate(()=>[...document.querySelectorAll('[data-pknote]')].map(x=>x.textContent.trim()).filter((v,i,a)=>a.indexOf(v)===i).join(','));
+ const as=async(nm,pk)=>{ await pg.evaluate(([pk])=>{ const u=window.__u0||(window.__u0=TMSHUB.user()); TMSHUB.user=()=>Object.assign({},u,{role:pk?'punch':'admin',pk:pk||undefined}); },[pk]); await g.click('[data-pkst="all"]'); await pg.waitForTimeout(700); console.log(nm,'|',await btns(),'| notlar:',await note(),'| yeni sekme:',await g.evaluate(()=>!!document.querySelector('[data-pkst="new"]'))); };
+ await as('admin',null);
+ const dp=d=>pg.evaluate(d=>deptPerm(d).pk,d);
+ await as('uretim',await dp('Üretim')); await as('kalite',await dp('Kalite')); await as('tasarim',await dp('Tasarım-Sistem')); await as('diger',await dp('Muhasebe'));
+ // üretim ile kapat: İptal + notsuz
+ await as('uretim',await dp('Üretim'));
+ const cb=g.locator('[data-pkfclose],[data-pmclose]').first(); console.log('closebtn', await cb.count());
+ if(await cb.count()){ await cb.click(); await pg.waitForTimeout(600);
+  console.log('opts', await g.evaluate(()=>[...document.querySelectorAll('#fc-act option,#pk-act option')].map(o=>o.textContent).join(',')));
+  await g.evaluate(()=>{ const s=document.querySelector('#fc-act,#pk-act'); s.value='İptal'; s.dispatchEvent(new Event('change')); });
+  await g.evaluate(()=>document.querySelectorAll('.pkdlg input[type=checkbox]').forEach(c=>{c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))}));
+  const ok=g.locator('[data-pex="ok"]').last(); console.log('okbtn',await ok.count());
+  await ok.click(); await pg.waitForTimeout(400); console.log('toast', await g.evaluate(()=>(document.querySelector('.pkmsg')||{}).textContent+' dlg:'+!!document.querySelector('#fc-act,#pk-act')));
+ }
+ await g.fill('#fc-note','Müşteri istemedi'); await g.locator('[data-pex="ok"]').last().click(); await pg.waitForTimeout(2500);
+ console.log('after', await g.evaluate(()=>(document.querySelector('.pkmsg')||{}).textContent+' dlg:'+!!document.querySelector('#fc-act')));
+ await g.evaluate(()=>document.querySelectorAll('.pkdlg').forEach(x=>x.remove()));
+ const card=()=>g.evaluate(()=>{ return [...document.querySelectorAll('.pkcard,article')].filter(x=>/Test yetki punch/.test(x.innerText)).map(c=>c.innerText.replace(/\s+/g,' ').slice(0,300)).join(' ### '); });
+ await as('kalite',await dp('Kalite')); console.log('K card', await card());
+ await as('tasarim',await dp('Tasarım-Sistem')); console.log('T card', await card());
+ console.log(E.slice(0,3)); await b.close(); })();

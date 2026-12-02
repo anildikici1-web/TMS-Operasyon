@@ -1,0 +1,10 @@
+const { chromium } = require('playwright');
+const S='/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/';
+(async()=>{ const b=await chromium.launch(); const pg=await b.newPage({viewport:{width:1300,height:950}}); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('http://127.0.0.1:8099/'); await pg.waitForTimeout(1500); await pg.fill('#u','adikici'); await pg.fill('#p','1'); await pg.click('button[type=submit]'); await pg.waitForTimeout(9000);
+ await pg.evaluate(async()=>{ const G=TMSGOREV; await G.put('t_self1',{id:'self1',to:SESSION.id,title:'Haftalık kalibrasyon kontrolü',desc:'Etiketleri kontrol et',freq:'daily',start:G.iso(Date.now()),needPh:true,by:'p1',byName:'Hakan Çelebi',at:Date.now()}); await G.load(true); });
+ await pg.evaluate(()=>showTab('gorev')); await pg.waitForTimeout(2500); const f=await (await pg.$('#f-gorev')).contentFrame();
+ await f.click('[data-tab="bugun"]'); await pg.waitForTimeout(500);
+ await f.locator('[data-done][data-ok="1"]').first().click(); await pg.waitForTimeout(400);
+ await f.locator('[data-ph]').nth(1).setInputFiles(S+'t.jpg'); await f.locator('textarea[data-note]').fill('Hepsi uygun'); await f.locator('[data-done][data-ok="1"]').first().click(); await pg.waitForTimeout(2500);
+ await pg.screenshot({path:S+'gv_me.png'}); console.log(E.slice(0,5)); await b.close(); })();

@@ -1,0 +1,14 @@
+const { chromium } = require('playwright');
+(async()=>{ const b=await chromium.launch(); const pg=await (await b.newContext({viewport:{width:1500,height:950}})).newPage(); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('file:///home/claude/tmc/dist/TMS_Kalite_Merkezi.html'); await pg.waitForTimeout(1000);
+ await pg.fill('#lu','adikici'); await pg.fill('#lp','1'); await pg.click('.lbtn'); await pg.waitForTimeout(6000);
+ const f=await (await pg.$('#f-test')).contentFrame();
+ await f.evaluate(()=>{ T.systems[0].ref='R513A'; T.evaps[0].flow=8000; if(T.conds[0]) T.conds[0].flow=18000; });
+ await f.check('#simOn'); await f.waitForTimeout(500); await f.click('#btnConn'); await f.waitForTimeout(4000);
+ const r=await f.evaluate(()=>{ const c=lastCalcs, D=c[DEVI]||{}; return {pill:document.getElementById('pill').textContent, probes:Object.keys(cfg.probes).filter(k=>/^SIM/.test(k)).length, s1:c[0]&&{tEvap:c[0].tEvap,tCond:c[0].tCond,sh:c[0].sh,sc:c[0].sc}, qCool:D.qCool, qRej:D.qRej, tIn:D.tIn}; });
+ console.log(JSON.stringify(r));
+ await f.click('#simSet'); await f.waitForTimeout(300); await pg.screenshot({path:'/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/sim1.png'});
+ await f.fill('#sim_te','2'); await f.click('#simOk'); await f.waitForTimeout(3000);
+ console.log(await f.evaluate(()=>lastCalcs[0].tEvap));
+ await f.click('#btnConn'); await f.uncheck('#simOn'); await f.waitForTimeout(300);
+ console.log(await f.evaluate(()=>Object.keys(cfg.probes).filter(k=>/^SIM/.test(k)).length), E); await b.close(); })();

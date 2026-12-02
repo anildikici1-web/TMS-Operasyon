@@ -1,0 +1,1908 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Proses Kontrol</title>
+<style>
+:root{--bg:#f3f5f8;--card:#fff;--fg:#17202a;--mute:#5d6b78;--line:#dfe4ea;--acc:#0064a8;--ok:#1a8f5c;--warn:#c98500;--bad:#c8372d;--field:#fff;--chip:#eef2f6}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 Arial,Helvetica,sans-serif}
+[hidden]{display:none!important}
+.wrap{padding:12px max(16px,env(safe-area-inset-left)) 60px}
+h1{font-size:20px;margin:0 0 2px}h2{font-size:16px;margin:16px 0 8px}h3{font-size:14px;margin:0}
+.sub,.mute{color:var(--mute);font-size:12.5px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}.sp{flex:1}
+input,select,textarea{font:inherit;color:inherit;background:var(--field);border:1px solid var(--line);border-radius:8px;padding:7px 9px}
+textarea{width:100%;min-height:54px}
+button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:7px 12px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+button.sm{padding:4px 9px;font-size:12.5px}button:disabled{opacity:.5;cursor:default}
+.tabs{display:flex;flex-wrap:wrap;gap:2px;border-bottom:2px solid var(--line);margin:8px 0 12px}
+.tab{border:0;border-radius:8px 8px 0 0;background:transparent;padding:9px 13px;font-weight:700;color:var(--mute);margin-bottom:-2px;border-bottom:2px solid transparent}
+.tab.on{color:var(--acc);border-bottom-color:var(--acc);background:var(--card)}
+.tab .n{display:inline-block;min-width:18px;padding:0 5px;margin-left:5px;border-radius:9px;background:#e8662a;color:#fff;font-size:11px;line-height:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}
+.pill{display:inline-block;padding:1px 8px;border-radius:20px;font-size:11.5px;font-weight:700;background:var(--chip)}
+.pill.ok{background:#dcf1e6;color:var(--ok)}.pill.bad{background:#f8dedb;color:var(--bad)}.pill.warn{background:#fbecc9;color:#946200}.pill.acc{background:#dcecf8;color:var(--acc)}
+.hdr{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:6px 12px;margin:8px 0}
+.hdr div{display:flex;flex-direction:column}.hdr span{font-size:11.5px;color:var(--mute)}.hdr b{font-size:14px}
+.it{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:start;padding:9px 4px;border-bottom:1px solid var(--line)}
+.it .n{font-weight:700;color:var(--mute);text-align:right}.it .q{min-width:0}.it .q .en{color:var(--mute);font-size:12.5px;margin-top:2px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;flex-shrink:0}
+.seg button{border:0;border-radius:0;padding:9px 12px;font-weight:700;min-width:64px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on.ok{background:var(--ok);color:#fff}.seg button.on.red{background:var(--bad);color:#fff}.seg button.on.na{background:var(--mute);color:#fff}
+.it.miss{background:#fdf3dc}
+.vals{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.vals label{display:flex;gap:4px;align-items:center;font-size:12.5px}.vals input{width:110px}
+.res{display:flex;flex-wrap:wrap;gap:8px}.res button{padding:10px 16px;font-weight:700}
+.res button.on{color:#fff}.res button.on[data-res=kabul]{background:var(--ok);border-color:var(--ok)}.res button.on[data-res=sartli]{background:var(--warn);border-color:var(--warn)}
+.res button.on[data-res=eksik]{background:var(--acc);border-color:var(--acc)}.res button.on[data-res=red]{background:var(--bad);border-color:var(--bad)}
+.note{display:grid;grid-template-columns:1fr 190px auto;gap:6px;align-items:start;margin:6px 0}
+.miss-l{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 10px;margin:6px 0}.miss-l label{display:flex;gap:6px;align-items:center;font-size:13px}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid var(--line);padding:5px 7px;text-align:left;vertical-align:top;font-size:12.5px}th{font-size:11.5px;color:var(--mute)}
+.mx td.c,.mx th.c{text-align:center;padding:4px 3px}.mx th.c{writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap}
+.mx tr.fh td{background:var(--chip);font-weight:700}.mx .q{max-width:520px;min-width:260px}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
+.modal{background:var(--card);border-radius:14px;max-width:560px;width:100%;max-height:92vh;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
+.empty{padding:26px;text-align:center;color:var(--mute);border:1px dashed var(--line);border-radius:12px;background:var(--card)}
+.find{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.find input{font-size:18px;padding:10px 14px;width:260px;letter-spacing:1px}
+.dev{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+.ut{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}.ut button{padding:16px 22px;font-size:15px;font-weight:700;min-width:170px}
+.ut button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.sticky{position:sticky;bottom:0;background:var(--bg);padding:10px 0;border-top:1px solid var(--line);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grp{margin:10px 0}.grp>b{display:block;margin-bottom:4px}
+.recs{display:flex;flex-wrap:wrap;gap:6px}.recs button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:7px 10px}
+.sig{height:46px;max-width:180px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:6px}
+@media (max-width:640px){.it{grid-template-columns:24px 1fr}.it .seg{grid-column:2}.note{grid-template-columns:1fr}}
+</style></head><body><div class="wrap" id="app"></div>
+<input type="file" id="sigIn" accept="image/*" hidden>
+<script>
+'use strict';
+const HUB = (() => { try { return parent !== window && parent.TMSHUB ? parent.TMSHUB : null; } catch (e) { return null; } })();
+/*__FORMS__*/
+/*__TPL__*/
+const ST = HUB ? HUB.store('proses') : null;
+const PMST = HUB ? HUB.store('punchm') : null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const toast = m => HUB ? HUB.toast(m) : console.log(m);
+const ME = () => HUB ? HUB.user() : { name: '', role: 'admin' };
+const isAdm = () => ME().role === 'admin';
+let OV = null;   // başka programın üstünde açılan çeklist {cb}
+const canEdit = () => { const u = ME(); if (u.role === 'admin') return true; if (u.role === 'guest') return false; if (OV) return true; return ((u.perm || {}).proses || 'e') === 'e'; };
+const canAdd = () => canEdit() && (!HUB || !HUB.canSub || OV || HUB.canSub('a', 'proses'));
+const p2 = n => String(n).padStart(2, '0');
+const hm = t => { if (!t) return '—'; const d = new Date(t); return p2(d.getHours()) + ':' + p2(d.getMinutes()); };
+const dTR = t => { if (!t) return '—'; const d = new Date(t); return p2(d.getDate()) + '.' + p2(d.getMonth() + 1) + '.' + d.getFullYear(); };
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const FM = Object.fromEntries(FORMS.map(f => [f.id, f]));
+/* sekmeler: süreç formları (ATEX ve dış ortam formları şimdilik yok; paketleme ve yağmur testi Fotoğraf'tan açılır) */
+const PROC = [['mek', 'Mekanik'], ['bor', 'Borulama'], ['pano', 'Elektrik pano'], ['elk', 'Elektrik ürün'], ['vak', 'Vakum - azot'], ['dwe', 'DWE'], ['son', 'Son kontrol']];
+const RES = [['kabul', 'Kabul', 'Accepted'], ['sartli', 'Şartlı kabul', 'Conditionally accepted'], ['eksik', 'Eksik kabul', 'Accepted with missing parts'], ['red', 'Red', 'Rejected']];
+const RESN = Object.fromEntries(RES.map(r => [r[0], r]));
+const RESC = { kabul: 'ok', sartli: 'warn', eksik: 'acc', red: 'bad' };
+const UT = { dis: ['Dış ünite', 'Outdoor unit'], ic: ['İç ünite', 'Indoor unit'] };
+const MISS0 = ['Kompresör', 'Evaporatör fanı', 'Kondenser fanı', 'Fan motoru', 'Evaporatör bataryası', 'Kondenser bataryası', 'Genleşme valfi (TXV/EEV)', 'Solenoid valf', 'Küresel vana', 'Servis vanası', 'Rotalock vana', 'Çek valf', 'Filtre kurutucu (dryer)', 'Gözetleme camı', 'Sıvı deposu', 'Yağ ayırıcı', 'Emiş akümülatörü', 'Basınç switchi (HP/LP)', 'Basınç transmitteri', 'Sıcaklık sensörü', 'Fan hız kontrolü', 'Kontrolör / PLC', 'Termostat', 'Ekran / HMI', 'Kontaktör', 'Motor koruma şalteri', 'Röle', 'Trafo', 'Sigorta', 'Faz koruma rölesi', 'Kablo', 'Rakor', 'Buat', 'Pano / pano aksesuarı', 'Elektrikli ısıtıcı / rezistans', 'Karter ısıtıcı', 'Su pompası', 'Flow switch', 'Hava filtresi', 'Damla tutucu', 'Menfez / yağmur kiti', 'Kapak / sac parça', 'Menteşe / kilit', 'Conta', 'İzolasyon', 'Titreşim takozu', 'Bakır boru / fitting', 'Drenaj hortumu / sifon', 'Etiket', 'Manuel / doküman', 'Diğer'];
+const DEPTS = [['Production', 'Üretim'], ['Purchasing', 'Satın Alma'], ['Design-Electrical', 'Tasarım-Elektrik'], ['Design-System', 'Tasarım-Sistem'], ['Design-Construction', 'Tasarım-Konstrüksiyon'], ['Design-Automation', 'Tasarım-Otomasyon'], ['Quality Control', 'Kalite Kontrol'], ['Other', 'Diğer']];
+
+let MODE = 'main', TAB = 'dosya', R = {}, MX = {}, CQ = {}, CFG = {}, SIG = {}, PROP = {}, MISS = null, UNITS = [], PM = {}, CUR = null, LANG = 'tr', SQ = '', FOUND = null, UTSEL = '', RQ = '', OPENP = {}, STAB = 'form';
+try { LANG = localStorage.getItem('tms-pk-lang') || 'tr'; } catch (e) {}
+const L = (tr, en) => LANG === 'en' ? en : tr;
+const missList = () => MISS || MISS0;
+
+/* ---------- kayıt ---------- */
+function absorb(k, v, del) {
+  if (k === 'mx') MX = del ? {} : v || {}; else if (k === 'miss') MISS = del ? null : v; else if (k === 'cq') CQ = del ? {} : v || {}; else if (k === 'cfg') { CFG = del ? {} : v || {}; syncModels(); } else if (k === 'sig') SIG = del ? {} : v || {};
+  else if (k.startsWith('p:')) { if (del) delete PROP[k.slice(2)]; else PROP[k.slice(2)] = v; }
+  else if (k.startsWith('r:')) { const id = k.slice(2); if (del) delete R[id]; else R[id] = v; if (CUR && CUR.id === id && !del) CUR = v; } }
+async function load() { loadCal(); if (ST) { const o = await ST.all() || {}; for (const [k, v] of Object.entries(o)) absorb(k, v); } if (PMST) { try { PM = await PMST.all() || {}; } catch (e) {} } render(); }
+if (ST) ST.watch(ch => { for (const x of ch) if (!x.local) absorb(x.k, x.v, x.del); if (!busy()) render(); });
+if (PMST) PMST.watch(ch => { for (const x of ch) { if (x.del) delete PM[x.k]; else PM[x.k] = x.v; } if (!busy()) render(); });
+const busy = () => { const a = document.activeElement; return a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.type !== 'checkbox' && a.type !== 'file'; };
+function saveRec(r) { r.upd = Date.now(); R[r.id] = r; if (ST) ST.put('r:' + r.id, r); }
+const put = (k, v) => { if (ST) ST.put(k, v); };
+
+async function loadUnits() { if (!HUB || !HUB.units) return; try { const r = await HUB.units(); if (Array.isArray(r)) { UNITS = r; syncModels(); if (!busy()) render(); } } catch (e) {} }
+const BASEM = new Set(PK_MODELS); const MK = [];
+// Katalog aileleri (Desktop\katalog): form şablonunda olmayanlar; ilk işaretler en yakın aileden alınır
+const INH = { ISCA: 'SCU', ISCW: 'SCU', ISA: 'ISAO', ISW: 'ISWO', MAC: 'VP', FANCOIL: 'VP' }, ALIAS = { GCW: 'FANCOIL', GDTW: 'FANCOIL', FCU: 'FANCOIL', PO: 'PKS', WCT: 'IC', WT: 'IC', CDST: 'IC', CSST: 'IC', CDT: 'IC', GDT: 'IC' };
+for (const m of Object.keys(INH)) if (!PK_MODELS.includes(m)) PK_MODELS.splice(PK_MODELS.length - 1, 0, m);
+function famOfMo(mo) { const x = String(mo || '').toUpperCase().replace(/[\s-]+/g, ''); const k = (x.match(/^[A-ZÇĞİÖŞÜ]{2,6}/) || [''])[0]; return k; }
+function syncModels() { const want = new Set(); for (const u of UNITS) { const mo = String(u.mo || '').toUpperCase().replace(/[\s-]+/g, ''); if (!mo || PK_MODELS.some(m => m !== 'IC' && mo.startsWith(m)) || Object.keys(ALIAS).some(a => mo.startsWith(a))) continue; const f = famOfMo(mo); if (f) want.add(f); }
+  for (const f of (CFG.mdl || [])) want.add(f); for (const f of want) if (!PK_MODELS.includes(f) && !ALIAS[f]) PK_MODELS.splice(PK_MODELS.length - 1, 0, f);
+  MK.length = 0; MK.push(...PK_MODELS.filter(m => m !== 'IC').sort((a, b) => b.length - a.length)); }
+const mxOf = it => { const L = MX[it.id] || it.m || []; if (MX[it.id]) return L; return L.concat(PK_MODELS.filter(m => !BASEM.has(m) && L.includes(INH[m] || 'VP'))); };
+syncModels();
+function atexOf(mo) { const t = String(mo || '').toUpperCase(), c = t.replace(/[\s-]+/g, ''); const zs = [];
+  for (const m of t.matchAll(/ZONE\s*(2[012]|[012]|II|I)\b/g)) { const z = m[1] === 'I' ? '1' : m[1] === 'II' ? '2' : m[1]; if (!zs.includes(z)) zs.push(z); }
+  const ax = /\bATEX\b|\bEX\b/.test(t) || zs.length > 0 || c.startsWith('FCU') || MK.some(m => m !== 'FANCOIL' && c.startsWith(m + 'X')) || Object.keys(ALIAS).some(a => ALIAS[a] !== 'IC' && a !== 'FCU' && c.startsWith(a + 'X'));
+  return ax ? { atex: true, zone: zs.join(' / ') } : { atex: false, zone: '' }; }
+function modelOf(u) { if (!u) return ''; const mo = String(u.mo || '').toUpperCase().replace(/[\s-]+/g, '');
+  for (const m of MK) if (mo.startsWith(m)) return m; for (const a in ALIAS) if (mo.startsWith(a)) return ALIAS[a]; if (u.smo && PK_MODELS.includes(u.smo)) return u.smo; if (u.ser && PK_MODELS.includes(u.ser)) return u.ser; return ''; }
+/* soru listesi: şablon maddeleri + eklenen sorular; iç ünitede IC sütunu, dış ünitede model sütunu */
+const allItems = f => [...f.items, ...((CQ[f.id] || []).map(q => Object.assign({ cq: 1 }, q)))];
+const colOf = r => r.ut === 'ic' ? 'IC' : r.model;
+/* iç / dış ünite cihaz modelinden anlaşılır (seçim sorulmaz) */
+function utOf(u) { const t = String((u && (u.mo || u.model)) || '').toLocaleUpperCase('tr'), c = t.replace(/[\s-]+/g, '');
+  if (/İÇ ÜN|IC ÜN|IÇ ÜN|INDOOR|IC UNIT/.test(t)) return 'ic'; if (/DIŞ ÜN|DIS ÜN|OUTDOOR/.test(t)) return 'dis';
+  if (MK.some(m => c.startsWith(m))) return 'dis'; for (const a in ALIAS) if (c.startsWith(a)) return ALIAS[a] === 'IC' ? 'ic' : 'dis'; return 'dis'; }
+const itemOn = (it, col) => !!col && mxOf(it).includes(col);
+const itemsFor = (f, r) => allItems(f).filter(it => (!it.c || (it.c === 'atex' && r.atex)) && itemOn(it, colOf(r)));
+const recsOf = (k, fid) => Object.values(R).filter(r => r.k === k && (!fid || r.form === fid)).sort((a, b) => (b.start || 0) - (a.start || 0));
+
+/* ---------- görünüm ---------- */
+function render() { const el = $('app'); if (!el) return; const y = window.scrollY;
+  el.innerHTML = MODE === 'set' ? viewSet() : (CUR ? viewForm() : viewMain()); window.scrollTo(0, y);
+  if (MODE !== 'set' && !CUR && TAB === 'dosya' && DQ) { const u = unitOfSn(DQ); if (u) qrInfo(u, true); } }
+const propN = () => Object.values(PROP).filter(p => p.status === 'wait').length;
+function viewMain() {
+  const pn = propN();
+  let h = `<h1>Proses Kontrol</h1><div class="sub">Seri numarasını yazın; cihazın bütün formları rotasıyla açılır, formları buradan oluşturun. Tamamlanan formlar Kayıtlar'da proje ve seri no bazında durur.</div>
+    ${isAdm() && pn ? `<div class="card" style="margin-top:8px;border-color:#e8662a"><b>${pn} soru önergesi</b> onay bekliyor: Ayarlar › Proses Kontrol ayarları › Soru önergeleri</div>` : ''}
+    <div class="tabs"><button type="button" class="tab ${TAB === 'dosya' ? 'on' : ''}" data-tab="dosya">Cihaz dosyası</button><button type="button" class="tab ${TAB === 'recs' ? 'on' : ''}" data-tab="recs">Kayıtlar</button><button type="button" class="tab ${TAB === 'ana' ? 'on' : ''}" data-tab="ana">Analiz</button><span class="sp"></span>
+    <div class="seg" title="Çeklist dili"><button type="button" class="sm ${LANG === 'tr' ? 'on na' : ''}" data-lang="tr">TR</button><button type="button" class="sm ${LANG === 'en' ? 'on na' : ''}" data-lang="en">EN</button></div></div>`;
+  if (TAB === 'recs') return h + viewRecs();
+  if (TAB === 'dosya' || !TAB || FM[TAB]) { TAB = 'dosya'; return h + viewDosya(); }
+  if (TAB === 'ana') return h + viewAna();
+  const f = FM[TAB];
+  h += `<div class="card"><b>${esc(L(f.tr, f.en))}</b> <span class="mute">${f.code}</span>
+    <div class="find" style="margin-top:10px"><input id="sq" inputmode="numeric" placeholder="Seri no" value="${esc(SQ)}" list="snl" autocomplete="off"><datalist id="snl">${UNITS.slice(0, 400).map(u => `<option value="${esc(u.sn)}">${esc(u.pr)} · ${esc(u.mo)}</option>`).join('')}</datalist><button type="button" class="pri" data-act="find">Cihazı bul</button></div>`;
+  if (SQ && FOUND === null) h += `<div class="sub" style="margin-top:8px">${UNITS.length ? 'Bu seri numarası planlamada (açık cihazlarda) bulunamadı.' : 'Planlama listesi yükleniyor…'}</div>`;
+  if (FOUND) { const u = FOUND, m = modelOf(u), rs = recsOf(u.k, f.id);
+    h += `<div class="dev"><span class="pill acc">${esc(u.pr)}</span><b>${esc(u.sn)}</b><span>${esc(u.mo)}</span>${m ? `<span class="pill">${m}</span>` : '<span class="pill warn">model eşleşmedi</span>'}</div>
+      ${m ? '' : `<div class="bar"><label>Model (matris sütunu) <select data-act="model">${['', ...PK_MODELS.filter(x => x !== 'IC')].map(x => `<option value="${x}">${x === 'FANCOIL' ? 'Fancoil' : x || '— seçin —'}</option>`).join('')}</select></label></div>`}
+      ${(() => { const mm = m || FOUND.mx || '', ut = utOf(u); UTSEL = ut; const AX = atexOf(u.mo), ok = !!mm && itemsFor(f, { model: mm, ut, atex: AX.atex }).length > 0, ex = rs[0];
+        if (mm && !ok) return `<div class="card" style="margin-top:10px;border-color:#c0392b"><b>Bu form bu cihaz için kullanılmıyor.</b> <span class="mute">${esc(f.code)} · ${esc(mm)}${ut === 'ic' ? ' iç ünite' : ''} için soru yok (Ayarlar › Model matrisi).</span></div>`;
+        return `<div class="sub" style="margin-top:10px">${UT[ut][0]}${atexOf(u.mo).atex ? ' · ATEX' + (atexOf(u.mo).zone ? ' Zone ' + esc(atexOf(u.mo).zone) : '') : ''}</div><div class="bar" style="margin-top:8px">${ex ? `<button type="button" class="pri" data-rec="${ex.id}">${ex.status === 'done' ? 'Kaydı aç' : 'Forma devam et'}</button> <span class="mute">${ex.status === 'done' ? 'tamamlandı · ' + RESN[ex.res][1] : 'devam ediyor · ' + hm(ex.start)}</span>` : canAdd() ? `<button type="button" class="pri" data-act="create" ${mm ? '' : 'disabled'}>＋ Form oluştur</button>` : '<span class="mute">Form oluşturma yetkiniz yok.</span>'}</div>${AX.atex && (TAB === 'pano' || TAB === 'elk') ? atexBox(u, mm, ut) : ''}`; })()}`; }
+  h += `</div>`;
+  // bugünkü kayıtlar (bu süreç)
+  const today = Object.values(R).filter(r => r.form === TAB && Date.now() - (r.start || 0) < 864e5 * 3).sort((a, b) => b.start - a.start).slice(0, 12);
+  if (today.length) h += `<h2>Son formlar (${esc(PROC.find(p => p[0] === TAB)[1])})</h2><div class="recs">${today.map(recBtn).join('')}</div>`;
+  return h;
+}
+const recBtn = r => `<button type="button" data-rec="${r.id}"><span><b>${esc(r.sn)}</b> · ${esc(UT[r.ut || 'dis'][0])}</span><span class="mute">${esc(FM[r.form] ? PROCN(r.form) : r.form)} · ${dTR(r.start)} ${hm(r.start)} · ${esc(r.by)}</span>${r.status === 'done' ? `<span class="pill ${RESC[r.res]}">${RESN[r.res][1]}</span>` : '<span class="pill warn">devam ediyor</span>'}</button>`;
+/* ================= Cihaz dosyası: seri no → bütün rota tek ekranda ================= */
+let DQ = '';
+function unitOfSn(sn) { sn = String(sn || '').trim(); if (!sn) return null; const u = UNITS.find(x => x.sn === sn); if (u) return u;
+  const r = Object.values(R).filter(x => x.sn === sn).sort((a, b) => (b.start || 0) - (a.start || 0))[0]; return r ? { k: r.k, pr: r.pr, sn: r.sn, mo: r.mo, mx: r.model, old: true } : null; }
+function pmsOfSn(pr, sn) { return Object.entries(PM).filter(([id, v]) => v && !v.meta && !String(id).startsWith('ap_') && String(v.pr || '').trim() === String(pr).trim() && (Array.isArray(v.sns) ? v.sns.some(z => z.sn === sn) : String(v.sn || '').split(/[,;\s]+/).includes(sn))).map(([id, v]) => Object.assign({ id }, v)).sort((a, b) => String(a.no).localeCompare(String(b.no), 'tr', { numeric: true })); }
+const pmSnOpen = (v, sn) => Array.isArray(v.sns) ? !!(v.sns.find(z => z.sn === sn) || {}).open : v.status !== 'closed';
+function dosyaOf(u) { const steps = routeOf(u).map(f => { const r = recsOf(u.k, f.id)[0] || Object.values(R).filter(x => x.sn === u.sn && x.form === f.id).sort((a, b) => (b.start || 0) - (a.start || 0))[0]; return { f, r, e: r ? effRes(r) : { k: 'wait', t: 'Bekliyor', c: '' } }; });
+  const pms = pmsOfSn(u.pr, u.sn), po = pms.filter(v => pmSnOpen(v, u.sn)).length;
+  const okAll = steps.length && steps.every(s => s.e.k === 'kabul' || s.e.k === 'eksik'), red = steps.some(s => s.e.k === 'red');
+  return { steps, pms, po, ready: okAll && !po, red }; }
+function viewDosya() { const u = unitOfSn(DQ); let h = `<div class="card"><b>Cihaz dosyası</b> <span class="mute">seri no ile bütün proses rotası, punch'lar ve kalite dosyası PDF'i</span>
+    <div class="find" style="margin-top:10px"><input id="dq" inputmode="numeric" placeholder="Seri no" value="${esc(DQ)}" list="snl2" autocomplete="off"><datalist id="snl2">${UNITS.slice(0, 400).map(x => `<option value="${esc(x.sn)}">${esc(x.pr)} · ${esc(x.mo)}</option>`).join('')}</datalist><button type="button" class="pri" data-act="dfind">Aç</button></div></div>`;
+  if (!DQ) return h; if (!u) return h + '<div class="sub" style="margin-top:8px">Bu seri no için cihaz ya da kayıt bulunamadı.</div>';
+  const D = dosyaOf(u), ax = atexOf(u.mo);
+  h += `<div class="card hdr" style="margin-top:12px"><div><span>Proje no</span><b>${esc(u.pr)}</b></div><div><span>Cihaz modeli</span><b>${esc(u.mo)}</b>${ax.atex ? ` <span class="pill acc">ATEX${ax.zone ? ' · Zone ' + esc(ax.zone) : ''}</span>` : ''}</div><div><span>Seri no</span><b>${esc(u.sn)}</b></div><div><span>Ünite</span><b>${esc(UT[utOf(u)][0])}</b></div>
+    <div><span>Durum</span><b>${D.ready ? '<span class="pill ok">Sevke uygun</span>' : D.red ? '<span class="pill bad">Red var</span>' : `<span class="pill warn">${D.steps.filter(s => s.e.k === 'kabul' || s.e.k === 'eksik').length} / ${D.steps.length} adım tamam${D.po ? ' · ' + D.po + ' açık punch' : ''}</span>`}</b></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="pri" data-act="dpdf">Kalite dosyası PDF</button>${HUB && QRST && canEdit() ? '<button type="button" data-act="dqr" style="background:#0b2545;color:#fff;border-color:#0b2545">▦ QR oluştur / yazdır</button>' : ''}</div></div><div class="sub" id="qrInfo" style="margin-top:4px"></div>`;
+  h += `<h2>Rota</h2><div class="card" style="padding:4px 10px">${D.steps.map((s, i) => { const r = s.r, gate = s.f.id === 'vak' ? 'kapı: kabul olmadan gaz şarjı / test merkezi yok' : (s.f.id === 'son' || s.f.id === 'pak') ? 'kapı: açık red / punch varken başlatılmaz' : '';
+      return `<div class="it" style="grid-template-columns:34px 1fr auto"><div class="n">${i + 1}</div><div><b>${esc(PROCN(s.f.id))}</b> <span class="mute">${esc(s.f.code)} · ${esc(s.f.tr)}</span>${gate ? `<div class="mute" style="font-size:12px">⛔ ${gate}</div>` : ''}${r ? `<div class="mute" style="font-size:12px">${dTR(r.start)} ${hm(r.start)}${r.end ? ' – ' + hm(r.end) : ''} · ${esc(r.endBy || r.by || '')}${pmLinks(r).length ? ' · ' + pmLinks(r).length + ' punch' : ''}</div>` : ''}</div>
+        <div style="display:flex;gap:6px;align-items:center"><span class="pill ${s.e.c}">${esc(s.e.t)}</span>${r ? `<button type="button" class="sm" data-rec="${r.id}">Aç</button>` : canAdd() && !u.old ? `<button type="button" class="sm" data-act="dcreate" data-fid="${s.f.id}">Oluştur</button>` : ''}</div></div>`; }).join('') || '<div class="mute" style="padding:10px">Bu model için rota yok (Ayarlar › Model matrisi).</div>'}</div>`;
+  h += `<h2>Punch'lar (${D.pms.length} · açık ${D.po})</h2><div class="card tw">${D.pms.length ? `<table><thead><tr><th>No</th><th>Açıklama</th><th>Birim</th><th>Durum</th></tr></thead><tbody>${D.pms.map(v => { const o = pmSnOpen(v, u.sn), z = (v.sns || []).find(q => q.sn === u.sn) || {};
+      return `<tr><td><b>${esc(v.no || '')}</b></td><td>${esc(v.text || '')}</td><td>${esc(deptN(v.dept || ''))}</td><td>${o ? '<span class="pill warn">Açık</span>' : `<span class="pill ok">Kapalı</span> <span class="mute">${esc(z.cby || v.closedBy || '')}</span>`}</td></tr>`; }).join('')}</tbody></table>` : '<div class="mute">Bu seri no için punch yok.</div>'}</div>`;
+  return h; }
+
+/* ================= Analiz: ilk seferde geçme, red Pareto, süreler ================= */
+function viewAna() { const D = Object.values(R).filter(r => r.status === 'done' && FM[r.form]);
+  if (!D.length) return '<div class="card mute">Tamamlanmış form yok.</div>';
+  const fp = r => r.res === 'kabul' && !Object.values(r.ans || {}).includes('red') && !pmLinks(r).length;
+  const grp = (key) => { const M = new Map(); for (const r of D) { const k = key(r); if (!M.has(k)) M.set(k, { n: 0, ok: 0, red: 0 }); const m = M.get(k); m.n++; if (fp(r)) m.ok++; m.red += Object.values(r.ans || {}).filter(v => v === 'red').length; } return [...M.entries()]; };
+  const pct = (a, b) => b ? Math.round(a / b * 100) : 0, bar = (v, c) => `<div style="background:var(--line);border-radius:4px;height:8px;min-width:90px"><div style="width:${v}%;height:8px;border-radius:4px;background:${c}"></div></div>`;
+  const tbl = (title, rows, sort) => `<h2>${title}</h2><div class="card tw"><table><thead><tr><th></th><th>Form</th><th>İlk seferde geçen</th><th style="width:30%">Oran</th><th>Red madde</th></tr></thead><tbody>${rows.sort(sort).map(([k, m]) => `<tr><td><b>${esc(k)}</b></td><td>${m.n}</td><td>${m.ok}</td><td style="display:flex;gap:8px;align-items:center">${bar(pct(m.ok, m.n), pct(m.ok, m.n) >= 80 ? '#1a7f37' : pct(m.ok, m.n) >= 50 ? '#c98500' : '#b42318')}<b>%${pct(m.ok, m.n)}</b></td><td>${m.red}</td></tr>`).join('')}</tbody></table></div>`;
+  let h = `<div class="sub">İlk seferde geçen = Kabul sonucuyla tamamlanan, red maddesi ve punch'ı olmayan form. ${D.length} tamamlanmış form.</div>`;
+  h += tbl('Proses bazında', grp(r => PROCN(r.form)), (a, b) => pct(a[1].ok, a[1].n) - pct(b[1].ok, b[1].n));
+  h += tbl('Model bazında', grp(r => r.model || '—'), (a, b) => b[1].n - a[1].n);
+  h += tbl('Ay bazında', grp(r => new Date(r.start).toISOString().slice(0, 7)), (a, b) => b[0].localeCompare(a[0]));
+  const P = new Map(); for (const r of D) for (const [id, v] of Object.entries(r.ans || {})) if (v === 'red') { const it = allItems(FM[r.form]).find(x => x.id === id), k = r.form + '|' + id; if (!P.has(k)) P.set(k, { f: r.form, q: it ? it.tr : id, n: 0, mo: {} }); const m = P.get(k); m.n++; m.mo[r.model || '—'] = (m.mo[r.model || '—'] || 0) + 1; }
+  const PL = [...P.values()].sort((a, b) => b.n - a.n).slice(0, 15), tot = [...P.values()].reduce((a, b) => a + b.n, 0); let cum = 0;
+  h += `<h2>En çok red alan maddeler (Pareto)</h2><div class="card tw">${PL.length ? `<table><thead><tr><th>#</th><th>Madde</th><th>Red</th><th>Kümülatif</th><th>Modeller</th></tr></thead><tbody>${PL.map((m, i) => { cum += m.n; return `<tr><td>${i + 1}</td><td><b>${esc(m.q)}</b><br><span class="mute">${esc(FM[m.f].code)} · ${esc(PROCN(m.f))}</span></td><td><b>${m.n}</b></td><td>%${pct(cum, tot)}</td><td class="mute">${Object.entries(m.mo).sort((a, b) => b[1] - a[1]).map(([k, n]) => esc(k) + ' ' + n).join(', ')}</td></tr>`; }).join('')}</tbody></table>` : '<div class="mute">Red verilen madde yok.</div>'}</div>`;
+  const T = new Map(); for (const r of D) if (r.end && r.start && r.end > r.start) { const k = PROCN(r.form); if (!T.has(k)) T.set(k, []); T.get(k).push((r.end - r.start) / 6e4); }
+  const med = a => { const b = a.slice().sort((x, y) => x - y), i = b.length >> 1; return b.length % 2 ? b[i] : (b[i - 1] + b[i]) / 2; }, mx = Math.max(1, ...[...T.values()].map(a => a.reduce((x, y) => x + y, 0) / a.length));
+  h += `<h2>Proses süreleri</h2><div class="card tw"><table><thead><tr><th>Proses</th><th>Form</th><th>Ortalama</th><th style="width:30%"></th><th>Medyan</th><th>En uzun</th></tr></thead><tbody>${[...T.entries()].map(([k, a]) => [k, a, a.reduce((x, y) => x + y, 0) / a.length]).sort((a, b) => b[2] - a[2]).map(([k, a, av], i) => `<tr><td><b>${esc(k)}</b>${i === 0 && T.size > 1 ? ' <span class="pill warn">darboğaz</span>' : ''}</td><td>${a.length}</td><td>${Math.round(av)} dk</td><td>${bar(Math.round(av / mx * 100), '#3b6fd8')}</td><td>${Math.round(med(a))} dk</td><td>${Math.round(Math.max(...a))} dk</td></tr>`).join('')}</tbody></table></div>`;
+  const pn = propN(); h += `<div class="sub" style="margin-top:10px">Tekrarlayan hatalar için soru önerin: formdaki "Soru öner" ile. ${pn ? pn + ' önerge onay bekliyor (Ayarlar › Soru önergeleri).' : ''}</div>`;
+  return h; }
+/* ================= Kalite dosyası PDF (seri no başına tek dosya) ================= */
+async function pmImg(ref) { try { if (!PMST || !PMST.blobUrl || String(ref).startsWith('fat:')) return null; const u = await PMST.blobUrl(ref); if (!u) return null; const bl = await (await fetch(u)).blob();
+  let b = bl; if (!/jpe?g|png/.test(bl.type)) { const bm = await createImageBitmap(bl), c = document.createElement('canvas'), k = Math.min(1, 900 / Math.max(bm.width, bm.height)); c.width = bm.width * k; c.height = bm.height * k; c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height); b = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.8)); }
+  return { key: ref, bytes: new Uint8Array(await b.arrayBuffer()), type: /png/.test(b.type) ? 'png' : 'jpg' }; } catch (e) { return null; } }
+/* ===== QR etiket: ürüne yapıştırılır; telefonla okutulunca şifresiz, yalnız görüntüleme: o cihazın kalite dosyası PDF'i (/q/<anahtar>) ===== */
+/* QRCode for JavaScript – Kazuhiko Arase, MIT (qrcode-terminal vendor kopyası) */
+window.TMSQR=(function(){var M={};function R(n){return M[n.replace('./','')];}
+M['QRMode']=(function(){var module={exports:{}},exports=module.exports,require=R;
+module.exports = {
+    MODE_NUMBER :       1 << 0,
+    MODE_ALPHA_NUM :    1 << 1,
+    MODE_8BIT_BYTE :    1 << 2,
+    MODE_KANJI :        1 << 3
+};
+
+return module.exports;})();
+M['QRMath']=(function(){var module={exports:{}},exports=module.exports,require=R;
+var QRMath = {
+
+	glog : function(n) {
+	
+		if (n < 1) {
+			throw new Error("glog(" + n + ")");
+		}
+		
+		return QRMath.LOG_TABLE[n];
+	},
+	
+	gexp : function(n) {
+	
+		while (n < 0) {
+			n += 255;
+		}
+	
+		while (n >= 256) {
+			n -= 255;
+		}
+	
+		return QRMath.EXP_TABLE[n];
+	},
+	
+	EXP_TABLE : new Array(256),
+	
+	LOG_TABLE : new Array(256)
+
+};
+	
+for (var i = 0; i < 8; i++) {
+	QRMath.EXP_TABLE[i] = 1 << i;
+}
+for (var i = 8; i < 256; i++) {
+	QRMath.EXP_TABLE[i] = QRMath.EXP_TABLE[i - 4]
+		^ QRMath.EXP_TABLE[i - 5]
+		^ QRMath.EXP_TABLE[i - 6]
+		^ QRMath.EXP_TABLE[i - 8];
+}
+for (var i = 0; i < 255; i++) {
+	QRMath.LOG_TABLE[QRMath.EXP_TABLE[i] ] = i;
+}
+
+module.exports = QRMath;
+
+return module.exports;})();
+M['QRPolynomial']=(function(){var module={exports:{}},exports=module.exports,require=R;
+var QRMath = require('./QRMath');
+
+function QRPolynomial(num, shift) {
+	if (num.length === undefined) {
+		throw new Error(num.length + "/" + shift);
+	}
+
+	var offset = 0;
+
+	while (offset < num.length && num[offset] === 0) {
+		offset++;
+	}
+
+	this.num = new Array(num.length - offset + shift);
+	for (var i = 0; i < num.length - offset; i++) {
+		this.num[i] = num[i + offset];
+	}
+}
+
+QRPolynomial.prototype = {
+
+	get : function(index) {
+		return this.num[index];
+	},
+	
+	getLength : function() {
+		return this.num.length;
+	},
+	
+	multiply : function(e) {
+	
+		var num = new Array(this.getLength() + e.getLength() - 1);
+	
+		for (var i = 0; i < this.getLength(); i++) {
+			for (var j = 0; j < e.getLength(); j++) {
+				num[i + j] ^= QRMath.gexp(QRMath.glog(this.get(i) ) + QRMath.glog(e.get(j) ) );
+			}
+		}
+	
+		return new QRPolynomial(num, 0);
+	},
+	
+	mod : function(e) {
+	
+		if (this.getLength() - e.getLength() < 0) {
+			return this;
+		}
+	
+		var ratio = QRMath.glog(this.get(0) ) - QRMath.glog(e.get(0) );
+	
+		var num = new Array(this.getLength() );
+		
+		for (var i = 0; i < this.getLength(); i++) {
+			num[i] = this.get(i);
+		}
+		
+		for (var x = 0; x < e.getLength(); x++) {
+			num[x] ^= QRMath.gexp(QRMath.glog(e.get(x) ) + ratio);
+		}
+	
+		// recursive call
+		return new QRPolynomial(num, 0).mod(e);
+	}
+};
+
+module.exports = QRPolynomial;
+
+return module.exports;})();
+M['QRMaskPattern']=(function(){var module={exports:{}},exports=module.exports,require=R;
+module.exports = {
+	PATTERN000 : 0,
+	PATTERN001 : 1,
+	PATTERN010 : 2,
+	PATTERN011 : 3,
+	PATTERN100 : 4,
+	PATTERN101 : 5,
+	PATTERN110 : 6,
+	PATTERN111 : 7
+};
+
+return module.exports;})();
+M['QRErrorCorrectLevel']=(function(){var module={exports:{}},exports=module.exports,require=R;
+module.exports = {
+	L : 1,
+	M : 0,
+	Q : 3,
+	H : 2
+};
+
+
+return module.exports;})();
+M['QRRSBlock']=(function(){var module={exports:{}},exports=module.exports,require=R;
+var QRErrorCorrectLevel = require('./QRErrorCorrectLevel');
+
+function QRRSBlock(totalCount, dataCount) {
+	this.totalCount = totalCount;
+	this.dataCount  = dataCount;
+}
+
+QRRSBlock.RS_BLOCK_TABLE = [
+
+	// L
+	// M
+	// Q
+	// H
+
+	// 1
+	[1, 26, 19],
+	[1, 26, 16],
+	[1, 26, 13],
+	[1, 26, 9],
+	
+	// 2
+	[1, 44, 34],
+	[1, 44, 28],
+	[1, 44, 22],
+	[1, 44, 16],
+
+	// 3
+	[1, 70, 55],
+	[1, 70, 44],
+	[2, 35, 17],
+	[2, 35, 13],
+
+	// 4		
+	[1, 100, 80],
+	[2, 50, 32],
+	[2, 50, 24],
+	[4, 25, 9],
+	
+	// 5
+	[1, 134, 108],
+	[2, 67, 43],
+	[2, 33, 15, 2, 34, 16],
+	[2, 33, 11, 2, 34, 12],
+	
+	// 6
+	[2, 86, 68],
+	[4, 43, 27],
+	[4, 43, 19],
+	[4, 43, 15],
+	
+	// 7		
+	[2, 98, 78],
+	[4, 49, 31],
+	[2, 32, 14, 4, 33, 15],
+	[4, 39, 13, 1, 40, 14],
+	
+	// 8
+	[2, 121, 97],
+	[2, 60, 38, 2, 61, 39],
+	[4, 40, 18, 2, 41, 19],
+	[4, 40, 14, 2, 41, 15],
+	
+	// 9
+	[2, 146, 116],
+	[3, 58, 36, 2, 59, 37],
+	[4, 36, 16, 4, 37, 17],
+	[4, 36, 12, 4, 37, 13],
+	
+	// 10		
+	[2, 86, 68, 2, 87, 69],
+	[4, 69, 43, 1, 70, 44],
+	[6, 43, 19, 2, 44, 20],
+	[6, 43, 15, 2, 44, 16],
+
+	// 11
+	[4, 101, 81],
+	[1, 80, 50, 4, 81, 51],
+	[4, 50, 22, 4, 51, 23],
+	[3, 36, 12, 8, 37, 13],
+
+	// 12
+	[2, 116, 92, 2, 117, 93],
+	[6, 58, 36, 2, 59, 37],
+	[4, 46, 20, 6, 47, 21],
+	[7, 42, 14, 4, 43, 15],
+
+	// 13
+	[4, 133, 107],
+	[8, 59, 37, 1, 60, 38],
+	[8, 44, 20, 4, 45, 21],
+	[12, 33, 11, 4, 34, 12],
+
+	// 14
+	[3, 145, 115, 1, 146, 116],
+	[4, 64, 40, 5, 65, 41],
+	[11, 36, 16, 5, 37, 17],
+	[11, 36, 12, 5, 37, 13],
+
+	// 15
+	[5, 109, 87, 1, 110, 88],
+	[5, 65, 41, 5, 66, 42],
+	[5, 54, 24, 7, 55, 25],
+	[11, 36, 12],
+
+	// 16
+	[5, 122, 98, 1, 123, 99],
+	[7, 73, 45, 3, 74, 46],
+	[15, 43, 19, 2, 44, 20],
+	[3, 45, 15, 13, 46, 16],
+
+	// 17
+	[1, 135, 107, 5, 136, 108],
+	[10, 74, 46, 1, 75, 47],
+	[1, 50, 22, 15, 51, 23],
+	[2, 42, 14, 17, 43, 15],
+
+	// 18
+	[5, 150, 120, 1, 151, 121],
+	[9, 69, 43, 4, 70, 44],
+	[17, 50, 22, 1, 51, 23],
+	[2, 42, 14, 19, 43, 15],
+
+	// 19
+	[3, 141, 113, 4, 142, 114],
+	[3, 70, 44, 11, 71, 45],
+	[17, 47, 21, 4, 48, 22],
+	[9, 39, 13, 16, 40, 14],
+
+	// 20
+	[3, 135, 107, 5, 136, 108],
+	[3, 67, 41, 13, 68, 42],
+	[15, 54, 24, 5, 55, 25],
+	[15, 43, 15, 10, 44, 16],
+
+	// 21
+	[4, 144, 116, 4, 145, 117],
+	[17, 68, 42],
+	[17, 50, 22, 6, 51, 23],
+	[19, 46, 16, 6, 47, 17],
+
+	// 22
+	[2, 139, 111, 7, 140, 112],
+	[17, 74, 46],
+	[7, 54, 24, 16, 55, 25],
+	[34, 37, 13],
+
+	// 23
+	[4, 151, 121, 5, 152, 122],
+	[4, 75, 47, 14, 76, 48],
+	[11, 54, 24, 14, 55, 25],
+	[16, 45, 15, 14, 46, 16],
+
+	// 24
+	[6, 147, 117, 4, 148, 118],
+	[6, 73, 45, 14, 74, 46],
+	[11, 54, 24, 16, 55, 25],
+	[30, 46, 16, 2, 47, 17],
+
+	// 25
+	[8, 132, 106, 4, 133, 107],
+	[8, 75, 47, 13, 76, 48],
+	[7, 54, 24, 22, 55, 25],
+	[22, 45, 15, 13, 46, 16],
+
+	// 26
+	[10, 142, 114, 2, 143, 115],
+	[19, 74, 46, 4, 75, 47],
+	[28, 50, 22, 6, 51, 23],
+	[33, 46, 16, 4, 47, 17],
+
+	// 27
+	[8, 152, 122, 4, 153, 123],
+	[22, 73, 45, 3, 74, 46],
+	[8, 53, 23, 26, 54, 24],
+	[12, 45, 15, 28, 46, 16],
+
+	// 28
+	[3, 147, 117, 10, 148, 118],
+	[3, 73, 45, 23, 74, 46],
+	[4, 54, 24, 31, 55, 25],
+	[11, 45, 15, 31, 46, 16],
+
+	// 29
+	[7, 146, 116, 7, 147, 117],
+	[21, 73, 45, 7, 74, 46],
+	[1, 53, 23, 37, 54, 24],
+	[19, 45, 15, 26, 46, 16],
+
+	// 30
+	[5, 145, 115, 10, 146, 116],
+	[19, 75, 47, 10, 76, 48],
+	[15, 54, 24, 25, 55, 25],
+	[23, 45, 15, 25, 46, 16],
+
+	// 31
+	[13, 145, 115, 3, 146, 116],
+	[2, 74, 46, 29, 75, 47],
+	[42, 54, 24, 1, 55, 25],
+	[23, 45, 15, 28, 46, 16],
+
+	// 32
+	[17, 145, 115],
+	[10, 74, 46, 23, 75, 47],
+	[10, 54, 24, 35, 55, 25],
+	[19, 45, 15, 35, 46, 16],
+
+	// 33
+	[17, 145, 115, 1, 146, 116],
+	[14, 74, 46, 21, 75, 47],
+	[29, 54, 24, 19, 55, 25],
+	[11, 45, 15, 46, 46, 16],
+
+	// 34
+	[13, 145, 115, 6, 146, 116],
+	[14, 74, 46, 23, 75, 47],
+	[44, 54, 24, 7, 55, 25],
+	[59, 46, 16, 1, 47, 17],
+
+	// 35
+	[12, 151, 121, 7, 152, 122],
+	[12, 75, 47, 26, 76, 48],
+	[39, 54, 24, 14, 55, 25],
+	[22, 45, 15, 41, 46, 16],
+
+	// 36
+	[6, 151, 121, 14, 152, 122],
+	[6, 75, 47, 34, 76, 48],
+	[46, 54, 24, 10, 55, 25],
+	[2, 45, 15, 64, 46, 16],
+
+	// 37
+	[17, 152, 122, 4, 153, 123],
+	[29, 74, 46, 14, 75, 47],
+	[49, 54, 24, 10, 55, 25],
+	[24, 45, 15, 46, 46, 16],
+
+	// 38
+	[4, 152, 122, 18, 153, 123],
+	[13, 74, 46, 32, 75, 47],
+	[48, 54, 24, 14, 55, 25],
+	[42, 45, 15, 32, 46, 16],
+
+	// 39
+	[20, 147, 117, 4, 148, 118],
+	[40, 75, 47, 7, 76, 48],
+	[43, 54, 24, 22, 55, 25],
+	[10, 45, 15, 67, 46, 16],
+
+	// 40
+	[19, 148, 118, 6, 149, 119],
+	[18, 75, 47, 31, 76, 48],
+	[34, 54, 24, 34, 55, 25],
+	[20, 45, 15, 61, 46, 16]
+];
+
+QRRSBlock.getRSBlocks = function(typeNumber, errorCorrectLevel) {
+	
+	var rsBlock = QRRSBlock.getRsBlockTable(typeNumber, errorCorrectLevel);
+	
+	if (rsBlock === undefined) {
+		throw new Error("bad rs block @ typeNumber:" + typeNumber + "/errorCorrectLevel:" + errorCorrectLevel);
+	}
+
+	var length = rsBlock.length / 3;
+	
+	var list = [];
+	
+	for (var i = 0; i < length; i++) {
+
+		var count = rsBlock[i * 3 + 0];
+		var totalCount = rsBlock[i * 3 + 1];
+		var dataCount  = rsBlock[i * 3 + 2];
+
+		for (var j = 0; j < count; j++) {
+			list.push(new QRRSBlock(totalCount, dataCount) );	
+		}
+	}
+	
+	return list;
+};
+
+QRRSBlock.getRsBlockTable = function(typeNumber, errorCorrectLevel) {
+
+	switch(errorCorrectLevel) {
+	case QRErrorCorrectLevel.L :
+		return QRRSBlock.RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 0];
+	case QRErrorCorrectLevel.M :
+		return QRRSBlock.RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 1];
+	case QRErrorCorrectLevel.Q :
+		return QRRSBlock.RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 2];
+	case QRErrorCorrectLevel.H :
+		return QRRSBlock.RS_BLOCK_TABLE[(typeNumber - 1) * 4 + 3];
+	default :
+		return undefined;
+	}
+};
+
+module.exports = QRRSBlock;
+
+return module.exports;})();
+M['QRBitBuffer']=(function(){var module={exports:{}},exports=module.exports,require=R;
+function QRBitBuffer() {
+	this.buffer = [];
+	this.length = 0;
+}
+
+QRBitBuffer.prototype = {
+
+	get : function(index) {
+		var bufIndex = Math.floor(index / 8);
+		return ( (this.buffer[bufIndex] >>> (7 - index % 8) ) & 1) == 1;
+	},
+	
+	put : function(num, length) {
+		for (var i = 0; i < length; i++) {
+			this.putBit( ( (num >>> (length - i - 1) ) & 1) == 1);
+		}
+	},
+	
+	getLengthInBits : function() {
+		return this.length;
+	},
+	
+	putBit : function(bit) {
+	
+		var bufIndex = Math.floor(this.length / 8);
+		if (this.buffer.length <= bufIndex) {
+			this.buffer.push(0);
+		}
+	
+		if (bit) {
+			this.buffer[bufIndex] |= (0x80 >>> (this.length % 8) );
+		}
+	
+		this.length++;
+	}
+};
+
+module.exports = QRBitBuffer;
+
+return module.exports;})();
+M['QR8bitByte']=(function(){var module={exports:{}},exports=module.exports,require=R;
+var QRMode = require('./QRMode');
+
+function QR8bitByte(data) {
+	this.mode = QRMode.MODE_8BIT_BYTE;
+	this.data = data;
+}
+
+QR8bitByte.prototype = {
+
+	getLength : function() {
+		return this.data.length;
+	},
+	
+	write : function(buffer) {
+		for (var i = 0; i < this.data.length; i++) {
+			// not JIS ...
+			buffer.put(this.data.charCodeAt(i), 8);
+		}
+	}
+};
+
+module.exports = QR8bitByte;
+
+return module.exports;})();
+M['QRUtil']=(function(){var module={exports:{}},exports=module.exports,require=R;
+var QRMode = require('./QRMode');
+var QRPolynomial = require('./QRPolynomial');
+var QRMath = require('./QRMath');
+var QRMaskPattern = require('./QRMaskPattern');
+
+var QRUtil = {
+
+    PATTERN_POSITION_TABLE : [
+        [],
+        [6, 18],
+        [6, 22],
+        [6, 26],
+        [6, 30],
+        [6, 34],
+        [6, 22, 38],
+        [6, 24, 42],
+        [6, 26, 46],
+        [6, 28, 50],
+        [6, 30, 54],        
+        [6, 32, 58],
+        [6, 34, 62],
+        [6, 26, 46, 66],
+        [6, 26, 48, 70],
+        [6, 26, 50, 74],
+        [6, 30, 54, 78],
+        [6, 30, 56, 82],
+        [6, 30, 58, 86],
+        [6, 34, 62, 90],
+        [6, 28, 50, 72, 94],
+        [6, 26, 50, 74, 98],
+        [6, 30, 54, 78, 102],
+        [6, 28, 54, 80, 106],
+        [6, 32, 58, 84, 110],
+        [6, 30, 58, 86, 114],
+        [6, 34, 62, 90, 118],
+        [6, 26, 50, 74, 98, 122],
+        [6, 30, 54, 78, 102, 126],
+        [6, 26, 52, 78, 104, 130],
+        [6, 30, 56, 82, 108, 134],
+        [6, 34, 60, 86, 112, 138],
+        [6, 30, 58, 86, 114, 142],
+        [6, 34, 62, 90, 118, 146],
+        [6, 30, 54, 78, 102, 126, 150],
+        [6, 24, 50, 76, 102, 128, 154],
+        [6, 28, 54, 80, 106, 132, 158],
+        [6, 32, 58, 84, 110, 136, 162],
+        [6, 26, 54, 82, 110, 138, 166],
+        [6, 30, 58, 86, 114, 142, 170]
+    ],
+
+    G15 : (1 << 10) | (1 << 8) | (1 << 5) | (1 << 4) | (1 << 2) | (1 << 1) | (1 << 0),
+    G18 : (1 << 12) | (1 << 11) | (1 << 10) | (1 << 9) | (1 << 8) | (1 << 5) | (1 << 2) | (1 << 0),
+    G15_MASK : (1 << 14) | (1 << 12) | (1 << 10)    | (1 << 4) | (1 << 1),
+
+    getBCHTypeInfo : function(data) {
+        var d = data << 10;
+        while (QRUtil.getBCHDigit(d) - QRUtil.getBCHDigit(QRUtil.G15) >= 0) {
+            d ^= (QRUtil.G15 << (QRUtil.getBCHDigit(d) - QRUtil.getBCHDigit(QRUtil.G15) ) );    
+        }
+        return ( (data << 10) | d) ^ QRUtil.G15_MASK;
+    },
+
+    getBCHTypeNumber : function(data) {
+        var d = data << 12;
+        while (QRUtil.getBCHDigit(d) - QRUtil.getBCHDigit(QRUtil.G18) >= 0) {
+            d ^= (QRUtil.G18 << (QRUtil.getBCHDigit(d) - QRUtil.getBCHDigit(QRUtil.G18) ) );    
+        }
+        return (data << 12) | d;
+    },
+
+    getBCHDigit : function(data) {
+
+        var digit = 0;
+
+        while (data !== 0) {
+            digit++;
+            data >>>= 1;
+        }
+
+        return digit;
+    },
+
+    getPatternPosition : function(typeNumber) {
+        return QRUtil.PATTERN_POSITION_TABLE[typeNumber - 1];
+    },
+
+    getMask : function(maskPattern, i, j) {
+        
+        switch (maskPattern) {
+            
+        case QRMaskPattern.PATTERN000 : return (i + j) % 2 === 0;
+        case QRMaskPattern.PATTERN001 : return i % 2 === 0;
+        case QRMaskPattern.PATTERN010 : return j % 3 === 0;
+        case QRMaskPattern.PATTERN011 : return (i + j) % 3 === 0;
+        case QRMaskPattern.PATTERN100 : return (Math.floor(i / 2) + Math.floor(j / 3) ) % 2 === 0;
+        case QRMaskPattern.PATTERN101 : return (i * j) % 2 + (i * j) % 3 === 0;
+        case QRMaskPattern.PATTERN110 : return ( (i * j) % 2 + (i * j) % 3) % 2 === 0;
+        case QRMaskPattern.PATTERN111 : return ( (i * j) % 3 + (i + j) % 2) % 2 === 0;
+
+        default :
+            throw new Error("bad maskPattern:" + maskPattern);
+        }
+    },
+
+    getErrorCorrectPolynomial : function(errorCorrectLength) {
+
+        var a = new QRPolynomial([1], 0);
+
+        for (var i = 0; i < errorCorrectLength; i++) {
+            a = a.multiply(new QRPolynomial([1, QRMath.gexp(i)], 0) );
+        }
+
+        return a;
+    },
+
+    getLengthInBits : function(mode, type) {
+
+        if (1 <= type && type < 10) {
+
+            // 1 - 9
+
+            switch(mode) {
+            case QRMode.MODE_NUMBER     : return 10;
+            case QRMode.MODE_ALPHA_NUM  : return 9;
+            case QRMode.MODE_8BIT_BYTE  : return 8;
+            case QRMode.MODE_KANJI      : return 8;
+            default :
+                throw new Error("mode:" + mode);
+            }
+
+        } else if (type < 27) {
+
+            // 10 - 26
+
+            switch(mode) {
+            case QRMode.MODE_NUMBER     : return 12;
+            case QRMode.MODE_ALPHA_NUM  : return 11;
+            case QRMode.MODE_8BIT_BYTE  : return 16;
+            case QRMode.MODE_KANJI      : return 10;
+            default :
+                throw new Error("mode:" + mode);
+            }
+
+        } else if (type < 41) {
+
+            // 27 - 40
+
+            switch(mode) {
+            case QRMode.MODE_NUMBER     : return 14;
+            case QRMode.MODE_ALPHA_NUM  : return 13;
+            case QRMode.MODE_8BIT_BYTE  : return 16;
+            case QRMode.MODE_KANJI      : return 12;
+            default :
+                throw new Error("mode:" + mode);
+            }
+
+        } else {
+            throw new Error("type:" + type);
+        }
+    },
+
+    getLostPoint : function(qrCode) {
+        
+        var moduleCount = qrCode.getModuleCount();
+        var lostPoint = 0;
+        var row = 0; 
+        var col = 0;
+
+        
+        // LEVEL1
+        
+        for (row = 0; row < moduleCount; row++) {
+
+            for (col = 0; col < moduleCount; col++) {
+
+                var sameCount = 0;
+                var dark = qrCode.isDark(row, col);
+
+                for (var r = -1; r <= 1; r++) {
+
+                    if (row + r < 0 || moduleCount <= row + r) {
+                        continue;
+                    }
+
+                    for (var c = -1; c <= 1; c++) {
+
+                        if (col + c < 0 || moduleCount <= col + c) {
+                            continue;
+                        }
+
+                        if (r === 0 && c === 0) {
+                            continue;
+                        }
+
+                        if (dark === qrCode.isDark(row + r, col + c) ) {
+                            sameCount++;
+                        }
+                    }
+                }
+
+                if (sameCount > 5) {
+                    lostPoint += (3 + sameCount - 5);
+                }
+            }
+        }
+
+        // LEVEL2
+
+        for (row = 0; row < moduleCount - 1; row++) {
+            for (col = 0; col < moduleCount - 1; col++) {
+                var count = 0;
+                if (qrCode.isDark(row,     col    ) ) count++;
+                if (qrCode.isDark(row + 1, col    ) ) count++;
+                if (qrCode.isDark(row,     col + 1) ) count++;
+                if (qrCode.isDark(row + 1, col + 1) ) count++;
+                if (count === 0 || count === 4) {
+                    lostPoint += 3;
+                }
+            }
+        }
+
+        // LEVEL3
+
+        for (row = 0; row < moduleCount; row++) {
+            for (col = 0; col < moduleCount - 6; col++) {
+                if (qrCode.isDark(row, col) && 
+                        !qrCode.isDark(row, col + 1) && 
+                         qrCode.isDark(row, col + 2) && 
+                         qrCode.isDark(row, col + 3) && 
+                         qrCode.isDark(row, col + 4) && 
+                        !qrCode.isDark(row, col + 5) && 
+                         qrCode.isDark(row, col + 6) ) {
+                    lostPoint += 40;
+                }
+            }
+        }
+
+        for (col = 0; col < moduleCount; col++) {
+            for (row = 0; row < moduleCount - 6; row++) {
+                if (qrCode.isDark(row, col) &&
+                        !qrCode.isDark(row + 1, col) &&
+                         qrCode.isDark(row + 2, col) &&
+                         qrCode.isDark(row + 3, col) &&
+                         qrCode.isDark(row + 4, col) &&
+                        !qrCode.isDark(row + 5, col) &&
+                         qrCode.isDark(row + 6, col) ) {
+                    lostPoint += 40;
+                }
+            }
+        }
+
+        // LEVEL4
+        
+        var darkCount = 0;
+
+        for (col = 0; col < moduleCount; col++) {
+            for (row = 0; row < moduleCount; row++) {
+                if (qrCode.isDark(row, col) ) {
+                    darkCount++;
+                }
+            }
+        }
+        
+        var ratio = Math.abs(100 * darkCount / moduleCount / moduleCount - 50) / 5;
+        lostPoint += ratio * 10;
+
+        return lostPoint;       
+    }
+
+};
+
+module.exports = QRUtil;
+
+return module.exports;})();
+M['index']=(function(){var module={exports:{}},exports=module.exports,require=R;
+//---------------------------------------------------------------------
+// QRCode for JavaScript
+//
+// Copyright (c) 2009 Kazuhiko Arase
+//
+// URL: http://www.d-project.com/
+//
+// Licensed under the MIT license:
+//   http://www.opensource.org/licenses/mit-license.php
+//
+// The word "QR Code" is registered trademark of 
+// DENSO WAVE INCORPORATED
+//   http://www.denso-wave.com/qrcode/faqpatent-e.html
+//
+//---------------------------------------------------------------------
+// Modified to work in node for this project (and some refactoring)
+//---------------------------------------------------------------------
+
+var QR8bitByte = require('./QR8bitByte');
+var QRUtil = require('./QRUtil');
+var QRPolynomial = require('./QRPolynomial');
+var QRRSBlock = require('./QRRSBlock');
+var QRBitBuffer = require('./QRBitBuffer');
+
+function QRCode(typeNumber, errorCorrectLevel) {
+	this.typeNumber = typeNumber;
+	this.errorCorrectLevel = errorCorrectLevel;
+	this.modules = null;
+	this.moduleCount = 0;
+	this.dataCache = null;
+	this.dataList = [];
+}
+
+QRCode.prototype = {
+	
+	addData : function(data) {
+		var newData = new QR8bitByte(data);
+		this.dataList.push(newData);
+		this.dataCache = null;
+	},
+	
+	isDark : function(row, col) {
+		if (row < 0 || this.moduleCount <= row || col < 0 || this.moduleCount <= col) {
+			throw new Error(row + "," + col);
+		}
+		return this.modules[row][col];
+	},
+
+	getModuleCount : function() {
+		return this.moduleCount;
+	},
+	
+	make : function() {
+		// Calculate automatically typeNumber if provided is < 1
+		if (this.typeNumber < 1 ){
+			var typeNumber = 1;
+			for (typeNumber = 1; typeNumber < 40; typeNumber++) {
+				var rsBlocks = QRRSBlock.getRSBlocks(typeNumber, this.errorCorrectLevel);
+
+				var buffer = new QRBitBuffer();
+				var totalDataCount = 0;
+				for (var i = 0; i < rsBlocks.length; i++) {
+					totalDataCount += rsBlocks[i].dataCount;
+				}
+
+				for (var x = 0; x < this.dataList.length; x++) {
+					var data = this.dataList[x];
+					buffer.put(data.mode, 4);
+					buffer.put(data.getLength(), QRUtil.getLengthInBits(data.mode, typeNumber) );
+					data.write(buffer);
+				}
+				if (buffer.getLengthInBits() <= totalDataCount * 8)
+					break;
+			}
+			this.typeNumber = typeNumber;
+		}
+		this.makeImpl(false, this.getBestMaskPattern() );
+	},
+	
+	makeImpl : function(test, maskPattern) {
+		
+		this.moduleCount = this.typeNumber * 4 + 17;
+		this.modules = new Array(this.moduleCount);
+		
+		for (var row = 0; row < this.moduleCount; row++) {
+			
+			this.modules[row] = new Array(this.moduleCount);
+			
+			for (var col = 0; col < this.moduleCount; col++) {
+				this.modules[row][col] = null;//(col + row) % 3;
+			}
+		}
+	
+		this.setupPositionProbePattern(0, 0);
+		this.setupPositionProbePattern(this.moduleCount - 7, 0);
+		this.setupPositionProbePattern(0, this.moduleCount - 7);
+		this.setupPositionAdjustPattern();
+		this.setupTimingPattern();
+		this.setupTypeInfo(test, maskPattern);
+		
+		if (this.typeNumber >= 7) {
+			this.setupTypeNumber(test);
+		}
+	
+		if (this.dataCache === null) {
+			this.dataCache = QRCode.createData(this.typeNumber, this.errorCorrectLevel, this.dataList);
+		}
+	
+		this.mapData(this.dataCache, maskPattern);
+	},
+
+	setupPositionProbePattern : function(row, col)  {
+		
+		for (var r = -1; r <= 7; r++) {
+			
+			if (row + r <= -1 || this.moduleCount <= row + r) continue;
+			
+			for (var c = -1; c <= 7; c++) {
+				
+				if (col + c <= -1 || this.moduleCount <= col + c) continue;
+				
+				if ( (0 <= r && r <= 6 && (c === 0 || c === 6) ) || 
+                     (0 <= c && c <= 6 && (r === 0 || r === 6) ) || 
+                     (2 <= r && r <= 4 && 2 <= c && c <= 4) ) {
+					this.modules[row + r][col + c] = true;
+				} else {
+					this.modules[row + r][col + c] = false;
+				}
+			}		
+		}		
+	},
+	
+	getBestMaskPattern : function() {
+	
+		var minLostPoint = 0;
+		var pattern = 0;
+	
+		for (var i = 0; i < 8; i++) {
+			
+			this.makeImpl(true, i);
+	
+			var lostPoint = QRUtil.getLostPoint(this);
+	
+			if (i === 0 || minLostPoint >  lostPoint) {
+				minLostPoint = lostPoint;
+				pattern = i;
+			}
+		}
+	
+		return pattern;
+	},
+	
+	createMovieClip : function(target_mc, instance_name, depth) {
+	
+		var qr_mc = target_mc.createEmptyMovieClip(instance_name, depth);
+		var cs = 1;
+	
+		this.make();
+
+		for (var row = 0; row < this.modules.length; row++) {
+			
+			var y = row * cs;
+			
+			for (var col = 0; col < this.modules[row].length; col++) {
+	
+				var x = col * cs;
+				var dark = this.modules[row][col];
+			
+				if (dark) {
+					qr_mc.beginFill(0, 100);
+					qr_mc.moveTo(x, y);
+					qr_mc.lineTo(x + cs, y);
+					qr_mc.lineTo(x + cs, y + cs);
+					qr_mc.lineTo(x, y + cs);
+					qr_mc.endFill();
+				}
+			}
+		}
+		
+		return qr_mc;
+	},
+
+	setupTimingPattern : function() {
+		
+		for (var r = 8; r < this.moduleCount - 8; r++) {
+			if (this.modules[r][6] !== null) {
+				continue;
+			}
+			this.modules[r][6] = (r % 2 === 0);
+		}
+	
+		for (var c = 8; c < this.moduleCount - 8; c++) {
+			if (this.modules[6][c] !== null) {
+				continue;
+			}
+			this.modules[6][c] = (c % 2 === 0);
+		}
+	},
+	
+	setupPositionAdjustPattern : function() {
+	
+		var pos = QRUtil.getPatternPosition(this.typeNumber);
+		
+		for (var i = 0; i < pos.length; i++) {
+		
+			for (var j = 0; j < pos.length; j++) {
+			
+				var row = pos[i];
+				var col = pos[j];
+				
+				if (this.modules[row][col] !== null) {
+					continue;
+				}
+				
+				for (var r = -2; r <= 2; r++) {
+				
+					for (var c = -2; c <= 2; c++) {
+					
+						if (Math.abs(r) === 2 || 
+                            Math.abs(c) === 2 ||
+                            (r === 0 && c === 0) ) {
+							this.modules[row + r][col + c] = true;
+						} else {
+							this.modules[row + r][col + c] = false;
+						}
+					}
+				}
+			}
+		}
+	},
+	
+	setupTypeNumber : function(test) {
+	
+		var bits = QRUtil.getBCHTypeNumber(this.typeNumber);
+        var mod;
+	
+		for (var i = 0; i < 18; i++) {
+			mod = (!test && ( (bits >> i) & 1) === 1);
+			this.modules[Math.floor(i / 3)][i % 3 + this.moduleCount - 8 - 3] = mod;
+		}
+	
+		for (var x = 0; x < 18; x++) {
+			mod = (!test && ( (bits >> x) & 1) === 1);
+			this.modules[x % 3 + this.moduleCount - 8 - 3][Math.floor(x / 3)] = mod;
+		}
+	},
+	
+	setupTypeInfo : function(test, maskPattern) {
+	
+		var data = (this.errorCorrectLevel << 3) | maskPattern;
+		var bits = QRUtil.getBCHTypeInfo(data);
+        var mod;
+	
+		// vertical		
+		for (var v = 0; v < 15; v++) {
+	
+			mod = (!test && ( (bits >> v) & 1) === 1);
+	
+			if (v < 6) {
+				this.modules[v][8] = mod;
+			} else if (v < 8) {
+				this.modules[v + 1][8] = mod;
+			} else {
+				this.modules[this.moduleCount - 15 + v][8] = mod;
+			}
+		}
+	
+		// horizontal
+		for (var h = 0; h < 15; h++) {
+	
+			mod = (!test && ( (bits >> h) & 1) === 1);
+			
+			if (h < 8) {
+				this.modules[8][this.moduleCount - h - 1] = mod;
+			} else if (h < 9) {
+				this.modules[8][15 - h - 1 + 1] = mod;
+			} else {
+				this.modules[8][15 - h - 1] = mod;
+			}
+		}
+	
+		// fixed module
+		this.modules[this.moduleCount - 8][8] = (!test);
+	
+	},
+	
+	mapData : function(data, maskPattern) {
+		
+		var inc = -1;
+		var row = this.moduleCount - 1;
+		var bitIndex = 7;
+		var byteIndex = 0;
+		
+		for (var col = this.moduleCount - 1; col > 0; col -= 2) {
+	
+			if (col === 6) col--;
+	
+			while (true) {
+	
+				for (var c = 0; c < 2; c++) {
+					
+					if (this.modules[row][col - c] === null) {
+						
+						var dark = false;
+	
+						if (byteIndex < data.length) {
+							dark = ( ( (data[byteIndex] >>> bitIndex) & 1) === 1);
+						}
+	
+						var mask = QRUtil.getMask(maskPattern, row, col - c);
+	
+						if (mask) {
+							dark = !dark;
+						}
+						
+						this.modules[row][col - c] = dark;
+						bitIndex--;
+	
+						if (bitIndex === -1) {
+							byteIndex++;
+							bitIndex = 7;
+						}
+					}
+				}
+								
+				row += inc;
+	
+				if (row < 0 || this.moduleCount <= row) {
+					row -= inc;
+					inc = -inc;
+					break;
+				}
+			}
+		}
+		
+	}
+
+};
+
+QRCode.PAD0 = 0xEC;
+QRCode.PAD1 = 0x11;
+
+QRCode.createData = function(typeNumber, errorCorrectLevel, dataList) {
+	
+	var rsBlocks = QRRSBlock.getRSBlocks(typeNumber, errorCorrectLevel);
+	
+	var buffer = new QRBitBuffer();
+	
+	for (var i = 0; i < dataList.length; i++) {
+		var data = dataList[i];
+		buffer.put(data.mode, 4);
+		buffer.put(data.getLength(), QRUtil.getLengthInBits(data.mode, typeNumber) );
+		data.write(buffer);
+	}
+
+	// calc num max data.
+	var totalDataCount = 0;
+	for (var x = 0; x < rsBlocks.length; x++) {
+		totalDataCount += rsBlocks[x].dataCount;
+	}
+
+	if (buffer.getLengthInBits() > totalDataCount * 8) {
+		throw new Error("code length overflow. (" + 
+            buffer.getLengthInBits() + 
+            ">" +  
+            totalDataCount * 8 + 
+            ")");
+	}
+
+	// end code
+	if (buffer.getLengthInBits() + 4 <= totalDataCount * 8) {
+		buffer.put(0, 4);
+	}
+
+	// padding
+	while (buffer.getLengthInBits() % 8 !== 0) {
+		buffer.putBit(false);
+	}
+
+	// padding
+	while (true) {
+		
+		if (buffer.getLengthInBits() >= totalDataCount * 8) {
+			break;
+		}
+		buffer.put(QRCode.PAD0, 8);
+		
+		if (buffer.getLengthInBits() >= totalDataCount * 8) {
+			break;
+		}
+		buffer.put(QRCode.PAD1, 8);
+	}
+
+	return QRCode.createBytes(buffer, rsBlocks);
+};
+
+QRCode.createBytes = function(buffer, rsBlocks) {
+
+	var offset = 0;
+	
+	var maxDcCount = 0;
+	var maxEcCount = 0;
+	
+	var dcdata = new Array(rsBlocks.length);
+	var ecdata = new Array(rsBlocks.length);
+	
+	for (var r = 0; r < rsBlocks.length; r++) {
+
+		var dcCount = rsBlocks[r].dataCount;
+		var ecCount = rsBlocks[r].totalCount - dcCount;
+
+		maxDcCount = Math.max(maxDcCount, dcCount);
+		maxEcCount = Math.max(maxEcCount, ecCount);
+		
+		dcdata[r] = new Array(dcCount);
+		
+		for (var i = 0; i < dcdata[r].length; i++) {
+			dcdata[r][i] = 0xff & buffer.buffer[i + offset];
+		}
+		offset += dcCount;
+		
+		var rsPoly = QRUtil.getErrorCorrectPolynomial(ecCount);
+		var rawPoly = new QRPolynomial(dcdata[r], rsPoly.getLength() - 1);
+
+		var modPoly = rawPoly.mod(rsPoly);
+		ecdata[r] = new Array(rsPoly.getLength() - 1);
+		for (var x = 0; x < ecdata[r].length; x++) {
+            var modIndex = x + modPoly.getLength() - ecdata[r].length;
+			ecdata[r][x] = (modIndex >= 0)? modPoly.get(modIndex) : 0;
+		}
+
+	}
+	
+	var totalCodeCount = 0;
+	for (var y = 0; y < rsBlocks.length; y++) {
+		totalCodeCount += rsBlocks[y].totalCount;
+	}
+
+	var data = new Array(totalCodeCount);
+	var index = 0;
+
+	for (var z = 0; z < maxDcCount; z++) {
+		for (var s = 0; s < rsBlocks.length; s++) {
+			if (z < dcdata[s].length) {
+				data[index++] = dcdata[s][z];
+			}
+		}
+	}
+
+	for (var xx = 0; xx < maxEcCount; xx++) {
+		for (var t = 0; t < rsBlocks.length; t++) {
+			if (xx < ecdata[t].length) {
+				data[index++] = ecdata[t][xx];
+			}
+		}
+	}
+
+	return data;
+
+};
+
+module.exports = QRCode;
+
+return module.exports;})();
+var Q=M['index'],L=M['QRErrorCorrectLevel'];return function(text,lvl){var q=new Q(-1,L[lvl||'M']);q.addData(text);q.make();return q;};})();
+const QRST = HUB && HUB.store ? HUB.store('qr') : null;
+const qrTok = () => [...crypto.getRandomValues(new Uint8Array(15))].map(x => 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'[x % 56]).join('');
+async function qrOf(sn) { if (!QRST) return null; const all = await QRST.all() || {}; for (const [k, v] of Object.entries(all)) if (v && v.sn === sn && !v.off) return [k, v]; return null; }
+const qrRecs = u => recsOf(u.k);
+async function qrRefresh(u, btn, quiet) { const blob = await dosyaPdf(u, btn || document.createElement('button'), true); if (!blob) return null;
+  const cur = await qrOf(u.sn), tok = cur ? cur[0] : qrTok(), bid = await QRST.blobPut(blob, 'application/pdf');
+  /* formlar aynı PDF'in içinde: web sayfasındaki kısayol PDF'in o sayfasına gider */
+  const D = dosyaOf(u), PGS = dosyaPdf.pages || [], forms = [];
+  for (const st of D.steps) { const r = st.r; if (!r) continue; const pp = PGS.find(x => x.rid === r.id); if (!pp) continue; forms.push({ rid: r.id, code: st.f.code, tr: st.f.tr, res: effRes(r).t, date: r.end || r.start || 0, by: r.endBy || r.by || '', page: pp.page }); }
+  /* her form ayrıca tek başına PDF (telefonlar PDF içindeki sayfaya atlamayı desteklemiyor) */
+  try { const L = window.PDFLib, src = await L.PDFDocument.load(await blob.arrayBuffer()), N = src.getPageCount(), st = forms.map(f => f.page).concat([N + 1]);
+    for (let i = 0; i < forms.length; i++) { const d = await L.PDFDocument.create(), idx = []; for (let k = st[i] - 1; k < Math.min(st[i + 1] - 1, N); k++) idx.push(k); (await d.copyPages(src, idx)).forEach(pg => d.addPage(pg)); forms[i].blob = await QRST.blobPut(new Blob([await d.save()], { type: 'application/pdf' }), 'application/pdf'); } } catch (e) { console.warn('form pdf', e); }
+  for (const x of (cur && cur[1].forms) || []) if (x.blob && QRST.blobDel) QRST.blobDel(x.blob);
+  const steps = D.steps.map(st => ({ code: st.f.code, tr: st.f.tr, t: st.e.t, c: st.e.c }));
+  await QRST.put(tok, { v: 2, sn: u.sn, pr: u.pr, mo: u.mo, blob: bid, at: Date.now(), by: ME().name || '', forms, steps, durum: D.ready ? 'Sevke uygun' : D.red ? 'Red var' : D.steps.filter(s => s.e.k === 'kabul' || s.e.k === 'eksik').length + ' / ' + D.steps.length + ' adım tamam' + (D.po ? ' · ' + D.po + ' açık punch' : '') });
+  if (cur && cur[1].blob && cur[1].blob !== bid && QRST.blobDel) QRST.blobDel(cur[1].blob);
+  if (!quiet) qrInfo(u); return tok; }
+function qrSvg(text) { const q = window.TMSQR(text, 'M'), n = q.getModuleCount(), m = 2; let d = ''; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c + m} ${r + m}h1v1h-1z`; return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n + 2 * m} ${n + 2 * m}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000"/></svg>`; }
+async function qrPrint(u, btn) { const old = btn.textContent; btn.disabled = true; btn.textContent = 'QR hazırlanıyor…';
+  try { const tok = await qrRefresh(u, null, true); if (!tok) return; const url = parent.location.origin + '/q/' + tok;
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>QR ${esc(u.sn)}</title><style>@page{size:50mm 50mm;margin:0}html,body{margin:0;padding:0}body{width:50mm;height:50mm;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:Arial,Helvetica,sans-serif}.q{width:39mm;height:39mm}.q svg{width:100%;height:100%;display:block}.t{font-size:8pt;font-weight:700;margin-top:.6mm;line-height:1.05;text-align:center}.s{font-size:6pt;color:#000;text-align:center;max-width:46mm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}</style></head><body><div class="q">${qrSvg(url)}</div><div class="t">S/N ${esc(u.sn)}</div><div class="s">${esc(u.mo)} · ${esc(u.pr)} · TMS kalite dosyası</div></body></html>`;
+    let f = document.getElementById('qrPrintFr'); if (f) f.remove(); f = document.createElement('iframe'); f.id = 'qrPrintFr'; f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(f);
+    f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close(); setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { toast('Yazdırma açılamadı: ' + e.message); } }, 300);
+    qrInfo(u); toast('QR hazır: okutulunca bu cihazın kalite dosyası açılır (şifresiz, yalnız görüntüleme).');
+  } catch (e) { console.error(e); toast('QR oluşturulamadı: ' + e.message); } finally { btn.disabled = false; btn.textContent = old; } }
+/* cihaz dosyası açıldığında: QR'ı olan cihazın kaydı PDF'ten yeniyse PDF arka planda yenilenir (okutan hep güncel dosyayı görür) */
+async function qrInfo(u, auto) { const el = document.getElementById('qrInfo'); if (!el || !QRST) return; const cur = await qrOf(u.sn); if (!cur) { el.textContent = ''; return; }
+  const last = Math.max(0, ...qrRecs(u).map(r => r.upd || 0)), stale = last > cur[1].at || cur[1].v !== 2;
+  el.innerHTML = `▦ QR etiketi var · PDF ${new Date(cur[1].at).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })} tarihli${stale ? ' · <b>güncelleniyor…</b>' : ''} · <a href="${esc(parent.location.origin + '/q/' + cur[0])}" target="_blank" rel="noopener">QR sayfasını aç</a>`;
+  if (stale && auto && canEdit() && !qrInfo.busy) { qrInfo.busy = true; try { await qrRefresh(u, null, true); } catch (e) {} qrInfo.busy = false; qrInfo(u); } }
+async function dosyaPdf(u, btn, ret) { if (!window.PDFW || !window.PDFLib) { toast('PDF kütüphanesi yüklenemedi.'); return; }
+  const old = btn.textContent; btn.disabled = true; btn.textContent = 'PDF hazırlanıyor…';
+  try { if (window.TMS_loadArial) { try { await window.TMS_loadArial(); } catch (e) {} }
+    const D = dosyaOf(u), ax = atexOf(u.mo), w = await window.PDFW.create({ title: 'Kalite dosyası ' + u.sn }); w.page(false);
+    const H1 = t => { w.ensure(40); w.text(t, { size: 13, bold: true, color: '0B2545' }); w.gap(4); };
+    const pgNo = () => w.doc.getPageCount() - 1, CW = [{ w: 0.5 }, { w: 3.4 }, { w: 1.9 }, { w: 2.1 }, { w: 1.5 }, { w: 1.2 }];
+    w.text('TMS · Kalite Dosyası', { size: 18, bold: true, color: '0B2545' }); w.gap(4);
+    w.text(`Proje ${u.pr} · ${u.mo} · Seri no ${u.sn}${ax.atex ? ' · ATEX' + (ax.zone ? ' Zone ' + ax.zone : '') : ''}`, { size: 11 }); w.gap(2);
+    w.text(`Durum: ${D.ready ? 'Sevke uygun' : D.red ? 'Red var' : D.steps.filter(s => s.e.k === 'kabul' || s.e.k === 'eksik').length + ' / ' + D.steps.length + ' adım tamam' + (D.po ? ', ' + D.po + ' açık punch' : '')} · Hazırlanma: ${dTR(Date.now())} ${hm(Date.now())} · ${ME().name || ''}`, { size: 9.5, color: '55606B' }); w.gap(10);
+    H1('1. Proses rotası'); w.text('Doldurulan formun satırına dokunun: formun tamamının olduğu sayfaya gider.', { size: 8.5, color: '55606B' }); w.gap(4);
+    await w.table(CW, [['#', 'Form', 'Sonuç', 'Tarih', 'Personel', 'Form']], { head: 1, size: 8.6 });
+    const links = [], forms = D.steps.filter(s => s.r && (s.r.status === 'done' || Object.keys(s.r.ans || {}).length));
+    for (let i = 0; i < D.steps.length; i++) { const s = D.steps[i], fi = forms.indexOf(s); w.ensure(26); const p0 = pgNo(), y0 = w.y;
+      await w.table(CW, [[String(i + 1), s.f.code + ' ' + s.f.tr, { t: s.e.t, b: true, color: s.e.c === 'ok' ? '1A7F37' : s.e.c === 'bad' ? 'B42318' : s.e.c === 'warn' ? '946200' : '445566' }, s.r ? dTR(s.r.start) + ' ' + hm(s.r.start) + (s.r.end ? '–' + hm(s.r.end) : '') : '—', s.r ? (s.r.endBy || s.r.by || '') : '', { t: fi >= 0 ? 'Formu aç' : '', b: true, align: 'center', color: '0B5C9E' }]], { size: 8.6 });
+      if (fi >= 0 && pgNo() === p0) links.push({ p: p0, y0, y1: w.y, fi }); }
+    w.gap(12);
+    /* punch'lar */
+    H1(`2. Punch'lar (${D.pms.length} · açık ${D.po})`);
+    if (!D.pms.length) w.text('Bu seri no için punch yok.', { size: 9 });
+    else { const rows = [['No', 'Açıklama', 'Birim', 'Durum', 'Önce', 'Sonra']];
+      for (const v of D.pms) { const o = pmSnOpen(v, u.sn), z = (v.sns || []).find(q => q.sn === u.sn) || {};
+        const b4 = []; for (const ref of (v.ph || []).slice(0, 2)) { const im = await pmImg(ref); if (im) b4.push(im); }
+        const af = []; for (const ref of ((z.phA || v.phAfter || []).slice(0, 2))) { const im = await pmImg(ref); if (im) af.push(im); }
+        rows.push([v.no || '', v.text || '', deptN(v.dept || ''), { t: o ? 'Açık' : 'Kapalı\n' + (z.cby || v.closedBy || '') + (z.act || v.action ? '\n' + (z.act || v.action) : ''), color: o ? '946200' : '1A7F37', b: true }, b4.length ? { imgs: b4, imgH: 60 } : '', af.length ? { imgs: af, imgH: 60 } : '']); }
+      await w.table([{ w: 0.8 }, { w: 3.6 }, { w: 1.2 }, { w: 1.5 }, { w: 1.8 }, { w: 1.8 }], rows, { head: 1, size: 8 }); }
+    /* doldurulan formların tamamı: her form yeni sayfada */
+    const fpages = [], AN = { ok: 'Kabul', red: 'Red', na: 'NA' };
+    for (let fi = 0; fi < forms.length; fi++) { const s = forms[fi], r = s.r, f = s.f, its = (r.qs || []).length ? (r.qs.map(id => allItems(f).find(x => x.id === id)).filter(Boolean)) : itemsFor(f, r);
+      w.page(false); fpages.push(pgNo()); const er = effRes(r);
+      w.text(`${3 + fi}. ${f.code} ${f.tr}`, { size: 14, bold: true, color: '0B2545' }); w.gap(2); if (f.en) { w.text(f.en, { size: 9, color: '55606B' }); w.gap(4); }
+      await w.table([{ w: 1.4 }, { w: 3 }, { w: 1.4 }, { w: 3 }], [
+        [{ t: 'Proje / model', b: true, fill: 'F0F4F8' }, u.pr + ' · ' + u.mo, { t: 'Seri no', b: true, fill: 'F0F4F8' }, u.sn],
+        [{ t: 'Başlangıç', b: true, fill: 'F0F4F8' }, (r.start ? dTR(r.start) + ' ' + hm(r.start) : '—') + (r.by ? ' · ' + r.by : ''), { t: 'Bitiş', b: true, fill: 'F0F4F8' }, (r.end ? dTR(r.end) + ' ' + hm(r.end) : 'devam ediyor') + (r.endBy ? ' · ' + r.endBy : '')],
+        [{ t: 'Sonuç', b: true, fill: 'F0F4F8' }, { t: er.t, b: true, color: er.c === 'ok' ? '1A7F37' : er.c === 'bad' ? 'B42318' : '946200' }, { t: 'Form rev.', b: true, fill: 'F0F4F8' }, String(r.rev || '')]], { size: 9 });
+      w.gap(6);
+      await w.table([{ w: 0.5 }, { w: 5.6 }, { w: 1.1 }, { w: 3.4 }], [['#', 'Kontrol maddesi', 'Sonuç', 'Değer / alet / red açıklaması']].concat(its.map((it, i) => { const vv = ((r.vals || {})[it.id] || []), a = (r.ans || {})[it.id] || '', x = (r.red || {})[it.id], tl = (r.tools || {})[it.id];
+        const val = [it.v ? it.v.map((q, j) => vv[j] ? q[1] + ' ' + vv[j] + (q[0] ? ' ' + q[0] : '') : '').filter(Boolean).join('; ') : '', tl ? 'Alet: TMS ' + tl.tms + ' (Klb ' + (tl.cal || '') + ')' : '', x ? [x.d ? deptN(x.d) : '', x.t || '', x.pm ? 'Punch ' + x.pm.no + (pmClosed(x.pm) ? ' (düzeltildi)' : ' (açık)') : ''].filter(Boolean).join(' · ') : ''].filter(Boolean).join('\n');
+        return [String(i + 1), it.tr + (it.en && it.en !== it.tr ? '\n' + it.en : ''), { t: AN[a] || '—', b: true, align: 'center', color: a === 'red' ? 'B42318' : a === 'ok' ? '1A7F37' : '445566' }, val]; })), { head: 1, size: 8.4 });
+      const nl = (r.notes || []).filter(x => String(x.t || '').trim()); if (nl.length) { w.gap(4); w.text('Notlar: ' + nl.map(x => (x.pm ? x.pm.no + ' – ' : '') + x.t).join(' · '), { size: 8.6, flow: true }); }
+      if ((r.miss || []).length) { w.gap(2); w.text('Eksik malzeme: ' + r.miss.map(x => x.m + (x.q ? ' × ' + x.q : '')).join(', '), { size: 8.6, flow: true }); }
+      w.gap(8); w.text(`Kontrol eden: ${r.endBy || r.by || '—'} · ${r.end ? dTR(r.end) + ' ' + hm(r.end) : ''}`, { size: 9, bold: true }); }
+    /* bağlantılar: rotadaki satır → formun sayfası; her form sayfasında “rotaya dön” */
+    const L = window.PDFLib, ctx = w.doc.context, PG = w.doc.getPages(), H = w.H, X0 = w.m, X1 = w.W - w.m;
+    const link = (pi, x0, yTop, x1, yBot, ti) => { const pg = PG[pi], a = ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Link', Rect: [x0, H - yBot, x1, H - yTop], Border: [0, 0, 0], Dest: [PG[ti].ref, 'XYZ', null, H, null] })); pg.node.addAnnot(a); };
+    for (const k of links) { const ti = fpages[k.fi]; if (ti == null) continue; link(k.p, X0, k.y0, X1, k.y1, ti); }
+    const N = w.doc.getPageCount(); for (let i = 0; i < N; i++) w.onPageN(i, ww => ww.text(`${u.pr} · ${u.sn} · Kalite dosyası · Sayfa ${i + 1} / ${N}`, { x: ww.m, y: ww.H - 22, size: 7.5, color: '8A94A0' }));
+    for (const pi of fpages) { w.onPageN(pi, ww => ww.text('Rotaya dön', { x: ww.W - ww.m - 70, y: ww.H - 22, size: 8, color: '0B5C9E', bold: true })); link(pi, X1 - 75, H - 30, X1, H - 12, 0); }
+    dosyaPdf.pages = forms.map((s, i) => ({ rid: s.r.id, page: (fpages[i] || 0) + 1 }));
+    const out = new Blob([await w.save()], { type: 'application/pdf' }), nm = `Kalite dosyasi ${u.pr} ${u.sn}.pdf`.replace(/[\\/:*?"<>|]/g, '_');
+    if (ret) return out; if (HUB && HUB.saveBlob) HUB.saveBlob(nm, out); toast('PDF indirildi: ' + nm);
+  } catch (e) { console.error(e); toast('PDF oluşturulamadı: ' + e.message); } finally { btn.disabled = false; btn.textContent = old; } }
+const PROCN = fid => (PROC.find(p => p[0] === fid) || [fid, FM[fid] ? FM[fid].proc : fid])[1];
+function viewRecs() {
+  const q = RQ.trim().toLocaleLowerCase('tr');
+  const L0 = Object.values(R).filter(r => !q || [r.pr, r.sn, r.mo, r.by].join(' ').toLocaleLowerCase('tr').includes(q));
+  const byP = {}; for (const r of L0) ((byP[r.pr] = byP[r.pr] || {})[r.sn] = byP[r.pr][r.sn] || []).push(r);
+  const P = Object.keys(byP).sort((a, b) => Math.max(...Object.values(byP[b]).flat().map(r => r.start || 0)) - Math.max(...Object.values(byP[a]).flat().map(r => r.start || 0)));
+  let h = `<div class="bar"><input id="rq" type="search" placeholder="Proje no, seri no, model veya personel ara" value="${esc(RQ)}" style="flex:1;min-width:240px"></div>`;
+  if (!P.length) return h + '<div class="empty">Kayıt yok.</div>';
+  return h + P.map(pr => { const S = byP[pr], open = OPENP[pr] || q || P.length < 4; const n = Object.values(S).flat().length;
+    return `<div class="card grp"><b style="cursor:pointer" data-proj="${esc(pr)}">${open ? '▾' : '▸'} Proje ${esc(pr)} <span class="mute">· ${Object.keys(S).length} cihaz · ${n} form</span></b>${open ? Object.keys(S).sort().map(sn => { const rs = S[sn].sort((a, b) => a.start - b.start);
+      return `<div style="margin:8px 0 4px 14px"><b>${esc(sn)}</b> <span class="mute">${esc(rs[0].mo)}</span><div class="recs" style="margin-top:4px">${rs.map(recBtn).join('')}</div></div>`; }).join('') : ''}</div>`; }).join('');
+}
+
+function viewForm() {
+  const r = CUR, f = FM[r.form], done = r.status === 'done', ro = done || !canEdit();
+  const its = itemsFor(f, r);
+  let h = `<div class="bar" style="margin-top:0"><button type="button" class="sm" data-act="back">${OV ? '✕ ' + L('Kapat', 'Close') : '← ' + L('Geri', 'Back')}</button><span class="sp"></span>
+    <div class="seg"><button type="button" class="sm ${LANG === 'tr' ? 'on na' : ''}" data-lang="tr">TR</button><button type="button" class="sm ${LANG === 'en' ? 'on na' : ''}" data-lang="en">EN</button></div>
+    ${TPL[f.code] ? '<button type="button" class="sm" data-act="xlsx">Excel</button>' : ''}${!ro ? `<button type="button" class="sm" data-act="prop">＋ ${L('Soru öner', 'Suggest question')}</button>` : ''}${done && isAdm() ? '<button type="button" class="sm" data-act="reopen">Yeniden aç</button>' : ''}${isAdm() ? '<button type="button" class="sm" data-act="del">Sil</button>' : ''}</div>
+    <h1>${esc(L(f.tr, f.en))}</h1><div class="sub">${f.code} · ${esc(L(UT[r.ut || 'dis'][0], UT[r.ut || 'dis'][1]))}</div>
+    <div class="card hdr"><div><span>${L('Proje no', 'Project no')}</span><b>${esc(r.pr)}</b></div><div><span>${L('Cihaz modeli', 'Device model')}</span><b>${esc(r.mo)}</b>${(r.atex ?? atexOf(r.mo).atex) ? ` <span class="pill acc">ATEX${(r.zone || atexOf(r.mo).zone) ? ' · Zone ' + esc(r.zone || atexOf(r.mo).zone) : ''}</span>` : ''}</div><div><span>${L('Seri no', 'Serial no')}</span><b>${esc(r.sn)}</b></div>
+    <div><span>${L('Ünite', 'Unit')}</span><b>${esc(L(UT[r.ut || 'dis'][0], UT[r.ut || 'dis'][1]))}</b></div><div><span>${L('Kontrol tarihi', 'Control date')}</span><b>${dTR(r.start)}</b></div>
+    <div><span>${L('Başlangıç', 'Start')}</span><b>${hm(r.start)}</b></div><div><span>${L('Bitiş', 'Finish')}</span><b>${done ? hm(r.end) : '—'}</b></div><div><span>${L('Kontrol personeli', 'Quality personnel')}</span><b>${esc(r.by)}</b></div></div>`;
+  const nA = its.filter(it => r.ans[it.id]).length;
+  h += `<div class="sub" style="margin:8px 0">${nA} / ${its.length} ${L('madde cevaplandı', 'items answered')}</div><div class="card" style="padding:4px 10px">${its.map((it, i) => { const v = r.ans[it.id] || '';
+    return `<div class="it ${!v && r.tried ? 'miss' : ''}"><div class="n">${i + 1}</div><div class="q"><div>${esc(LANG === 'en' ? it.en : it.tr)}${it.cq ? ' <span class="pill acc">eklenen soru</span>' : ''}</div>${it.v ? `<div class="vals">${it.v.map((w, j) => `<label>${esc(LANG === 'en' ? w[2] : w[1])} ${ro ? `<b>${esc(((r.vals || {})[it.id] || [])[j] || '—')}</b>` : `<input data-val="${it.id}" data-j="${j}" inputmode="${w[0] ? 'decimal' : 'text'}" value="${esc(((r.vals || {})[it.id] || [])[j] || '')}">`} ${esc(w[0])}</label>`).join('')}</div>${LIMDEF[it.id] ? (() => { const L0 = limOf(it.id), set = LIMDEF[it.id].filter(([k]) => fnum(L0[k]) != null), av = autoV(it, r);
+        return `<div class="mute" style="margin-top:4px">Kabul kriteri: ${set.length ? set.map(([k, n, u]) => esc(n) + ' ' + esc(L0[k]) + ' ' + u).join(' · ') + (CFG.lim && CFG.lim.ref ? ' <span>(' + esc(CFG.lim.ref) + ')</span>' : '') : '<b>belirlenmedi</b> (Ayarlar › Kabul kriterleri)'}</div>${av ? `<div style="margin-top:4px;font-weight:600;color:${av.res === 'red' ? '#b42318' : av.res === 'ok' ? '#1a7f37' : 'inherit'}">Otomatik karar: ${av.res === 'ok' ? 'Kabul' : av.res === 'red' ? 'Red' : '—'} <span class="mute" style="font-weight:400">${esc(av.why)}</span></div>` : ''}`; })() : ''}${toolSel(it, r, ro)}` : ''}</div>
+      <div class="seg">${[['ok', L('Kabul', 'OK')], ['red', L('Red', 'Reject')], ['na', L('U.D.', 'N/A')]].map(([k, n]) => `<button type="button" class="${v === k ? 'on ' + k : ''}" ${ro || (autoV(it, r) && k !== 'na') ? 'disabled' : ''} data-ans="${it.id}" data-v="${k}">${n}</button>`).join('')}</div>${v === 'red' ? (() => { const x = (r.red || {})[it.id] || {};
+        return `<div class="redp" style="grid-column:2/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 8px">${x.pm ? `${pmPill(x.pm)} <span class="mute">${esc(deptN(x.dept || 'Production'))}${x.t ? ' · ' + esc(x.t) : ''}${pmClosed(x.pm) ? ' · <b style="color:#1a7f37">Düzeltildi / yeniden kontrol edildi</b> ' + esc(pmWho(x.pm)) : ' · punch açık'}</span>` : ro ? '' : `<span class="mute">Red → punch:</span><select data-redd="${it.id}">${DEPTS.map(([k, t]) => `<option value="${k}" ${(x.dept || 'Production') === k ? 'selected' : ''}>${t}</option>`).join('')}</select><input data-redt="${it.id}" value="${esc(x.t || '')}" placeholder="Ne bulundu? (punch açıklaması)" style="flex:1;min-width:180px">`}</div>`; })() : ''}</div>`; }).join('') || `<div class="mute" style="padding:10px">${L('Bu model / ünite için soru işaretli değil (Ayarlar › Model matrisi).', 'No items for this model / unit.')}</div>`}</div>`;
+  h += `<h2>${L('Notlar (her not bir punch olur)', 'Notes (each note becomes a punch)')}</h2><div class="card">${(r.notes || []).map((n, i) => `<div class="note">${ro || n.pm ? `<div>${esc(n.t)}</div>` : `<textarea data-note="${i}" data-k="t" placeholder="${L('Not', 'Note')}">${esc(n.t)}</textarea>`}
+      ${ro || n.pm ? `<div class="mute">${esc(deptN(n.dept))}</div>` : `<select data-note="${i}" data-k="dept">${DEPTS.map(([k, t]) => `<option value="${k}" ${n.dept === k ? 'selected' : ''}>${t}</option>`).join('')}</select>`}
+      <div>${n.pm ? pmPill(n.pm) : ro ? '' : `<button type="button" class="sm" data-notedel="${i}">Sil</button>`}</div></div>`).join('') || `<div class="mute">${L('Not yok.', 'No notes.')}</div>`}
+    ${ro ? '' : `<button type="button" class="sm" data-act="noteAdd">+ ${L('Not ekle', 'Add note')}</button>`}</div>`;
+  h += `<h2>${L('Genel sonuç', 'Overall result')}</h2><div class="res">${RES.map(([k, t, e]) => `<button type="button" data-res="${k}" class="${r.res === k ? 'on' : ''}" ${ro ? 'disabled' : ''}>${esc(L(t, e))}</button>`).join('')}</div>
+    <div class="sub" style="margin-top:4px">Eksik kabul: malzeme eksik ama proses onaylandı. Seçilen her eksik malzeme bir punch olur.</div>`;
+  if (r.res === 'eksik') { const sel = Object.fromEntries((r.miss || []).map(x => [x.m, x]));
+    h += `<div class="card" style="margin-top:8px"><b>${L('Eksik malzemeler', 'Missing parts')}</b>${ro ? '' : `<div class="miss-l">${missList().map(m => `<label><input type="checkbox" data-miss="${esc(m)}" ${sel[m] ? 'checked' : ''} ${sel[m] && sel[m].pm ? 'disabled' : ''}>${esc(m)}</label>`).join('')}</div>`}
+      ${(r.miss || []).length ? `<table><thead><tr><th>Malzeme</th><th>Adet</th><th>Açıklama</th><th>Punch</th></tr></thead><tbody>${r.miss.map((x, i) => `<tr><td><b>${esc(x.m)}</b></td><td>${ro || x.pm ? esc(x.q || '') : `<input data-mi="${i}" data-k="q" value="${esc(x.q || '')}" style="width:70px" inputmode="numeric">`}</td><td>${ro || x.pm ? esc(x.n || '') : `<input data-mi="${i}" data-k="n" value="${esc(x.n || '')}" placeholder="model / ölçü / not" style="width:100%">`}</td><td>${x.pm ? pmPill(x.pm) : '—'}</td></tr>`).join('')}</tbody></table>` : ''}</div>`; }
+  if (!ro) h += `<div class="sticky"><button type="button" class="pri" data-act="done">✓ ${L('Tamamlandı', 'Completed')}</button><span class="mute">${L('Bitiş saati tamamlandığında yazılır; notlar ve eksikler punch olarak açılır. Tamamlanan formu yalnız yönetici değiştirebilir.', 'Finish time is set on completion.')}</span></div>`;
+  else if (done) h += `<div class="sticky"><span class="pill ${effRes(r).c}">${esc(effRes(r).t)}</span><span class="mute">${dTR(r.end)} ${hm(r.end)} · ${esc(r.by)}</span></div>`;
+  return h;
+}
+const deptN = k => (DEPTS.find(d => d[0] === k) || [k, k])[1];
+/* formdan açılan bütün punch'lar (notlar, red maddeler, eksik malzeme) */
+const pmLinks = r => [...(r.notes || []).map(n => n.pm), ...Object.values(r.red || {}).map(x => x.pm), ...(r.miss || []).map(x => x.pm)].filter(Boolean);
+const pmClosed = p => { const v = PM[p.id]; return !!(v && v.status === 'closed'); };
+const pmWho = p => { const v = PM[p.id]; if (!v) return ''; const z = (v.sns || [])[0] || {}; const a = ((PM['ap_ic_' + String(p.id).replace(/[^\w-]/g, '_')] || {}).u || {}); const q = (a[z.sn] || a._ || {}).q;
+  return [z.cby || v.closedBy ? 'kapatan ' + (z.cby || v.closedBy) : '', q && (q.by || q.name) ? 'onay ' + (q.by || q.name) : v.status === 'closed' ? 'kalite onayı bekliyor' : ''].filter(Boolean).join(' · '); };
+/* etkin sonuç: açık punch'ı olan form şartlı kabulde bekler; punch'lar kapanınca kabule geçer */
+function effRes(r) { if (r.status !== 'done') return { k: 'open', t: 'Devam ediyor', c: 'acc' }; const L0 = pmLinks(r), o = L0.filter(p => !pmClosed(p)).length;
+  if (r.res === 'red') return { k: 'red', t: 'Red', c: 'bad' }; if (o) return { k: 'sartli', t: 'Şartlı kabul · ' + o + ' açık punch', c: 'warn' };
+  if (r.res === 'sartli' && L0.length) return { k: 'kabul', t: 'Kabul (punch\'lar kapandı)', c: 'ok' }; return { k: r.res, t: RESN[r.res] ? RESN[r.res][1] : r.res, c: RESC[r.res] || '' }; }
+/* cihaz rotası: modelden; ATEX ise ATEX çeklistleri; formu olmayan adım görünmez */
+const ROUTE = ['mek', 'bor', 'pano', 'elk', 'atx', 'atxe', 'atxp', 'vak', 'dwe', 'yag', 'son', 'pak'];
+function routeOf(u) { const m = modelOf(u) || u.mx || '', ut = utOf(u), ax = atexOf(u.mo).atex, out = [];
+  const ids = [...ROUTE, ...FORMS.map(f => f.id).filter(id => !ROUTE.includes(id))];
+  for (const id of ids) { const f = FM[id]; if (!f) continue; if (f.c === 'atex' && !ax) continue; if (!m || !itemsFor(f, { model: m, ut, atex: ax }).length) continue; out.push(f); }
+  return out; }
+const pmPill = p => { const v = PM[p.id]; const st = v ? (v.status === 'closed' ? 'ok' : 'warn') : ''; return `<span class="pill ${st}">${esc(p.no || 'punch')}${v && v.status === 'closed' ? ' ✓' : ''}</span>`; };
+
+/* ---------- Ayarlar › Proses Kontrol ayarları ---------- */
+const cfgOf = code => Object.assign({ doc: (TPL[code] || {}).doc || code, rev: (TPL[code] || {}).rev || (code === 'FG-O-09.29' ? '0' : ''), date: (TPL[code] || {}).date || '' }, CFG[code] || {});
+function viewSet() {
+  const ed = isAdm(), pn = propN();
+  let h = `<h1>Proses Kontrol ayarları</h1><div class="sub">${ed ? '' : 'Yalnız yönetici değiştirebilir.'}</div><div class="tabs">${[['form', 'Form bilgileri'], ['sig', 'Personel imzaları'], ['q', 'Soru ekleme'], ['prop', 'Soru önergeleri'], ['mx', 'Model matrisi'], ['krit', 'Kabul kriterleri'], ['miss', 'Eksik malzeme listesi']].map(([k, n]) => `<button type="button" class="tab ${STAB === k ? 'on' : ''}" data-stab="${k}">${n}${k === 'prop' && pn ? `<span class="n">${pn}</span>` : ''}</button>`).join('')}</div>`;
+  if (STAB === 'form') h += `<div class="card tw"><p class="sub" style="margin-top:0">Excel çıktısının başlığındaki doküman no, revizyon no ve revizyon tarihi buradan gelir. Excel'in geri kalan biçimi orijinal formla aynıdır.</p><table><thead><tr><th>Form</th><th>Doküman no</th><th>Rev. no</th><th>Rev. tarihi</th></tr></thead><tbody>${[...new Set(FORMS.filter(f => TPL[f.code]).map(f => f.code))].map(code => { const f = FORMS.find(x => x.code === code), c = cfgOf(code);
+      return `<tr><td><b>${esc(f.tr)}</b><br><span class="mute">${code}</span></td><td><input data-cfg="${code}" data-k="doc" value="${esc(c.doc)}" ${ed ? '' : 'disabled'} style="width:130px"></td><td><input data-cfg="${code}" data-k="rev" value="${esc(c.rev)}" ${ed ? '' : 'disabled'} style="width:70px"></td><td><input type="date" data-cfg="${code}" data-k="date" value="${esc(c.date)}" ${ed ? '' : 'disabled'}></td></tr>`; }).join('')}</tbody></table></div>`;
+  if (STAB === 'krit') { const lim = CFG.lim || {};
+    h += `<div class="card tw"><p class="sub" style="margin-top:0">Ölçüm maddelerinde kararı program verir: girilen değer sınırı aşarsa madde kendiliğinden Red olur. Değerleri talimattan alın (ör. FG-O-09.13 Vakum ve Gaz Şarjı Talimatı). Boş bırakılan sınır kontrol edilmez. Ölçüm aleti kalibrasyon listesinden seçilir; süresi geçmiş alet seçilemez.</p>
+      <label class="mute">Referans (talimat / madde) <input data-limref="1" value="${esc(lim.ref || '')}" ${ed ? '' : 'disabled'} placeholder="ör. FG-O-09.13 md. 5" style="width:260px"></label>
+      <table style="margin-top:10px"><thead><tr><th>Madde</th><th>Kriter</th><th>Değer</th></tr></thead><tbody>${Object.entries(LIMDEF).map(([id, rows]) => rows.map(([k, n, u], i) => `<tr>${i ? '' : `<td rowspan="${rows.length}"><b>${id === 'vak5' ? 'Azot testi' : 'Vakum testi'}</b><br><span class="mute">FG-O-09.29</span></td>`}<td>${esc(n)}</td><td><input data-lim="${id}|${k}" inputmode="decimal" value="${esc((lim[id] || {})[k] || '')}" ${ed ? '' : 'disabled'} style="width:90px"> ${u}</td></tr>`).join('')).join('')}</tbody></table></div>`; }
+  if (STAB === 'sig') { const P = HUB && HUB.personnel ? HUB.personnel() : [];
+    h += `<div class="card tw"><p class="sub" style="margin-top:0">Formu tamamlayan personelin imzası Excel'in en altına, adıyla birlikte eklenir. İmzayı beyaz zeminde fotoğraf ya da tarama olarak yükleyin (PNG / JPG).</p><table><thead><tr><th>Personel</th><th>Unvan</th><th>İmza</th><th></th></tr></thead><tbody>${P.map(p => `<tr><td><b>${esc(p.name)}</b></td><td class="mute">${esc(p.title || '')}</td><td>${SIG[p.name] ? `<img class="sig" data-sigimg="${esc(SIG[p.name])}" alt="${esc(p.name)} imzası">` : '<span class="mute">yok</span>'}</td><td>${ed ? `<button type="button" class="sm" data-sigup="${esc(p.name)}">${SIG[p.name] ? 'Değiştir' : 'İmza yükle'}</button>${SIG[p.name] ? ` <button type="button" class="sm" data-sigdel="${esc(p.name)}">Kaldır</button>` : ''}` : ''}</td></tr>`).join('')}</tbody></table></div>`; }
+  if (STAB === 'q') h += FORMS.filter(f => PROC.some(p => p[0] === f.id) || f.foto).map(f => `<div class="card grp"><b>${esc(f.tr)}</b> <span class="mute">${f.code} · ${f.items.length} form maddesi</span>
+      ${(CQ[f.id] || []).map((q, i) => `<div class="note"><div>${esc(q.tr)}<br><span class="mute">${esc(q.en || '')}</span></div><div class="mute">${esc(q.by || '')} · ${dTR(q.at)}</div><div>${ed ? `<button type="button" class="sm" data-cqdel="${f.id}|${i}">Sil</button>` : ''}</div></div>`).join('') || '<div class="mute" style="margin:6px 0">Eklenen soru yok.</div>'}
+      ${ed ? `<div class="note"><input data-cqtr="${f.id}" placeholder="Soru (Türkçe)"><input data-cqen="${f.id}" placeholder="Question (English)"><button type="button" class="sm pri" data-cqadd="${f.id}">＋ Ekle</button></div>` : ''}</div>`).join('') + '<p class="sub">Eklenen soru varsayılan olarak bütün modellerde ve iç ünitede sorulur; Model matrisi sekmesinden düzeltin. Excel\'de form maddelerinin altına yeni satır olarak eklenir.</p>';
+  if (STAB === 'prop') { const L0 = Object.values(PROP).sort((a, b) => (a.status === 'wait' ? 0 : 1) - (b.status === 'wait' ? 0 : 1) || b.at - a.at);
+    h += L0.length ? `<div class="card tw"><table><thead><tr><th>Form</th><th>Önerilen soru</th><th>Öneren</th><th>Durum</th><th></th></tr></thead><tbody>${L0.map(p => `<tr><td>${esc(FM[p.form] ? FM[p.form].tr : p.form)}</td><td><b>${esc(p.tr)}</b>${p.en ? `<br><span class="mute">${esc(p.en)}</span>` : ''}${p.why ? `<br><span class="mute">Gerekçe: ${esc(p.why)}</span>` : ''}</td><td>${esc(p.by)}<br><span class="mute">${dTR(p.at)}</span></td><td>${p.status === 'wait' ? '<span class="pill warn">bekliyor</span>' : p.status === 'ok' ? '<span class="pill ok">eklendi</span>' : '<span class="pill bad">reddedildi</span>'}</td><td>${ed && p.status === 'wait' ? `<button type="button" class="sm pri" data-propok="${p.id}">Onayla, ekle</button> <button type="button" class="sm" data-propno="${p.id}">Reddet</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Soru önergesi yok. Personel formda "Soru öner" ile gönderir.</div>'; }
+  if (STAB === 'mx') { h += `<p class="sub">Satır: soru · Sütun: katalog modeli (dış ünite / tek cihaz) ve <b>IC</b> = iç ünite. İşaretli soru o modelde sorulur. İlk işaretler tahminidir. Plandaki/FAT'taki cihaz modellerinden yeni aileler (ör. FCU, GDTW) otomatik sütun olur; katalogdan eklenen ISCA/ISCW → SCU, ISA → ISAO, ISW → ISWO, diğerleri (Fancoil: GCW, GDTW, FCU dahil) → VP işaretleriyle başlar; kontrol edip düzeltin.</p>${ed ? `<div class="bar"><input id="mx-new" placeholder="Model ailesi ekle (ör. FCU)" style="width:200px"> <button class="btn" data-act="mxAdd">Sütun ekle</button></div>` : ''}<div class="card tw"><table class="mx"><thead><tr><th>No</th><th class="q">Soru</th>${PK_MODELS.map(m => `<th class="c">${m === 'IC' ? 'İç ünite' : m === 'FANCOIL' ? 'Fancoil' : m}</th>`).join('')}</tr></thead><tbody>`;
+    for (const f of FORMS.filter(f => !f.c)) { h += `<tr class="fh"><td colspan="${PK_MODELS.length + 2}">${f.code} · ${esc(f.tr)}</td></tr>`;
+      allItems(f).forEach((it, i) => { const on = mxOf(it); h += `<tr><td>${i + 1}</td><td class="q">${esc(LANG === 'en' ? it.en : it.tr)}${it.cq ? ' <span class="pill acc">eklenen</span>' : ''}${MX[it.id] ? ' <span class="pill acc">düzeltildi</span>' : ''}</td>${PK_MODELS.map(m => `<td class="c"><input type="checkbox" ${on.includes(m) ? 'checked' : ''} ${ed ? '' : 'disabled'} data-mx="${it.id}" data-m="${m}" aria-label="${m}"></td>`).join('')}</tr>`; }); }
+    h += `</tbody></table></div>${ed ? '<div class="bar"><button type="button" class="sm" data-act="mxReset">Bütün düzeltmeleri sil (tahmine dön)</button></div>' : ''}`; }
+  if (STAB === 'miss') h += `<div class="card"><p class="sub" style="margin-top:0">Eksik kabulde seçilecek malzemeler; her satır bir malzeme.</p><textarea id="missTx" rows="14" ${ed ? '' : 'disabled'}>${esc(missList().join('\n'))}</textarea>${ed ? '<div class="bar"><button type="button" class="sm pri" data-act="missSave">Listeyi kaydet</button></div>' : ''}</div>`;
+  return h;
+}
+async function sigThumbs() { if (!ST) return; for (const im of document.querySelectorAll('img[data-sigimg]')) { if (im.src) continue; try { im.src = await ST.blobUrl(im.dataset.sigimg); } catch (e) {} } }
+
+/* ---------- olaylar ---------- */
+document.addEventListener('input', e => { const t = e.target;
+  if (t.id === 'sq') { SQ = t.value.trim(); FOUND = undefined; UTSEL = ''; const exact = UNITS.find(u => u.sn === SQ); if (exact) { FOUND = exact; render(); const x = $('sq'); x.focus(); x.setSelectionRange(x.value.length, x.value.length); } return; }
+  if (t.id === 'dq') { const v = t.value.trim(); if (v !== DQ && (UNITS.some(u => u.sn === v) || Object.values(R).some(r => r.sn === v))) { DQ = v; render(); const x = $('dq'); if (x) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } } return; }
+  if (t.id === 'rq') { RQ = t.value; const p = t.selectionStart; render(); const x = $('rq'); x.focus(); x.setSelectionRange(p, p); return; }
+  if (!CUR || CUR.status === 'done') return; const r = CUR;
+  if (t.dataset.redt) { r.red = r.red || {}; r.red[t.dataset.redt] = Object.assign({}, r.red[t.dataset.redt], { t: t.value }); saveLater(); return; }
+  if (t.dataset.val) { r.vals = r.vals || {}; const a = (r.vals[t.dataset.val] = r.vals[t.dataset.val] || []); a[+t.dataset.j] = t.value;
+    const it = allItems(FM[r.form]).find(x => x.id === t.dataset.val), av = it && autoV(it, r);
+    if (av && r.ans[it.id] !== 'na') { const before = r.ans[it.id] || ''; if (av.res) r.ans[it.id] = av.res; else delete r.ans[it.id]; r.auto = r.auto || {}; r.auto[it.id] = av.why;
+      const p = t.selectionStart, id = t.dataset.val, j = t.dataset.j, sy = scrollY; render(); scrollTo(0, sy); const x = document.querySelector(`[data-val="${id}"][data-j="${j}"]`); if (x) { x.focus(); try { x.setSelectionRange(p, p); } catch (e) {} } }
+    saveLater(); }
+  else if (t.dataset.note != null) { r.notes[+t.dataset.note][t.dataset.k] = t.value; saveLater(); }
+  else if (t.dataset.mi != null) { r.miss[+t.dataset.mi][t.dataset.k] = t.value; saveLater(); } });
+document.addEventListener('keydown', e => { if (e.target.id === 'sq' && e.key === 'Enter') { e.preventDefault(); findSn(); } if (e.target.id === 'dq' && e.key === 'Enter') { e.preventDefault(); DQ = e.target.value.trim(); render(); } });
+document.addEventListener('change', e => { const t = e.target;
+  if (t.dataset.redd && CUR && CUR.status !== 'done') { const r = CUR; r.red = r.red || {}; r.red[t.dataset.redd] = Object.assign({}, r.red[t.dataset.redd], { dept: t.value }); saveRec(r); return; }
+  if (t.dataset.tool && CUR && CUR.status !== 'done') { const r = CUR, d = CAL && CAL[t.value]; r.tools = r.tools || {}; if (d && calOk(d)) r.tools[t.dataset.tool] = { id: t.value, tms: d.tmsNo, name: d.name || '', ser: d.serial || '', cal: d.calNo || '', nx: calNx(d) }; else delete r.tools[t.dataset.tool]; saveLater(); render(); return; }
+  if (t.dataset.act === 'model' && FOUND) { FOUND = Object.assign({}, FOUND, { mo2: t.value, mx: t.value }); render(); return; }
+  if ((t.dataset.lim || t.dataset.limref) && isAdm()) { const lim = JSON.parse(JSON.stringify(CFG.lim || {})); if (t.dataset.limref) lim.ref = t.value.trim(); else { const [id, k] = t.dataset.lim.split('|'); lim[id] = lim[id] || {}; const v = t.value.trim().replace(',', '.'); if (v && fnum(v) == null) { toast('Sayı girin.'); return; } lim[id][k] = v; } CFG = Object.assign({}, CFG, { lim }); put('cfg', CFG); toast('Kabul kriteri kaydedildi.'); return; }
+  if (t.dataset.cfg && isAdm()) { const c = Object.assign({}, CFG[t.dataset.cfg] || {}); c[t.dataset.k] = t.value.trim(); CFG[t.dataset.cfg] = c; put('cfg', CFG); toast('Kaydedildi.'); return; }
+  if (t.dataset.mx && isAdm()) { const id = t.dataset.mx, it = FORMS.flatMap(f => allItems(f)).find(x => x.id === id); let s = mxOf(it).slice(); if (t.checked) s.push(t.dataset.m); else s = s.filter(x => x !== t.dataset.m);
+    s = PK_MODELS.filter(m => s.includes(m)); if (s.join() === (it.m || []).join()) delete MX[id]; else MX[id] = s; put('mx', MX); render(); return; }
+  if (!CUR || CUR.status === 'done') return;
+  if (t.dataset.note != null && t.dataset.k === 'dept') { CUR.notes[+t.dataset.note].dept = t.value; saveRec(CUR); }
+  if (t.dataset.miss) { const m = t.dataset.miss; CUR.miss = CUR.miss || []; if (t.checked) CUR.miss.push({ m, q: '', n: '' }); else CUR.miss = CUR.miss.filter(x => x.m !== m || x.pm); saveRec(CUR); render(); } });
+let svT = 0; function saveLater() { clearTimeout(svT); svT = setTimeout(() => CUR && saveRec(CUR), 500); }
+function findSn() { const v = ($('sq') || {}).value || SQ; SQ = String(v).trim(); UTSEL = ''; FOUND = UNITS.find(u => u.sn === SQ) || UNITS.find(u => u.sn.endsWith(SQ) && SQ.length >= 4) || null; render(); }
+let sigFor = '';
+$('sigIn').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f || !sigFor || !ST) return;
+  try { const b = await shrinkSig(f); const id = await ST.blobPut(b); SIG = Object.assign({}, SIG, { [sigFor]: id }); put('sig', SIG); render(); sigThumbs(); toast(sigFor + ' imzası kaydedildi.'); } catch (x) { toast('İmza kaydedilemedi: ' + x.message); } };
+async function shrinkSig(f) { const bm = await createImageBitmap(f); const k = Math.min(1, 600 / bm.width, 220 / bm.height); const c = document.createElement('canvas'); c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bm, 0, 0, c.width, c.height); return await new Promise(r => c.toBlob(r, 'image/png')); }
+document.addEventListener('click', async e => { const t = e.target.closest('button,[data-proj]'); if (!t) return;
+  if (t.dataset.tab) { TAB = t.dataset.tab; FOUND = SQ ? FOUND : null; UTSEL = ''; render(); return; }
+  if (t.dataset.stab) { STAB = t.dataset.stab; render(); sigThumbs(); return; }
+  if (t.dataset.proj) { OPENP[t.dataset.proj] = !OPENP[t.dataset.proj]; render(); return; }
+  if (t.dataset.lang) { LANG = t.dataset.lang; try { localStorage.setItem('tms-pk-lang', LANG); } catch (x) {} render(); return; }
+  if (t.dataset.ut) { UTSEL = t.dataset.ut; render(); return; }
+  if (t.dataset.act === 'dfind') { const x = $('dq'); DQ = x ? x.value.trim() : DQ; render(); return; }
+  if (t.dataset.act === 'dcreate') { const u = unitOfSn(DQ); if (!u) return; FOUND = u; createRec(t.dataset.fid); return; }
+  if (t.dataset.act === 'dqr') { const u = unitOfSn(DQ); if (u) qrPrint(u, t); return; }
+  if (t.dataset.act === 'dpdf') { const u = unitOfSn(DQ); if (u) dosyaPdf(u, t); return; }
+  if (t.dataset.rec) { const r = R[t.dataset.rec]; if (!r) return; CUR = v29(r); render(); scrollTo(0, 0); return; }
+  if (t.dataset.sigup && isAdm()) { sigFor = t.dataset.sigup; $('sigIn').click(); return; }
+  if (t.dataset.sigdel && isAdm()) { const S = Object.assign({}, SIG); delete S[t.dataset.sigdel]; SIG = S; put('sig', SIG); render(); sigThumbs(); return; }
+  if (t.dataset.cqadd && isAdm()) { const fid = t.dataset.cqadd, tr = document.querySelector(`[data-cqtr="${fid}"]`).value.trim(), en = document.querySelector(`[data-cqen="${fid}"]`).value.trim(); if (!tr) { toast('Soruyu yazın.'); return; } addQ(fid, tr, en); render(); return; }
+  if (t.dataset.cqdel && isAdm()) { const [fid, i] = t.dataset.cqdel.split('|'); if (t.dataset.sure !== '1') { t.dataset.sure = '1'; t.textContent = 'Emin misiniz?'; return; } const L0 = (CQ[fid] || []).slice(); L0.splice(+i, 1); CQ = Object.assign({}, CQ, { [fid]: L0 }); put('cq', CQ); render(); return; }
+  if (t.dataset.propok && isAdm()) { const p = PROP[t.dataset.propok]; if (!p) return; addQ(p.form, p.tr, p.en, p.by); p.status = 'ok'; p.dec = { by: ME().name || '', at: Date.now() }; put('p:' + p.id, p); render(); toast('Soru eklendi.'); return; }
+  if (t.dataset.propno && isAdm()) { const p = PROP[t.dataset.propno]; if (!p) return; p.status = 'no'; p.dec = { by: ME().name || '', at: Date.now() }; put('p:' + p.id, p); render(); return; }
+  const act = t.dataset.act;
+  if (act === 'find') return findSn();
+  if (act === 'create') return createRec(t.dataset.fid);
+  if (act === 'missSave' && isAdm()) { MISS = $('missTx').value.split('\n').map(s => s.trim()).filter(Boolean); put('miss', MISS); toast('Liste kaydedildi.'); return; }
+  if (act === 'mxAdd' && isAdm()) { const v = (document.getElementById('mx-new').value || '').toUpperCase().replace(/[^A-Z0-9ÇĞİÖŞÜ]/g, ''); if (!v || PK_MODELS.includes(v) || ALIAS[v]) return; CFG = Object.assign({}, CFG, { mdl: [...(CFG.mdl || []), v] }); put('cfg', CFG); syncModels(); render(); return; }
+  if (act === 'mxReset' && isAdm()) { if (t.dataset.sure !== '1') { t.dataset.sure = '1'; t.textContent = 'Emin misiniz? Tekrar basın'; return; } MX = {}; put('mx', MX); render(); return; }
+  if (!CUR) return; const r = CUR;
+  if (act === 'back') { if (OV) return ovClose(); CUR = null; render(); return; }
+  if (act === 'xlsx') return exportX(r);
+  if (act === 'prop') return propose(r);
+  if (act === 'reopen' && isAdm()) { r.status = 'open'; r.end = null; r.reopened = (r.reopened || 0) + 1; saveRec(r); render(); return; }
+  if (act === 'del' && isAdm()) { if (t.dataset.sure !== '1') { t.dataset.sure = '1'; t.textContent = 'Emin misiniz?'; return; } delete R[r.id]; if (ST) ST.del('r:' + r.id); CUR = null; render(); toast('Form silindi (açılan punch\'lar duruyor).'); return; }
+  if (r.status === 'done' || !canEdit()) return;
+  if (t.dataset.ans) { r.ans[t.dataset.ans] = r.ans[t.dataset.ans] === t.dataset.v ? '' : t.dataset.v; saveRec(r); render(); return; }
+  if (t.dataset.res) { r.res = t.dataset.res; saveRec(r); render(); return; }
+  if (act === 'noteAdd') { r.notes = r.notes || []; r.notes.push({ t: '', dept: 'Production' }); saveRec(r); render(); const x = document.querySelectorAll('[data-note][data-k=t]'); if (x.length) x[x.length - 1].focus(); return; }
+  if (t.dataset.notedel != null) { r.notes.splice(+t.dataset.notedel, 1); saveRec(r); render(); return; }
+  if (act === 'done') return complete(r, t); });
+function addQ(fid, tr, en, by) { const L0 = (CQ[fid] || []).slice(); L0.push({ id: fid + 'q' + uid(), tr, en: en || tr, m: PK_MODELS.slice(), by: by || ME().name || '', at: Date.now() }); CQ = Object.assign({}, CQ, { [fid]: L0 }); put('cq', CQ); }
+function propose(r) { const bg = document.createElement('div'); bg.className = 'modal-bg';
+  bg.innerHTML = `<div class="modal"><h3>Soru önergesi · ${esc(FM[r.form].tr)}</h3><div class="sub">Önerdiğiniz soru yöneticiye gider; onaylanırsa formlara eklenir.</div>
+    <label>Soru (Türkçe)<textarea id="pTr" rows="3"></textarea></label><label>Question (English, isteğe bağlı)<textarea id="pEn" rows="2"></textarea></label><label>Gerekçe (isteğe bağlı)<input id="pWhy" style="width:100%"></label>
+    <div class="bar"><span class="sp"></span><button type="button" data-c="0">Vazgeç</button><button type="button" class="pri" data-c="1">Gönder</button></div></div>`;
+  bg.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; if (b.dataset.c === '1') { const tr = bg.querySelector('#pTr').value.trim(); if (!tr) { toast('Soruyu yazın.'); return; }
+      const p = { id: 'pp' + uid(), form: r.form, tr, en: bg.querySelector('#pEn').value.trim(), why: bg.querySelector('#pWhy').value.trim(), by: ME().name || '', at: Date.now(), status: 'wait', ref: r.id }; PROP[p.id] = p; put('p:' + p.id, p); toast('Soru önergesi yöneticiye gönderildi.'); }
+    bg.remove(); });
+  document.body.appendChild(bg); bg.querySelector('#pTr').focus(); }
+function atexBox(u, mm, ut) { const L3 = FORMS.filter(f => f.c === 'atex');
+  return `<div class="card" style="margin-top:12px;border-color:#e8662a"><b>ATEX çeklistleri</b> <span class="mute">cihaz ATEX olduğu için</span>${L3.map(f => { const ex = recsOf(u.k, f.id)[0];
+    return `<div class="bar" style="margin-top:8px;align-items:center"><span style="flex:1"><b>${esc(f.code)}</b> ${esc(L(f.tr, f.en))}</span>${ex ? `<button type="button" data-rec="${ex.id}">${ex.status === 'done' ? 'Kaydı aç' : 'Devam et'}</button>` : canAdd() ? `<button type="button" class="pri" data-act="create" data-fid="${f.id}" ${mm ? '' : 'disabled'}>＋ Oluştur</button>` : ''}</div>`; }).join('')}</div>`; }
+function createRec(fid) { const u = FOUND, f = FM[fid || TAB]; if (!u || !f || !canAdd()) return; UTSEL = utOf(u);
+  const m = modelOf(u) || u.mx || ''; if (!m || !itemsFor(f, { model: m, ut: UTSEL, atex: atexOf(u.mo).atex }).length) { toast('Bu form bu cihaz için kullanılmıyor.'); return; }
+  if (f.id === 'son' || f.id === 'pak') { const D = dosyaOf(u), bad = D.steps.filter(s => s.f.id !== f.id && (s.e.k === 'red')).length; if (D.po || bad) { toast('Kapı: ' + (D.po ? D.po + ' açık punch' : '') + (D.po && bad ? ' ve ' : '') + (bad ? bad + ' red form' : '') + ' varken ' + f.tr + ' başlatılamaz.'); return; } }
+  const r = { id: 'pk' + uid(), k: u.k, pr: u.pr, sn: u.sn, mo: u.mo, model: m, ...atexOf(u.mo), v29: 1, ut: UTSEL, form: f.id, rev: cfgOf(f.code).rev, lang: LANG, start: Date.now(), end: null, by: ME().name || '', ans: {}, vals: {}, notes: [], miss: [], res: '', status: 'open' };
+  saveRec(r); CUR = r; render(); scrollTo(0, 0); toast('Form başladı: ' + hm(r.start)); }
+async function complete(r, btn) {
+  const f = FM[r.form], its = itemsFor(f, r), miss = its.filter(it => !r.ans[it.id]);
+  if (miss.length) { r.tried = true; render(); toast(miss.length + ' madde cevaplanmadı.'); return; }
+  const needT = its.filter(it => it.v && r.ans[it.id] && r.ans[it.id] !== 'na' && LIMDEF[it.id] && !(r.tools || {})[it.id]);
+  if (needT.length && CAL && Object.keys(CAL).length) { toast('Ölçüm aleti seçilmedi: ' + needT.map(it => it.tr).join(', ') + '.'); return; }
+  if (r.res === 'kabul' && its.some(it => r.ans[it.id] === 'red')) { toast('Red verilen madde varken genel sonuç Kabul olamaz (punch kapanınca kendiliğinden kabule geçer). Şartlı kabul ya da Red seçin.'); return; }
+  if (!r.res) { toast('Genel sonucu seçin: Kabul / Şartlı kabul / Eksik kabul / Red.'); return; }
+  if (r.res === 'eksik' && !(r.miss || []).length) { toast('Eksik kabulde eksik malzemeyi seçin.'); return; }
+  r.notes = (r.notes || []).filter(n => String(n.t || '').trim());
+  if (!HUB || !HUB.pmAdd) { toast('Punch bağlantısı yok.'); return; }
+  btn.disabled = true; btn.textContent = 'Punch\'lar açılıyor…';
+  const base = { pr: r.pr, sn: r.sn, model: r.mo, by: ME().name || '', src: 'proses', ref: r.id, form: f.code };
+  try {
+    for (const n of r.notes) if (!n.pm) { const p = await HUB.pmAdd(Object.assign({}, base, { text: `[${f.code} ${f.tr}${r.ut === 'ic' ? ' – iç ünite' : ''}] ${n.t.trim()}`, dept: n.dept || 'Production' })); if (!p || p.err) throw new Error((p && p.err) || 'punch açılamadı'); n.pm = p; saveRec(r); }
+    for (const [i, it] of its.entries()) if (r.ans[it.id] === 'red') { r.red = r.red || {}; const x = r.red[it.id] = r.red[it.id] || {}; if (x.pm) continue;
+      const p = await HUB.pmAdd(Object.assign({}, base, { text: `[${f.code} ${f.tr}${r.ut === 'ic' ? ' – iç ünite' : ''}] Madde ${i + 1} red: ${it.tr}${x.t && x.t.trim() ? ' — ' + x.t.trim() : ''}`, dept: x.dept || 'Production' })); if (!p || p.err) throw new Error((p && p.err) || 'punch açılamadı'); x.pm = p; saveRec(r); }
+    if (r.res === 'eksik') for (const x of r.miss || []) if (!x.pm) { const p = await HUB.pmAdd(Object.assign({}, base, { text: `Eksik malzeme: ${x.m}${x.q ? ' (' + x.q + ' adet)' : ''}${x.n ? ' – ' + x.n : ''} [${f.code} eksik kabul]`, dept: 'Purchasing' })); if (!p || p.err) throw new Error((p && p.err) || 'punch açılamadı'); x.pm = p; saveRec(r); }
+  } catch (x) { btn.disabled = false; toast('Punch açılamadı: ' + x.message); render(); return; }
+  r.status = 'done'; r.end = Date.now(); r.endBy = ME().name || ''; r.qs = its.map(it => it.id); delete r.tried; saveRec(r); render();
+  const n = pmLinks(r).length;
+  toast('Form tamamlandı (' + hm(r.end) + ')' + (n ? ' · ' + n + ' punch açıldı' : ''));
+  if (OV) setTimeout(ovClose, 900);
+}
+
+/* ---------- Excel: orijinal form şablonu doldurulur (biçim aynı kalır) ---------- */
+const xE = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
+const cN = s => s.split('').reduce((a, c) => a * 26 + c.charCodeAt(0) - 64, 0);
+const cL = n => { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+const b64ToU8 = b => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
+function cellRe(ref) { return new RegExp(`<c r="${ref}"(?:\\s[^>]*?)?(?:/>|>[\\s\\S]*?</c>)`); }
+function setCell(x, ref, val, type) {
+  const m = ref.match(/^([A-Z]+)(\d+)$/), row = +m[2];
+  const old = x.match(cellRe(ref)); const s = old ? (old[0].match(/\ss="(\d+)"/) || [])[1] : null;
+  const sa = s ? ` s="${s}"` : '';
+  const nc = val == null || val === '' ? `<c r="${ref}"${sa}/>` : type === 'b' ? `<c r="${ref}"${sa} t="b"><v>${val ? 1 : 0}</v></c>` : type === 'n' ? `<c r="${ref}"${sa}><v>${val}</v></c>` : `<c r="${ref}"${sa} t="inlineStr"><is><t xml:space="preserve">${xE(val)}</t></is></c>`;
+  if (old) return x.replace(old[0], nc);
+  const rr = new RegExp(`<row r="${row}"([^>]*?)(/>|>([\\s\\S]*?)</row>)`); const rm = x.match(rr);
+  if (rm) { if (rm[2] === '/>') return x.replace(rm[0], `<row r="${row}"${rm[1]}>${nc}</row>`);
+    const inner = rm[3]; const cells = [...inner.matchAll(/<c r="([A-Z]+)\d+"/g)]; const after = cells.find(c => cN(c[1]) > cN(m[1]));
+    const ni = after ? inner.replace(after[0], nc + after[0]) : inner + nc; return x.replace(rm[0], `<row r="${row}"${rm[1]}>${ni}</row>`); }
+  const rows = [...x.matchAll(/<row r="(\d+)"/g)]; const nxt = rows.find(z => +z[1] > row);
+  const nr = `<row r="${row}">${nc}</row>`; return nxt ? x.replace(nxt[0], nr + nxt[0]) : x.replace('</sheetData>', nr + '</sheetData>');
+}
+const cellS = (x, ref) => { const o = x.match(cellRe(ref)); return o ? (o[0].match(/\ss="(\d+)"/) || [])[1] : null; };
+function shiftRows(x, from, n) {
+  const sh = r => (+r >= from ? +r + n : +r);
+  x = x.replace(/<row r="(\d+)"/g, (a, r) => `<row r="${sh(r)}"`).replace(/<c r="([A-Z]+)(\d+)"/g, (a, c, r) => `<c r="${c}${sh(r)}"`);
+  x = x.replace(/(<mergeCell ref=")([^"]+)(")/g, (a, p, ref, q) => p + ref.replace(/([A-Z]+)(\d+)/g, (b, c, r) => c + sh(r)) + q);
+  x = x.replace(/(sqref=")([^"]+)(")/g, (a, p, ref, q) => p + ref.replace(/([A-Z]+)(\d+)/g, (b, c, r) => c + sh(r)) + q);
+  x = x.replace(/(<dimension ref=")([^"]+)(")/, (a, p, ref, q) => p + ref.replace(/([A-Z]+)(\d+)/g, (b, c, r) => c + sh(r)) + q);
+  return x;
+}
+function rowXml(x, r) { const m = x.match(new RegExp(`<row r="${r}"[^>]*?(?:/>|>[\\s\\S]*?</row>)`)); return m ? m[0] : null; }
+function cloneRow(x, from, to) { const rx = rowXml(x, from); if (!rx) return x; let c = rx.replace(`<row r="${from}"`, `<row r="${to}"`).replace(new RegExp(`(<c r="[A-Z]+)${from}"`, 'g'), `$1${to}"`);
+  const rows = [...x.matchAll(/<row r="(\d+)"/g)]; const nxt = rows.find(z => +z[1] > to); return nxt ? x.replace(nxt[0], c + nxt[0]) : x.replace('</sheetData>', c + '</sheetData>'); }
+function addMerge(x, ref) { if (/<mergeCells count="\d+">/.test(x)) return x.replace(/<mergeCells count="(\d+)">/, (a, n) => `<mergeCells count="${+n + 1}"><mergeCell ref="${ref}"/>`);
+  return x.replace('</sheetData>', '</sheetData><mergeCells count="1"><mergeCell ref="' + ref + '"/></mergeCells>'); }
+const xlDate = s => { const d = new Date(s + 'T00:00:00Z'); return isNaN(d) ? null : Math.round(d.getTime() / 864e5 + 25569); };
+/* ---- kabul kriterleri (Ayarlar › Kabul kriterleri; değerler talimattan, ör. FG-O-09.13) ---- */
+const LIMDEF = { /* azot (vak5) sınırları şimdilik kaldırıldı – 29.11.2026 */ vak6: [['mic', 'Maks. vakum', 'micron'], ['rise', 'Maks. decay artışı', 'micron'], ['dk', 'Min. decay süresi', 'dk']] };
+const limOf = id => ((CFG.lim || {})[id]) || {};
+const fnum = v => { const n = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isNaN(n) ? null : n; };
+function autoV(it, r) { const L0 = limOf(it.id), vv = ((r.vals || {})[it.id]) || [], has = k => fnum(L0[k]) != null, F = []; let need = false, ok = true;
+  const chk = (cond, okTxt, badTxt) => { need = true; if (cond === null) { ok = null; return; } if (!cond) { ok = ok === null ? null : false; F.push(badTxt); } else F.push(okTxt); };
+  const f2 = n => String(Math.round(n * 100) / 100);
+  if (it.id === 'vak5') { const p0 = fnum(vv[1]), p1 = fnum(vv[3]), h = fnum(vv[4]);
+    if (has('p')) chk(p0 == null ? null : p0 >= fnum(L0.p), `başlangıç ${f2(p0)} ≥ ${L0.p} bar`, `başlangıç ${f2(p0)} < ${L0.p} bar`);
+    if (has('h')) chk(h == null ? null : h >= fnum(L0.h), `süre ${f2(h)} ≥ ${L0.h} h`, `süre ${f2(h)} < ${L0.h} h`);
+    if (has('dp')) { const d = p0 == null || p1 == null ? null : Math.abs(p1 - p0); chk(d == null ? null : d <= fnum(L0.dp), `ΔP ${d == null ? '' : f2(d)} ≤ ${L0.dp} bar`, `ΔP ${d == null ? '' : f2(d)} > ${L0.dp} bar`); } }
+  else if (it.id === 'vak6') { const m = fnum(vv[0]), a = fnum(vv[1]), dk = fnum(vv[2]);
+    if (has('mic')) chk(m == null ? null : m <= fnum(L0.mic), `vakum ${m} ≤ ${L0.mic} micron`, `vakum ${m} > ${L0.mic} micron`);
+    if (has('rise')) { const d = m == null || a == null ? null : a - m; chk(d == null ? null : d <= fnum(L0.rise), `artış ${d} ≤ ${L0.rise} micron`, `artış ${d} > ${L0.rise} micron`); }
+    if (has('dk')) chk(dk == null ? null : dk >= fnum(L0.dk), `decay ${dk} ≥ ${L0.dk} dk`, `decay ${dk} < ${L0.dk} dk`); }
+  if (!need) return null; if (ok === null) return { res: '', why: 'Değerler tamamlanınca karar verilecek' }; return { res: ok ? 'ok' : 'red', why: F.join(' · ') }; }
+/* ---- ölçüm aletleri: kalibrasyon listesinden (süresi geçmiş alet seçilemez) ---- */
+let CAL = null; async function loadCal() { try { const sv = window.parent && window.parent.TMSSRV; if (sv && await sv.ready()) { CAL = await sv.all('fat_calib') || {}; if (!busy()) render(); } } catch (e) { CAL = CAL || {}; } }
+const addD = (iso, n) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+const calNx = d => d.nextDate || (d.calDate ? addD(d.calDate, 365) : '');
+const calOk = d => { const nx = calNx(d); return !!nx && nx >= new Date().toISOString().slice(0, 10) && !/hurda|kay[ıi]p|ar[ıi]zal/i.test(d.status || ''); };
+function toolSel(it, r, ro) { const cur = (r.tools || {})[it.id]; if (ro) return cur ? `<div class="mute" style="margin-top:4px">Ölçüm aleti: <b>TMS ${esc(cur.tms)}</b> ${esc(cur.name || '')} · Klb ${esc(cur.cal || '')} · geçerlilik ${dTR(cur.nx)}</div>` : '';
+  if (CAL == null) return '<div class="mute" style="margin-top:4px">Kalibrasyon listesi yükleniyor…</div>';
+  const L0 = Object.entries(CAL).map(([id, d]) => Object.assign({ id }, d)).filter(d => d.tmsNo).sort((a, b) => (+a.tmsNo || 0) - (+b.tmsNo || 0));
+  if (!L0.length) return '<div class="mute" style="margin-top:4px">Kalibrasyon listesinde alet yok; ölçüm aleti seçilemiyor.</div>';
+  return `<label class="mute" style="display:block;margin-top:6px">Ölçüm aleti <select data-tool="${it.id}" style="max-width:100%"><option value="">— seçin —</option>${L0.map(d => { const ok = calOk(d); return `<option value="${esc(d.id)}" ${cur && cur.id === d.id ? 'selected' : ''} ${ok ? '' : 'disabled'}>TMS ${esc(d.tmsNo)} · ${esc(d.name || '')}${d.serial ? ' · ' + esc(d.serial) : ''} · ${ok ? 'geçerli ' + dTR(calNx(d)) : 'süresi geçmiş'}</option>`; }).join('')}</select></label>`; }
+const MARK = { ok: '✓', red: 'X', na: 'NA' };
+function putMark(x, col, row, a, k) { const st = cellS(x, 'A' + row); x = setCell(x, col + row, a === k ? MARK[k] : ''); if (st) x = x.replace(new RegExp(`<c r="${col}${row}"(?: s="\\d+")?`), `<c r="${col}${row}" s="${st}"`); return x; }
+function v29(r) { if (r.form === 'vak' && !r.v29 && r.vals) { const a = r.vals.vak5, b = r.vals.vak6; if (a && a.length <= 2) r.vals.vak5 = ['', a[0] || '', '', '', a[1] || '']; if (b && b.length === 3 && b[2] && !b.dk) r.vals.vak6 = [b[0] || '', b[1] || '', b[2] ? String(Math.round(parseFloat(String(b[2]).replace(',', '.')) * 60) || b[2]) : '']; } if (r.form === 'vak') r.v29 = 1; return r; }
+async function exportX(r, ret) { v29(r);
+  const f = FM[r.form], T = TPL[f.code]; if (!T) { if (!ret) toast('Bu formun Excel şablonu yok.'); return null; }
+  try {
+    const JS = HUB && HUB.JSZip ? HUB.JSZip() : null; if (!JS) throw new Error('Excel kütüphanesi yok');
+    const z = await JS.loadAsync(T.b64, { base64: true }); let x = await z.file(T.sheet).async('string'); let wb = await z.file('xl/workbook.xml').async('string');
+    const cfg = cfgOf(f.code), its = r.qs ? allItems(f).filter(it => r.qs.includes(it.id)) : itemsFor(f, r), on = new Set(its.map(it => it.id));
+    const ut = UT[r.ut || 'dis'], dc = T.dc || 'E';
+    // başlık: doküman no / rev / tarih (Ayarlar'dan)
+    x = setCell(x, dc + '1', cfg.doc); x = setCell(x, dc + '2', cfg.rev); const dn = xlDate(cfg.date); if (dn) x = setCell(x, dc + '3', dn, 'n');
+    const is29 = f.code === 'FG-O-09.29', ATXC = { 'FG-O-09.25': 'C23', 'FG-O-09.26': 'C30', 'FG-O-09.27': 'C40' }, isAtx = !!ATXC[f.code];
+    if (is29) { x = setCell(x, 'A4', 'PROJECT NUMBER: ' + r.pr); x = setCell(x, 'A5', 'DEVICE MODEL: ' + r.mo); x = setCell(x, 'A6', 'DEVICE SERIAL NUMBER: ' + r.sn);
+      x = setCell(x, 'G6', dTR(r.start) + '-' + hm(r.start)); x = setCell(x, 'H6', r.end ? dTR(r.end) + '-' + hm(r.end) : ''); }
+    else if (isAtx) { const ax = r.atex != null ? { atex: r.atex, zone: r.zone } : atexOf(r.mo);
+      x = setCell(x, 'A4', 'Proje No / Project No: ' + r.pr); x = setCell(x, 'A5', 'Cihaz Modeli / Device Model: ' + r.mo); x = setCell(x, 'A6', 'Cihaz Seri No / Device Serial No: ' + r.sn);
+      x = setCell(x, 'C4', 'Kontrol Tarihi / Control Date: ' + dTR(r.start)); x = setCell(x, 'C6', 'Kontrol Başlangıç Zamanı / Control Starting Time: ' + hm(r.start)); x = setCell(x, 'C8', 'Kontrol Bitiş Zamanı / Control Finish Time: ' + (r.end ? hm(r.end) : ''));
+      x = setCell(x, 'A10', 'Cihaz Atex Bilgileri / Device Atex Information      Zone : ' + (ax.zone || ''));
+      x = setCell(x, ATXC[f.code], 'Kontrolü Yapan Personel / CONTROLLER: ' + (r.endBy || r.by) + '\nTarih / DATE: ' + dTR(r.end || r.start) + '\nİmza / SIGNATURE:'); }
+    else { x = setCell(x, 'B4', r.pr); x = setCell(x, 'B5', r.mo); x = setCell(x, 'B6', r.sn); x = setCell(x, 'C4', 'Ünite\n(Unit)'); x = setCell(x, 'D4', ut[0] + ' (' + ut[1] + ')');
+      x = setCell(x, 'C6', dTR(r.start)); x = setCell(x, 'D6', hm(r.start)); if (f.code !== 'FG-O-09.18' || true) x = setCell(x, 'E6', r.end ? hm(r.end) : ''); x = setCell(x, 'F5', [r.pr, r.mo, r.sn, f.tr].join(' ')); }
+    // maddeler
+    T.items.forEach((ti, i) => { const it = f.items[i]; if (!it) return; const a = on.has(it.id) ? r.ans[it.id] : 'na';
+      const cb = ti.cb && ti.cb.length ? ti.cb : (is29 ? [] : ['C', 'D', 'E']);
+      if (it.v) { const vv = ((r.vals || {})[it.id] || []); if (f.code === 'FG-O-09.18') x = setCell(x, 'C' + ti.r, vv[0] || '');
+        else if (is29) { const num = v => { const n = parseFloat(String(v || '').replace(',', '.')); return isNaN(n) ? null : n; };
+          const W = (c, v) => { const n = num(v); x = n != null && String(v).trim().replace(',', '.') === String(n) ? setCell(x, c + ti.r, n, 'n') : setCell(x, c + ti.r, v || ''); };
+          if (it.id === 'vak5') { ['C', 'D', 'E', 'F'].forEach((c, j) => W(c, vv[j])); const p0 = num(vv[1]), p1 = num(vv[3]); x = p0 != null && p1 != null ? setCell(x, 'G' + ti.r, Math.round(Math.abs(p1 - p0) * 100) / 100, 'n') : setCell(x, 'G' + ti.r, ''); W('H', vv[4]); }
+          else ['F', 'G', 'H'].forEach((c, j) => { if (it.id === 'vak7' && c === 'H') { const h = parseFloat(String(vv[j] || '').replace(',', '.')); x = isNaN(h) ? setCell(x, 'H' + ti.r, vv[j] || '') : setCell(x, 'H' + ti.r, h / 24, 'n'); } else W(c, vv[j]); }); }
+        return; }
+      if (is29) { x = putMark(x, 'G', ti.r, a, 'ok'); if (a === 'na') x = putMark(x, 'G', ti.r, a, 'na'); x = putMark(x, 'H', ti.r, a, 'red'); if (a === 'na') x = putMark(x, 'H', ti.r, a, 'na'); return; }
+      ['ok', 'red', 'na'].forEach((k, j) => { if (cb[j]) x = putMark(x, cb[j], ti.r, a, k); }); });
+    // eklenen sorular: son maddenin altına yeni satır
+    const added = its.filter(it => it.cq); let shift = 0;
+    if (added.length && T.items.length) { const last = T.items[T.items.length - 1].r; x = shiftRows(x, last + 1, added.length); shift = added.length;
+      wb = wb.replace(/(\$[A-Z]+\$)(\d+)(<\/definedName>)/g, (a, p, n, q) => p + (+n > last ? +n + added.length : n) + q);
+      added.forEach((it, j) => { const rr = last + 1 + j; x = cloneRow(x, last, rr); x = setCell(x, 'A' + rr, String(T.items.length + j + 1)); x = setCell(x, 'B' + rr, it.tr + (it.en && it.en !== it.tr ? '\n(' + it.en + ')' : ''));
+        const a = r.ans[it.id]; const cb = T.items[T.items.length - 1].cb.length ? T.items[T.items.length - 1].cb : ['C', 'D', 'E']; if (is29) { x = putMark(x, 'G', rr, a, a === 'na' ? 'na' : 'ok'); x = putMark(x, 'H', rr, a, a === 'na' ? 'na' : 'red'); } else ['ok', 'red', 'na'].forEach((k, q) => { if (cb[q]) x = putMark(x, cb[q], rr, a, k); }); }); }
+    // notlar (punch no ile), eksikler, genel sonuç
+    const nl = [...Object.entries(r.tools || {}).map(([k, d]) => 'Ölçüm aleti (' + ((allItems(f).find(x => x.id === k) || {}).en || k) + '): TMS ' + d.tms + ' ' + (d.name || '') + ' · Klb ' + (d.cal || '') + ' · ' + dTR(d.nx)), ...(r.notes || []).map(n => (n.pm ? n.pm.no + ' – ' : '') + n.t), ...(r.res === 'eksik' ? (r.miss || []).map(m => (m.pm ? m.pm.no + ' – ' : '') + 'Eksik malzeme: ' + m.m + (m.q ? ' × ' + m.q : '') + (m.n ? ' (' + m.n + ')' : '')) : [])];
+    let maxR = T.max + shift;
+    if (T.list && T.list.length) { T.list.forEach((lr, i) => { if (nl[i] != null) x = setCell(x, 'B' + (lr + shift), nl[i]); }); }
+    else if (T.notes) x = setCell(x, 'A' + (T.notes[0] + shift), (nl.length ? 'Notlar / Notes:\n' + nl.join('\n') : 'Notlar / Notes: —'));
+    else if (nl.length) { maxR++; x = setCell(x, 'A' + maxR, 'Notlar / Notes:\n' + nl.join('\n')); const ns = T.items.length ? cellS(x, 'B' + T.items[0].r) : null; if (ns) x = x.replace(new RegExp(`<c r="A${maxR}"`), `<c r="A${maxR}" s="${ns}"`); x = addMerge(x, `A${maxR}:${is29 ? 'H' : isAtx ? 'E' : 'F'}${maxR}`); }
+    // alt blok: genel sonuç, kontrolü yapan personel ve imza (tarih yalnız üstte)
+    const ls = cellS(x, is29 ? 'B8' : 'A4'), vs = cellS(x, is29 ? 'B8' : 'B4');
+    const put2 = (row, a, b, h) => { const rx = `<row r="${row}"${h ? ` ht="${h}" customHeight="1"` : ''}><c r="A${row}"${ls ? ` s="${ls}"` : ''} t="inlineStr"><is><t xml:space="preserve">${xE(a)}</t></is></c><c r="B${row}"${vs ? ` s="${vs}"` : ''} t="inlineStr"><is><t xml:space="preserve">${xE(b)}</t></is></c></row>`;
+      x = x.replace('</sheetData>', rx + '</sheetData>'); };
+    if (is29) { x = setCell(x, 'F18', 'CONTROLLER: ' + (r.endBy || r.by) + '\nDATE: ' + dTR(r.end || r.start) + '\nSIGNATURE:'); }
+    const rRes = maxR + 1, rBy = maxR + 2, rSig = maxR + 3;
+    put2(rRes, 'Genel Sonuç\n(Overall Result)', r.res ? RESN[r.res][1] + ' (' + RESN[r.res][2] + ')' : '');
+    if (!is29 && !isAtx) { put2(rBy, 'Kontrolü Yapan Personel\n(Quality Personnel)', r.endBy || r.by); put2(rSig, 'İmza\n(Signature)', '', 48); }
+    for (const rr of is29 || isAtx ? [rRes] : [rRes, rBy, rSig]) x = addMerge(x, `B${rr}:${is29 ? 'H' : 'E'}${rr}`);
+    const endR = is29 || isAtx ? rRes : rSig;
+    x = x.replace(/(<dimension ref="[A-Z]+\d+:[A-Z]+)(\d+)(")/, (a, p, n, q) => p + Math.max(+n, endR) + q);
+    wb = wb.replace(/(_xlnm\.Print_Area[^>]*>[^<]*\$[A-Z]+\$)(\d+)(<\/definedName>)/, (a, p, n, q) => p + Math.max(+n, endR) + q);
+    if (!/fullCalcOnLoad/.test(wb)) wb = wb.replace(/<calcPr([^>]*)\/>/, '<calcPr$1 fullCalcOnLoad="1"/>');
+    // imza resmi
+    const sid = SIG[r.endBy || r.by];
+    if (sid && ST) { try { const blob = await (await fetch(await ST.blobUrl(sid))).blob(); const bm = await createImageBitmap(blob); const hpx = 56, wpx = Math.round(bm.width * hpx / bm.height);
+        const at = is29 ? { col: 6, row: 17 } : isAtx ? { col: 3, row: +ATXC[f.code].slice(1) - 1 } : { col: 1, row: rSig - 1 };
+        x = await addPic(z, T.sheet, x, blob, at, wpx * 9525, hpx * 9525); } catch (e) { console.warn('imza', e); } }
+    z.file(T.sheet, x); z.file('xl/workbook.xml', wb); if (z.file('xl/calcChain.xml')) { z.remove('xl/calcChain.xml'); let ct = await z.file('[Content_Types].xml').async('string'); ct = ct.replace(/<Override PartName="\/xl\/calcChain.xml"[^>]*\/>/, ''); z.file('[Content_Types].xml', ct); let wr = await z.file('xl/_rels/workbook.xml.rels').async('string'); wr = wr.replace(/<Relationship [^>]*calcChain[^>]*\/>/, ''); z.file('xl/_rels/workbook.xml.rels', wr); }
+    const out = await z.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const nm = `${f.code} ${r.pr} ${r.mo} ${r.sn} ${f.tr}${r.ut === 'ic' ? ' - İç ünite' : ''}.xlsx`.replace(/[\\/:*?"<>|]/g, '_');
+    if (ret) return out; if (HUB && HUB.saveBlob) HUB.saveBlob(nm, out); toast('Excel indirildi: ' + nm);
+  } catch (e) { if (ret) throw e; console.error(e); toast('Excel oluşturulamadı: ' + e.message); }
+}
+async function addPic(z, sheetPath, x, blob, at, cx, cy) {
+  const ext = /jpe?g/.test(blob.type) ? 'jpeg' : 'png'; const media = 'xl/media/imza_' + Date.now() + '.' + ext; const u8 = new Uint8Array(await blob.arrayBuffer()); let bs = ''; for (let i = 0; i < u8.length; i++) bs += String.fromCharCode(u8[i]); z.file(media, btoa(bs), { base64: true });
+  const sdir = sheetPath.replace(/[^/]+$/, ''), sname = sheetPath.split('/').pop(), srel = sdir + '_rels/' + sname + '.rels';
+  let rels = z.file(srel) ? await z.file(srel).async('string') : '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>';
+  const anchor = `<xdr:oneCellAnchor><xdr:from><xdr:col>${at.col}</xdr:col><xdr:colOff>95250</xdr:colOff><xdr:row>${at.row}</xdr:row><xdr:rowOff>28575</xdr:rowOff></xdr:from><xdr:ext cx="${cx}" cy="${cy}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${900 + Math.floor(Math.random() * 99)}" name="Imza"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="rIdImza"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>`;
+  const dm = x.match(/<drawing r:id="([^"]+)"\/>/); let dpath;
+  if (dm) { const t = (rels.match(new RegExp(`<Relationship [^>]*Id="${dm[1]}"[^>]*Target="([^"]+)"`)) || rels.match(new RegExp(`<Relationship [^>]*Target="([^"]+)"[^>]*Id="${dm[1]}"`)) || [])[1];
+    dpath = 'xl/' + t.replace(/^\.\.\//, '').replace(/^\/xl\//, ''); let d = await z.file(dpath).async('string'); d = d.replace('</xdr:wsDr>', anchor + '</xdr:wsDr>'); z.file(dpath, d); }
+  else { dpath = 'xl/drawings/drawing_imza.xml'; z.file(dpath, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">${anchor}</xdr:wsDr>`);
+    rels = rels.replace('</Relationships>', '<Relationship Id="rIdDrwImza" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing_imza.xml"/></Relationships>'); z.file(srel, rels);
+    if (!/xmlns:r=/.test(x.slice(0, 600))) x = x.replace('<worksheet ', '<worksheet xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ');
+    const tag = '<drawing r:id="rIdDrwImza"/>'; const m2 = x.match(/<(legacyDrawing|legacyDrawingHF|picture|oleObjects|controls|webPublishItems|tableParts|extLst)\b/); x = m2 ? x.replace(m2[0], tag + m2[0]) : x.replace('</worksheet>', tag + '</worksheet>');
+    let ct = await z.file('[Content_Types].xml').async('string'); ct = ct.replace('</Types>', '<Override PartName="/xl/drawings/drawing_imza.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>'); z.file('[Content_Types].xml', ct); }
+  const drel = dpath.replace(/[^/]+$/, '') + '_rels/' + dpath.split('/').pop() + '.rels';
+  let dr = z.file(drel) ? await z.file(drel).async('string') : '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>';
+  dr = dr.replace('</Relationships>', `<Relationship Id="rIdImza" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${media.split('/').pop()}"/></Relationships>`); z.file(drel, dr);
+  let ct = await z.file('[Content_Types].xml').async('string'); if (!new RegExp(`Extension="${ext}"`, 'i').test(ct)) { ct = ct.replace('<Default ', `<Default Extension="${ext}" ContentType="image/${ext}"/><Default `); z.file('[Content_Types].xml', ct); }
+  return x;
+}
+
+/* ---------- başka programın üstünde çeklist (Fotoğraf: paketleme, yağmur testi) ---------- */
+function ovClose() { const o = OV; OV = null; const r = CUR; CUR = null; render(); if (o && o.cb) o.cb({ done: !!(r && r.status === 'done'), res: r && r.res, id: r && r.id }); }
+window.__tmsCkOpen = (fid, u0, cb) => { const f = FM[fid]; if (!f || !u0) { cb({ err: 'çeklist yok' }); return; }
+  const u = { k: u0.k || u0.id, pr: String(u0.pr || ''), sn: String(u0.sn || ''), mo: u0.mo || u0.model || '', ser: u0.ser || '', smo: u0.smo || '' };
+  OV = { cb }; MODE = 'main';
+  const rs = recsOf(u.k, fid), open = rs.find(r => r.status !== 'done');
+  if (open || rs[0]) CUR = open || rs[0];
+  else { CUR = { id: 'pk' + uid(), k: u.k, pr: u.pr, sn: u.sn, mo: u.mo, model: modelOf(UNITS.find(x => x.k === u.k) || u), ...atexOf(u.mo), v29: 1, ut: 'dis', form: fid, rev: cfgOf(f.code).rev, lang: LANG, start: Date.now(), end: null, by: ME().name || '', ans: {}, vals: {}, notes: [], miss: [], res: '', status: 'open' }; saveRec(CUR); toast('Çeklist başladı: ' + hm(CUR.start)); }
+  render(); scrollTo(0, 0); };
+
+/* ---------- kabuk ---------- */
+window.__tmsView = v => { const m = v === 'set' ? 'set' : 'main'; if (m !== MODE) { MODE = m; if (m === 'set') CUR = null; } render(); if (m === 'set') sigThumbs(); return true; };
+window.__tmsRoleChanged = () => render();
+window.__tmsRegChanged = () => {};
+load(); loadUnits(); setInterval(() => { if (!busy() && !CUR) loadUnits(); }, 120000);
+</script></body></html>

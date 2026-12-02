@@ -1,0 +1,20 @@
+const { chromium } = require('playwright');
+const S='/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/';
+(async()=>{ const b=await chromium.launch(); const pg=await b.newPage({viewport:{width:1400,height:1000},acceptDownloads:true}); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('http://127.0.0.1:8099/'); await pg.waitForTimeout(1500); await pg.fill('#u','adikici'); await pg.fill('#p','1'); await pg.click('button[type=submit]'); await pg.waitForTimeout(10000);
+ await pg.evaluate(async()=>{ await TMSSRV.put('fat_calib','t1',{tmsNo:'145',name:'Dijital manifold',serial:'49217331',calNo:'0186K-1026-00096',calDate:'2026-10-09'}); await TMSSRV.put('fat_calib','t2',{tmsNo:'98',name:'Vakum ölçer',serial:'111',calNo:'K-2024-1',calDate:'2024-05-01'}); });
+ await pg.evaluate(()=>showTab('ayar','proses')); await pg.waitForTimeout(4000);
+ let f=await (await pg.$('#f-proses')).contentFrame();
+ await f.click('[data-stab="krit"]'); await pg.waitForTimeout(400);
+ for (const [k,v] of [['vak6|mic','500'],['vak6|rise','100'],['vak6|dk','10']]) { await f.fill('[data-lim="'+k+'"]',v); await f.dispatchEvent('[data-lim="'+k+'"]','change'); }
+ await f.fill('[data-limref]','FG-O-09.13 md. 5'); await f.dispatchEvent('[data-limref]','change'); await pg.waitForTimeout(500);
+ await pg.evaluate(()=>showTab('proses')); await pg.waitForTimeout(3000); f=await (await pg.$('#f-proses')).contentFrame();
+ const vs=await f.evaluate(()=>{ const u=UNITS.find(u=>/^V[CP]/.test(u.mo)&&!recsOf(u.k,'vak').length); return u&&u.sn; }); console.log('sn',vs);
+ await f.click('[data-tab="vak"]'); await f.fill('#sq',vs); await f.click('[data-act="find"]'); await pg.waitForTimeout(500); await f.click('[data-act="create"]'); await pg.waitForTimeout(1500);
+ for(const [k,a] of Object.entries({vak5:['16','23.8','18','23.89','0.5'],vak6:['520','560','12']})) for(let j=0;j<a.length;j++) await f.locator('[data-val="'+k+'"][data-j="'+j+'"]').pressSequentially(a[j]);
+ await pg.waitForTimeout(500);
+ console.log(await f.locator('text=Otomatik karar').allInnerTexts());
+ console.log('opts', await f.locator('[data-tool="vak5"] option').allInnerTexts());
+ await f.selectOption('[data-tool="vak5"]','t1'); await pg.waitForTimeout(400); await f.selectOption('[data-tool="vak6"]','t1'); await pg.waitForTimeout(400);
+ await pg.screenshot({path:S+'krit.png',fullPage:false});
+ console.log(E.slice(0,5)); await b.close(); })();

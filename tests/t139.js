@@ -1,0 +1,15 @@
+const { chromium } = require('playwright'); const SP='/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/';
+(async()=>{ const b=await chromium.launch(); const pg=await b.newPage({viewport:{width:1500,height:950}}); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('file:///home/claude/tmc/dist/TMS_Kalite_Merkezi.html'); await pg.waitForTimeout(1000);
+ await pg.fill('#lu','adikici'); await pg.fill('#lp','1'); await pg.click('.lbtn'); await pg.waitForTimeout(4000);
+ await pg.evaluate(()=>showTab('test')); await pg.waitForTimeout(6000);
+ const f=await (await pg.$('iframe.on')).contentFrame();
+ await f.evaluate(()=>{ const t=document.querySelector('[data-tab="info"]'); t&&t.click(); }); await pg.waitForTimeout(1000);
+ console.log('first card', await f.evaluate(()=>{ const c=document.querySelector('#tab-info .card'); return c?c.querySelector('h3').textContent.slice(0,60)+' | bad='+c.classList.contains('chbad'):'none'; }));
+ console.log('issues', await f.evaluate(()=>document.getElementById('sdMsg')?.textContent.slice(0,200)));
+ await pg.screenshot({path:SP+'ch.png',clip:{x:0,y:0,width:1500,height:600}});
+ await f.check('[data-b="prod.noRef"]'); await pg.waitForTimeout(1000);
+ console.log('after noRef', await f.evaluate(()=>({bad:document.querySelector('.chcard').classList.contains('chbad'), dis:document.querySelector('.chin').disabled, msg:document.getElementById('sdMsg')?.textContent.includes('şarj')})));
+ await f.uncheck('[data-b="prod.noRef"]'); await pg.waitForTimeout(800); await f.fill('.chin','12.5'); await pg.waitForTimeout(500);
+ console.log('after fill', await f.evaluate(()=>({bad:document.querySelector('.chcard').classList.contains('chbad'), msg:document.getElementById('sdMsg')?.textContent.includes('şarj')})));
+ console.log(E.slice(0,3)); await b.close(); })();

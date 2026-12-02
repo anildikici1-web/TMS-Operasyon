@@ -1,0 +1,10 @@
+const { chromium } = require('playwright');
+(async()=>{ const b=await chromium.launch(); const pg=await b.newPage({viewport:{width:1600,height:900}}); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('http://127.0.0.1:8099/'); await pg.waitForTimeout(1500); await pg.fill('#u','adikici'); await pg.fill('#p','1'); await pg.click('button[type=submit]'); await pg.waitForTimeout(10000);
+ await pg.evaluate(()=>showTab('ayar','proses')); await pg.waitForTimeout(5000);
+ let f=await (await pg.$('#f-proses')).contentFrame();
+ await f.click('[data-stab="mx"]'); await pg.waitForTimeout(500);
+ await f.fill('#mx-new','FANCOIL'); await f.click('[data-act="mxAdd"]'); await pg.waitForTimeout(800);
+ console.log(await f.evaluate(()=>[...document.querySelectorAll('table.mx thead th.c')].map(t=>t.textContent).join(' ')));
+ console.log('fcu checked', await f.evaluate(()=>document.querySelectorAll('input[data-m="FANCOIL"]:checked').length));
+ console.log(E.slice(0,3)); await b.close(); })();

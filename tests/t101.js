@@ -1,0 +1,18 @@
+const { chromium } = require('playwright');
+(async()=>{ const b=await chromium.launch(); const pg=await (await b.newContext({viewport:{width:1600,height:1000}})).newPage(); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('file:///home/claude/tmc/dist/TMS_Kalite_Merkezi.html'); await pg.waitForTimeout(1000);
+ await pg.fill('#lu','adikici'); await pg.fill('#lp','1'); await pg.click('.lbtn'); await pg.waitForTimeout(6000);
+ const f=await (await pg.$('#f-test')).contentFrame();
+ await f.evaluate(()=>{ T.kind='cool'; T.info.project='6782'; T.info.serial='1'; T.systems[0].ref='R513A'; T.evaps[0].flow=8000; if(T.conds[0]) T.conds[0].flow=18000;
+   CZ_LIB['X1']={coil:{kind:'ev',Q:35.4,Qs:27,V:8000,te:6,tin:24,tout:13.8,rhin:50,rhout:82,coil:'EVC'}}; CZ_LIB['X2']={coil:{kind:'cd',Q:46.08,V:18000,tc:50,tin:35,tout:43,coil:'CDC'}}; T.cz={mat:{ev:{c:'X1'},cd:{c:'X2'}},coils:[]}; });
+ await f.check('#simOn'); await f.click('#btnConn'); await f.waitForTimeout(2500);
+ await f.click('#tabs button[data-tab="monitor"]'); await f.waitForTimeout(2500);
+ const rows=()=>f.$$eval('#dsgBody tbody tr',x=>x.map(r=>r.children[0].textContent.replace('✕','').trim()));
+ console.log((await rows()).length);
+ await f.click('#dsgBody [data-dsghide="cV"]'); await f.waitForTimeout(300); await f.click('#dsgBody [data-dsghide="cQ"]'); await f.waitForTimeout(300);
+ const inp=await f.$('#dsgBody input[data-dsgval="eQ"]'); await inp.fill('33'); await inp.press('Enter'); await f.evaluate(()=>document.querySelector('#dsgBody input[data-dsgval="eQ"]').dispatchEvent(new Event('change',{bubbles:true}))); await f.waitForTimeout(800);
+ console.log(JSON.stringify(await f.evaluate(()=>T.dsgEdit)), (await rows()).slice(-4));
+ await f.click('#btnNew'); await f.waitForTimeout(400); const pr=await f.$('#rwPrev'); if(pr) await pr.fill('x'); 
+ await f.evaluate(()=>{ const s=document.querySelector('#rwVar'); if(s){ s.value=s.options[1].value; s.dispatchEvent(new Event('change',{bubbles:true})); } ['#rwReason','#rwDesc','#rwName'].forEach(q=>{const e=document.querySelector(q); if(e&&!e.value) e.value='deneme';}); });
+ const id0=await f.evaluate(()=>T.id); await f.check('input[name=nt][value=same]').catch(()=>{}); await f.click('#ntGo'); await f.waitForTimeout(1500); console.log('changed', id0!==await f.evaluate(()=>T.id)); console.log('new test dsgEdit:', await f.evaluate(()=>JSON.stringify(T.dsgEdit||null)));
+ console.log(E); await b.close(); })();

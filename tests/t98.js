@@ -1,0 +1,22 @@
+const { chromium } = require('playwright');
+const U='http://127.0.0.1:8791/', SP='/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/';
+async function login(pg){ await pg.goto(U); await pg.waitForTimeout(800); await pg.fill('#u','adikici'); await pg.fill('#p','1'); await pg.press('#p','Enter'); await pg.waitForTimeout(9000); }
+(async()=>{ const b=await chromium.launch(); const E=[];
+ const d=await (await b.newContext({viewport:{width:1500,height:950}})).newPage(); d.on('pageerror',e=>E.push('D:'+e.message));
+ await login(d); const f=await (await d.$('#f-test')).contentFrame();
+ await f.evaluate(()=>{ T.info.project='6782'; T.info.serial='251160'; T.info.series='VKS'; T.info.model='VP – Monoblock'; T.info.deviceName='VP3500H3'; T.systems[0].ref='R513A'; T.evaps[0].flow=8000; T.elec.vm=[400,400,400]; touch(); });
+ await f.check('#simOn'); await f.waitForTimeout(300); await f.click('#btnConn'); await f.waitForTimeout(2500);
+ await f.evaluate(async()=>{ rec.on=true; rec.start=T.rec.start=Date.now(); touch(); await saveTestNow(); }); await f.waitForTimeout(12000);
+ console.log('desktop samples', await f.evaluate(()=>rec.samples.length));
+ const ph=await (await b.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true})).newPage(); ph.on('pageerror',e=>E.push('P:'+e.message));
+ await login(ph);
+ console.log('nav', await ph.$$eval('#nav button', x=>x.filter(b=>getComputedStyle(b).display!=='none').map(b=>b.textContent)));
+ await ph.click('#nav button[data-t="canli"]'); await ph.waitForTimeout(14000);
+ const pf=await (await ph.$('#f-test')).contentFrame();
+ await ph.screenshot({path:SP+'live1.png'});
+ console.log('list', await pf.$$eval('[data-lv]',x=>x.length));
+ await pf.click('[data-lv]'); await pf.waitForTimeout(8000);
+ console.log(await pf.evaluate(()=>[!!WATCH, curTab, [...document.querySelectorAll('#tabs button')].map(b=>b.textContent.trim()).join('|'), rec.samples.length]));
+ await ph.screenshot({path:SP+'live2.png'});
+ const all=await d.evaluate(()=>0);
+ console.log(E.slice(0,8)); await b.close(); })();

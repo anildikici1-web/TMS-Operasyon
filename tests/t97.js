@@ -1,0 +1,12 @@
+const { chromium } = require('playwright');
+(async()=>{ const b=await chromium.launch(); const pg=await (await b.newContext({viewport:{width:1600,height:1000}})).newPage(); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('file:///home/claude/tmc/dist/TMS_Kalite_Merkezi.html'); await pg.waitForTimeout(1000);
+ await pg.fill('#lu','adikici'); await pg.fill('#lp','1'); await pg.click('.lbtn'); await pg.waitForTimeout(6000);
+ const f=await (await pg.$('#f-test')).contentFrame();
+ await f.evaluate(()=>{ T.info.project='6782'; T.info.serial='251199'; T.info.phase='3'; T.air.points=[{id:'p1',target:'ev:1',kind:'manual',flow:8100}]; T.evaps[0].flow=8100; T.elec.vm=[401,399,400]; touch(); });
+ await f.click('#btnNew'); await f.waitForTimeout(500); await f.check('input[name=ntk][value=heat]'); const pr=await f.$('#rwPrev'); if(pr) await pr.fill('Soğutma'); await f.click('#ntGo'); await f.waitForTimeout(1500);
+ console.log(await f.evaluate(()=>[T.kind, T.evaps[0].flow, (T.air.points||[]).length, JSON.stringify(T.elec.vm), setDiffIssues().length, reportIssues().map(x=>x.t).join(' | '), evalWarnings(calcAll()).length]));
+ await f.click('#tabs button[data-tab="elec"]'); await f.waitForTimeout(400);
+ const inp=await f.$('input[data-b="elec.vm.0"]'); await inp.fill('398'); await f.waitForTimeout(300); await inp.press('Tab'); await f.waitForTimeout(500);
+ console.log(await f.evaluate(()=>[JSON.stringify(T.elec.vm), document.querySelector('input[data-b="elec.vm.0"]').value]));
+ console.log(E); await b.close(); })();

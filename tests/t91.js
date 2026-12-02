@@ -1,0 +1,16 @@
+const { chromium } = require('playwright');
+(async()=>{ const b=await chromium.launch(); const pg=await (await b.newContext({viewport:{width:1920,height:1000}})).newPage(); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('file:///home/claude/tmc/dist/TMS_Kalite_Merkezi.html'); await pg.waitForTimeout(1000);
+ await pg.fill('#lu','adikici'); await pg.fill('#lp','1'); await pg.click('.lbtn'); await pg.waitForTimeout(6000);
+ const f=await (await pg.$('#f-test')).contentFrame();
+ await f.evaluate(()=>{ T.systems[0].ref='R513A'; T.evaps[0].flow=8000; if(T.conds[0]) T.conds[0].flow=18000; });
+ await f.check('#simOn'); await f.waitForTimeout(300); await f.click('#btnConn'); await f.waitForTimeout(2500);
+ await f.click('#tabs button[data-tab="monitor"]'); await f.waitForTimeout(2500);
+ await f.evaluate(()=>{ const d=document.getElementById('czDet'); if(d) d.open=true; });
+ await f.waitForTimeout(1500);
+ await pg.screenshot({path:'/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/mon1.png',fullPage:true});
+ await f.click("#tvBtn"); await f.waitForTimeout(6000);
+ await pg.screenshot({path:'/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/mon2.png'});
+ console.log(await f.evaluate(()=>document.documentElement.className), await pg.evaluate(()=>!!document.fullscreenElement));
+ await pg.keyboard.press('Escape'); await f.waitForTimeout(500); console.log(await f.evaluate(()=>document.documentElement.className));
+ console.log(E); await b.close(); })();

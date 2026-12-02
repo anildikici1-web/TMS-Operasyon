@@ -1,0 +1,14 @@
+const { chromium } = require('playwright');
+(async()=>{ const b=await chromium.launch(); const pg=await (await b.newContext({viewport:{width:1600,height:1000}})).newPage(); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('file:///home/claude/tmc/dist/TMS_Kalite_Merkezi.html'); await pg.waitForTimeout(1000);
+ await pg.fill('#lu','adikici'); await pg.fill('#lp','1'); await pg.click('.lbtn'); await pg.waitForTimeout(6000);
+ const f=await (await pg.$('#f-test')).contentFrame();
+ await f.evaluate(()=>{ T.kind='cool'; T.systems[0].ref='R513A'; T.evaps[0].flow=8000; if(T.conds[0]) T.conds[0].flow=18000;
+   CZ_LIB['X1']={coil:{kind:'ev',Q:35.4,Qs:27,V:8000,te:6,tin:24,tout:13.8,rhin:50,rhout:82,coil:'EVC'}}; CZ_LIB['X2']={coil:{kind:'cd',Q:46.08,V:18000,tc:50,tin:35,tout:43,coil:'CDC'}}; T.cz={mat:{ev:{c:'X1'},cd:{c:'X2'}},coils:[]}; T.dsgOff=true; });
+ await f.check('#simOn'); await f.click('#btnConn'); await f.waitForTimeout(2500);
+ await f.click('#tabs button[data-tab="monitor"]'); await f.waitForTimeout(2000);
+ await f.check('#dsgCard input[data-dsgonoff]'); await f.waitForTimeout(500);
+ console.log('modal rows', await f.$$eval('input[data-dr]',x=>x.length));
+ await f.uncheck('input[data-dr="cV"]'); await f.uncheck('input[data-dr="cQ"]'); await f.click('#drOk'); await f.waitForTimeout(1500);
+ console.log(await f.evaluate(()=>[!!T.dsgOff, JSON.stringify(T.dsgEdit)]), await f.$$eval('#dsgBody tbody tr',x=>x.length), await f.$$eval('#dsgBody [data-dsghide]',x=>x.length), await f.evaluate(()=>/gizli/.test(document.getElementById('dsgBody').textContent)));
+ console.log(E); await b.close(); })();

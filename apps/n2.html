@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Azot hesabı</title>
+<style>
+:root{--bg:#f3f5f8;--card:#fff;--fg:#17202a;--mute:#5d6b78;--line:#dfe4ea;--acc:#0064a8;--ok:#1a8f5c;--warn:#c98500;--bad:#c8372d;--chip:#eef2f6}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e1217;--card:#161c23;--fg:#e6ebf0;--mute:#93a1ae;--line:#26303a;--acc:#4ea3e6;--chip:#1f2730;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0e1217;--card:#161c23;--fg:#e6ebf0;--mute:#93a1ae;--line:#26303a;--acc:#4ea3e6;--chip:#1f2730;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 Arial,Helvetica,sans-serif}
+.wrap{max-width:640px;margin:0 auto;padding:12px max(14px,env(safe-area-inset-left)) 50px}
+h1{font-size:20px;margin:6px 0}.sub{color:var(--mute);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}
+.card b.t{display:block;margin-bottom:6px}
+.g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}.g2>div{min-width:0}
+label{font-size:12.5px;color:var(--mute);display:block;margin-bottom:3px}
+.in{display:flex;align-items:center;border:1px solid var(--line);border-radius:10px;background:var(--card);overflow:hidden}
+.in input{flex:1;min-width:0;width:100%;border:0;background:transparent;color:inherit;font:600 22px/1.2 Arial,sans-serif;padding:10px 12px;outline:none}
+.in span{padding:0 12px;color:var(--mute);font-size:13px}
+.in:focus-within{border-color:var(--acc)}
+.res{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.res div{background:var(--chip);border-radius:10px;padding:10px}.res div span{font-size:12px;color:var(--mute);display:block}.res div b{font-size:20px}
+.verdict{border-radius:14px;padding:16px;text-align:center;font-size:26px;font-weight:800;border:3px solid;margin-top:12px}
+.verdict.ok{color:var(--ok);border-color:var(--ok);background:color-mix(in srgb,var(--ok) 8%,var(--card))}
+.verdict.warn{color:var(--warn);border-color:var(--warn);background:color-mix(in srgb,var(--warn) 8%,var(--card))}
+.verdict.bad{color:var(--bad);border-color:var(--bad);background:color-mix(in srgb,var(--bad) 8%,var(--card))}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:9px 14px}
+.f{font-family:Consolas,monospace;font-size:12.5px;background:var(--chip);border-radius:8px;padding:8px;margin-top:8px;overflow-x:auto}
+</style></head><body><div class="wrap">
+<h1>Azot hesabı</h1>
+<div class="sub">Üretimin azot dolumundaki basınç ve sıcaklığı, sonra şimdi ölçtüğünüz basınç ve sıcaklığı girin. Program sıcaklık farkından kaynaklanan basınç değişimini ayırır ve kaçak olup olmadığını hesaplar. Hiçbir yere kaydedilmez.</div>
+<div class="card"><b class="t">Üretim — dolum</b><div class="g2">
+  <div><label>Basınç</label><div class="in"><input id="p0" inputmode="decimal" placeholder="150"><span>psi</span></div></div>
+  <div><label>Sıcaklık</label><div class="in"><input id="t0" inputmode="decimal" placeholder="24"><span>°C</span></div></div></div></div>
+<div class="card"><b class="t">Şimdi ölçülen</b><div class="g2">
+  <div><label>Basınç</label><div class="in"><input id="p1" inputmode="decimal" placeholder="148"><span>psi</span></div></div>
+  <div><label>Sıcaklık</label><div class="in"><input id="t1" inputmode="decimal" placeholder="20"><span>°C</span></div></div></div></div>
+<div id="out"></div>
+<div class="card"><div class="row"><label style="margin:0;flex:1">İzin verilen fark (mutlak basınca göre)</label><div class="in" style="width:120px"><input id="lim" inputmode="decimal" value="1" style="font-size:16px"><span>%</span></div></div>
+  <div class="row" style="margin-top:10px"><button id="clr">Temizle</button></div>
+  <div class="f">Beklenen = (P₀ + 14,696) × (T₁ + 273,15) / (T₀ + 273,15) − 14,696<br>Fark = Beklenen − P₁ · Kaçak: fark / (P₀ + 14,696) &gt; sınır</div></div>
+</div>
+<script>
+'use strict';
+const $ = s => document.getElementById(s), ATM = 14.696;
+const f = (v, d = 1) => (+v).toFixed(d).replace('.', ',');
+const val = id => { const s = $(id).value.trim().replace(',', '.'); return s === '' ? null : +s; };
+const KEY = 'tms-n2calc';
+try { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); for (const k of ['p0', 't0', 'p1', 't1', 'lim']) if (o[k] != null) $(k).value = o[k]; } catch (e) {}
+function calc() {
+  try { const o = {}; for (const k of ['p0', 't0', 'p1', 't1', 'lim']) o[k] = $(k).value; localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {}
+  const p0 = val('p0'), t0 = val('t0'), p1 = val('p1'), t1 = val('t1'), lim = val('lim') ?? 1;
+  if ([p0, t0, p1, t1].some(v => v == null || !isFinite(v))) { $('out').innerHTML = '<div class="card sub">Dört değeri girin.</div>'; return; }
+  const exp = (p0 + ATM) * (t1 + 273.15) / (t0 + 273.15) - ATM, dT = exp - p0, diff = exp - p1, pct = diff / (p0 + ATM) * 100;
+  const leak = pct > lim, warn = !leak && pct > lim * .6, cls = leak ? 'bad' : warn ? 'warn' : 'ok';
+  const v = leak ? 'KAÇAK VAR' : warn ? 'ŞÜPHELİ — tekrar ölçün' : 'KAÇAK YOK';
+  $('out').innerHTML = `<div class="card"><div class="res">
+    <div><span>Sıcaklıktan gelen değişim</span><b>${dT >= 0 ? '+' : ''}${f(dT, 2)} psi</b></div>
+    <div><span>Beklenen basınç (${f(t1, 1)} °C)</span><b>${f(exp, 1)} psi</b></div>
+    <div><span>Ölçülen</span><b>${f(p1, 1)} psi</b></div>
+    <div><span>Fark (kaçak payı)</span><b>${f(diff, 2)} psi</b><span>%${f(pct, 2)} · ${f(diff * 0.0689476, 3)} bar</span></div></div>
+    <div class="verdict ${cls}">${v}</div>
+    <div class="sub" style="margin-top:8px">${f(t0, 1)} °C → ${f(t1, 1)} °C sıcaklık değişimi basıncı ${f(Math.abs(dT), 2)} psi ${dT >= 0 ? 'artırır' : 'düşürür'}. Bunun dışındaki ${diff > 0 ? 'düşüş' : 'fark'} ${f(Math.abs(diff), 2)} psi (sınır %${f(lim, 1)} = ${f((p0 + ATM) * lim / 100, 2)} psi).</div></div>`;
+}
+for (const k of ['p0', 't0', 'p1', 't1', 'lim']) $(k).addEventListener('input', calc);
+$('clr').onclick = () => { for (const k of ['p0', 't0', 'p1', 't1']) $(k).value = ''; calc(); $('p0').focus(); };
+window.__tmsView = () => true;
+calc();
+</script></body></html>

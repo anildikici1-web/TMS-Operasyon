@@ -1,0 +1,13 @@
+const { chromium } = require('playwright');
+const SP='/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/';
+(async()=>{ const b=await chromium.launch(); const ctx=await b.newContext({viewport:{width:1200,height:900}}); const pg=await ctx.newPage(); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('file:///home/claude/tmc/dist/TMS_Kalite_Merkezi.html'); await pg.waitForTimeout(1000);
+ await pg.fill('#lu','adikici'); await pg.fill('#lp','1'); await pg.click('.lbtn'); await pg.waitForTimeout(6000);
+ await pg.click('#nav button[data-t="mobil"]'); await pg.waitForTimeout(4000);
+ const f=await (await pg.$('iframe.on')).contentFrame();
+ console.log('fns', await f.evaluate(()=>[typeof annotate, typeof stampPhoto, typeof annotateAll].join()));
+ await f.setInputFiles('#pIn', SP+'ph.png'); await f.waitForTimeout(1200);
+ console.log('overlay', !!(await f.$('.pkan canvas')));
+ await pg.screenshot({path:SP+'an2.png'});
+ const sz=await f.evaluate(async()=>{ const c=document.createElement('canvas'); c.width=800;c.height=600; c.getContext('2d').fillStyle='#888'; c.getContext('2d').fillRect(0,0,800,600); const bl=await new Promise(r=>c.toBlob(r,'image/png')); const o=await stampPhoto(bl); return o.type+' '+o.size; }); console.log('stamp', sz);
+ console.log(E.slice(0,3)); await b.close(); })();

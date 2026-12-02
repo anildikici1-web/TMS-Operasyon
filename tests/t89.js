@@ -1,0 +1,18 @@
+const { chromium } = require('playwright');
+(async()=>{ const b=await chromium.launch(); const pg=await (await b.newContext({viewport:{width:1500,height:950}})).newPage(); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('file:///home/claude/tmc/dist/TMS_Kalite_Merkezi.html'); await pg.waitForTimeout(1000);
+ await pg.fill('#lu','adikici'); await pg.fill('#lp','1'); await pg.click('.lbtn'); await pg.waitForTimeout(6000);
+ const f=await (await pg.$('#f-test')).contentFrame();
+ await f.evaluate(()=>{ T.systems[0].ref='R513A'; T.evaps[0].flow=8000; T.multi=true; renderTabs(); });
+ await f.check('#simOn'); await f.waitForTimeout(300); await f.click('#btnConn'); await f.waitForTimeout(2500);
+ await f.click('#tabs button[data-tab="multi"]'); await f.click('#mpAdd'); await f.waitForTimeout(200);
+ await f.selectOption('tr[data-mp] select[data-mpk="a"]', 'SIM-e1-airIn'); await f.selectOption('tr[data-mp] select[data-mpk="b"]', 'SIM-e1-airOut');
+ await f.selectOption('tr[data-mp] select[data-mpk="f"]', 'e1'); await f.fill('tr[data-mp] input[data-mpk="n"]','Evap giriş-çıkış'); await f.press('tr[data-mp] input[data-mpk="n"]','Tab');
+ await f.click('#mpAdd'); await f.waitForTimeout(200);
+ const r2=(await f.$$('tr[data-mp]'))[1]; await (await r2.$('select[data-mpk="a"]')).selectOption('SIM-s1-lowP'); await (await r2.$('select[data-mpk="b"]')).selectOption('SIM-s1-highP');
+ await f.waitForTimeout(2500);
+ console.log(await f.evaluate(()=>[...document.querySelectorAll('#mpRes tbody tr')].map(t=>[...t.children].map(c=>c.textContent.trim().replace(/\s+/g,' ')).join(' | ')).join('\n')), 'qCool', await f.evaluate(()=>lastCalcs[DEVI].qCool));
+ await pg.screenshot({path:'/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/mp1.png'});
+ await f.click('#tabs button[data-tab="monitor"]'); await f.waitForTimeout(2000);
+ console.log(await f.evaluate(()=>!!document.querySelector('#multiP .mlt table') && document.querySelector('#multiP .mlt').textContent.slice(0,120)));
+ await f.click('#btnConn'); await f.uncheck('#simOn'); console.log(E); await b.close(); })();

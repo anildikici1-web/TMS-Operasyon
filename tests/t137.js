@@ -1,0 +1,18 @@
+const { chromium } = require('playwright');
+(async()=>{ const b=await chromium.launch(); const pg=await b.newPage({viewport:{width:1400,height:1000}}); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('http://127.0.0.1:8099/'); await pg.waitForTimeout(2000); await pg.fill('#u','adikici'); await pg.fill('#p','1'); await pg.click('button[type=submit]'); await pg.waitForTimeout(8000);
+ await pg.evaluate(()=>showTab('fat')); await pg.waitForTimeout(6000);
+ let f=await (await pg.$('iframe.on')).contentFrame();
+ await f.click('#projNew2'); await f.waitForTimeout(800); await f.fill('#f_no','6782'); await f.press('#f_no','Tab'); await f.waitForTimeout(1500);
+ await f.evaluate(async()=>{ const P=await window.__tmsFatProjects(); const p=P.find(x=>(x.pr||x.no)==='6782'); await window.__tmsPunchAdd({pr:'6782',pid:p.pid||p.id,text:'Conta eksik',dept:'Production'}); });
+ await pg.evaluate(()=>showTab('punch')); await pg.waitForTimeout(6000);
+ const g=await (await pg.$('iframe.on')).contentFrame();
+ const btns=()=>g.evaluate(()=>[...document.querySelectorAll('.pkbtns')].map(x=>[...x.querySelectorAll('button')].map(b=>b.textContent.trim()).join(',')).join(' / '));
+ console.log('admin', await btns());
+ await g.locator('[data-pkterm]').first().click(); await pg.waitForTimeout(500);
+ console.log('dlg', await g.evaluate(()=>document.querySelector('.pkdlg').innerText.replace(/\s+/g,' ').slice(0,200)));
+ const di=g.locator('[data-ptdue]'); if(await di.count()){ await di.first().fill('2026-12-05'); await g.click('[data-ptx="ok"]'); await pg.waitForTimeout(1500); } else await g.click('[data-ptx="cancel"]');
+ console.log('card', await g.evaluate(()=>document.querySelector('.pkmeta,.pkcard,article')?.innerText.replace(/\s+/g,' ').slice(0,250)));
+ await pg.evaluate(()=>{ const u=TMSHUB.user(); TMSHUB.user=()=>Object.assign({},u,{role:'tester'}); });
+ await g.click('[data-pkst="all"]'); await pg.waitForTimeout(800); console.log('tester', await btns());
+ console.log(E.slice(0,3)); await b.close(); })();

@@ -1,0 +1,91 @@
+TMS KALİTE MERKEZİ – ORTAK SUNUCU KURULUMU (sürüm 3)
+=====================================================
+
+Ne işe yarar
+- Program sunucudan açılınca BÜTÜN veriler sunucudaki tek veri tabanında tutulur:
+  Test Merkezi (testler, ölçüm kayıtları, ekler, raporlar), FAT, Kalibrasyon, Planlama, Etiketler,
+  eksikler ve punch'lar, personel, kullanıcılar ve şifreler.
+- Bir bilgisayarda yapılan değişiklik diğer açık bilgisayarlarda birkaç saniye içinde görünür
+  (canlı izleme). Sağ üstte yeşil "Sunucu · canlı" yazısı görünmelidir.
+- Prob ayarları ve tablet IP'si her test bilgisayarında ayrı kalır.
+
+Eski sürümden geçiş (Test İzleme Merkezi sunucusu çalışıyorsa)
+- Sunucu klasöründeki tms_sunucu.py ve HTML dosyasını bu klasördekilerle değiştirin, eski
+  TMS_Test_Izleme_Merkezi.html'i silebilirsiniz. "veri" klasörüne DOKUNMAYIN: eski testler aynen kalır.
+- Sunucuyu yeniden başlatın (baslat.bat penceresini kapatıp tekrar açın).
+
+1) Sunucuya kurulum (bir kez)
+   a. Sunucuda Python 3.8 veya üstü olmalı (python.org; kurulumda "Add Python to PATH" işaretli).
+      Ek paket gerekmez.
+   b. Bu klasörü sunucuya kopyalayın, ör. D:\TMS_Kalite_Sunucu
+      İçinde: tms_sunucu.py, TMS_Kalite_Merkezi.html, baslat.bat
+   c. baslat.bat'a çift tıklayın. Pencerede adres yazar: http://<sunucu-ip>:8080
+   d. Windows Güvenlik Duvarı'nda 8080 TCP portuna içeriden izin verin (yönetici komut satırı):
+      netsh advfirewall firewall add rule name="TMS Kalite Sunucu" dir=in action=allow protocol=TCP localport=8080
+   e. Sunucu açılışında kendiliğinden başlaması için: Görev Zamanlayıcı → Görev oluştur →
+      Tetikleyici "Başlangıçta", Eylem "baslat.bat", "Kullanıcı oturum açmamış olsa da çalıştır".
+
+2) Kullanım
+   - Her bilgisayarda tarayıcıdan  http://<sunucu-ip>:8080  açılır (Chrome/Edge). Sık kullanılanlara ekleyin.
+   - Sağ üstte "Sunucu · canlı" (yeşil) görünür. Kırmızı "Sunucuya ulaşılamıyor – N kayıt bekliyor"
+     görünürse kayıtlar sayfada bekler, bağlantı gelince gönderilir; o sırada sayfayı kapatmayın.
+   - Kullanıcılar ve şifreler artık ortaktır: yönetici bir kez tanımlar, her bilgisayarda geçer.
+
+3) Bilgisayarlarda kalmış eski verileri sunucuya taşıma
+   - Planlama, FAT ve Kalibrasyon: o bilgisayarda (aynı tarayıcıda) sunucu adresi ilk açıldığında
+     bilgisayardaki kayıtlar kendiliğinden sunucuya aktarılır (sunucuda aynı kayıt varsa sunucudaki korunur).
+     Planlamada sunucu boşsa ilk açan bilgisayarın planı aktarılır; sonra herkes sunucudakini görür.
+     ÖNERİ: güncel planın olduğu bilgisayardan sunucu adresini İLK siz açın.
+   - Kullanıcılar: sunucu boşsa ilk açan bilgisayardaki kullanıcı listesi aktarılır.
+   - Eski Test Merkezi testleri (dosya olarak açılan eski program): Arşiv → "Yedek al" ile JSON alın,
+     sunucu adresindeki programda Test Merkezi → Arşiv → "Yedekten yükle".
+
+4) Veri ve yedek
+   - Veri: <klasör>\veri\tms_test.db (SQLite). Dosyalar (FAT fotoğrafları, PDF'ler) de bunun içindedir.
+   - Her gün <klasör>\veri\yedek\ içine o günün kopyası alınır; yalnız son 1 gün tutulur (disk dolmasın diye).
+   - Sunucunun kendi yedeklemesine "veri" klasörünü de ekleyin.
+   - İkinci yedek yeri (önerilir, başka disk ya da ağ paylaşımı): baslat.bat'taki satırı şöyle yapın:
+       python tms_sunucu.py --port 8080 --yedek2 "\\dosya-sunucu\yedek\TMS_Kalite"
+     Günlük kopya oraya da yazılır (yalnız son gün). Durum: veri\yedek\yedek2_durum.txt
+
+5) Güncelleme
+   - Yeni program sürümünde yalnız TMS_Kalite_Merkezi.html dosyasını değiştirin; veriler korunur.
+     Sayfası açık olanlar tarayıcıyı yenilesin (F5).
+
+Port değiştirmek: baslat.bat içindeki 8080'i değiştirin.
+
+GÜVENLİK (sürüm 3)
+- Giriş artık sunucuda yapılır. Oturum açmamış biri hiçbir veriye (kayıtlar, dosyalar, kullanıcı listesi) erişemez;
+  adresi açan önce giriş sayfasını görür. Oturum 30 gün geçerlidir; "Çıkış" ile kapanır.
+- Şifre özetleri sunucudan hiçbir yanıtta dışarı verilmez; sunucuda tuzlu ve yavaş (PBKDF2) özetle saklanır.
+  Eski şifreler sunucu ilk açıldığında kendiliğinden bu biçime çevrilir; kimsenin yeniden şifre girmesi gerekmez.
+- 10 dakikada 8 hatalı denemeden sonra o kullanıcı adı için giriş 10 dakika kapanır.
+- Kullanıcı listesini yalnız yönetici değiştirebilir. İzleyici (misafir) salt okunurdur ve yalnız şirket ağından
+  doğrudan bağlananlara açıktır (internet / nginx üzerinden gelene açılmaz). Tamamen kapatmak için:
+     python tms_sunucu.py --port 8080 --misafir kapali
+- ÖNEMLİ: Zayıf şifreleri (ör. "1") Ayarlar › Kişiler'den güçlü şifrelerle değiştirin.
+- İnternetten erişilecekse HTTPS kullanın (nginx / Cloudflare). nginx'te şu satırları ekleyin, çerez yalnız HTTPS'te gider:
+     proxy_set_header X-Forwarded-Proto $scheme;
+     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+     client_max_body_size 100m;
+- Program dosyası sıkıştırılarak gönderilir ve tarayıcıda saklanır; değişmedikçe yeniden indirilmez
+  (13 MB yerine ~4,7 MB, sonraki açılışlarda neredeyse hiç).
+
+6) 5S klasörü (otomatik aksiyon) ve e-posta
+   - Programda Ayarlar › 5S alanları, klasör ve e-posta bölümüne 5S klasörünün yolunu yazın
+     (sunucu bilgisayarının gördüğü yol; Q: sürücüsü sunucuda yoksa \\dosya-sunucu\paylasim\...\18_5S gibi ağ yolu).
+     Sunucuyu çalıştıran Windows hesabının bu klasörü okuma izni olmalıdır.
+   - Sunucu klasörü 10 dakikada bir tarar; kalite kontrolün alanlarındaki (Kalite Alanı ve Son Kontrol, AR-GE Test Odası,
+     Ayarlar'da işaretlenenler) yeni PowerPoint'ler 5S sekmesine aksiyon olarak düşer. Sonrası fotoğrafı olan aksiyon
+     otomatik kabul edilir. tms_5s.py dosyası tms_sunucu.py ile aynı klasörde olmalıdır.
+   - Fotoğrafları küçültmek için (önerilir):  python -m pip install pillow
+   - E-postanın sunucudan PowerPoint ekiyle gitmesi için veri klasörüne smtp.json koyun, örnek:
+       {"host": "smtp.office365.com", "port": 587, "starttls": true,
+        "user": "kalite@firma.com", "password": "...", "from": "kalite@firma.com"}
+     Dosya yoksa program PowerPoint'i indirir ve Outlook'ta hazır e-posta açar. smtp.json'u yalnız sunucuda tutun.
+
+PDF çıktısı (FAT prosedürü ve ITP'yi PDF indirme)
+- PDF, Word / Excel belgesinin kendisinden sunucuda LibreOffice ile oluşturulur; biçim aynı kalır,
+  içindekiler sayfa numaralarıyla gelir. Linux sunucuda bir kez kurun (PuTTY):
+     sudo apt update && sudo apt install -y libreoffice-writer libreoffice-calc python3-uno fonts-dejavu fonts-liberation
+- tms_pdf.py dosyası tms_sunucu.py ile aynı klasörde olmalı; kurulumdan sonra sunucuyu yeniden başlatın.

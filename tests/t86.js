@@ -1,0 +1,11 @@
+const { chromium } = require('playwright');
+(async()=>{ const b=await chromium.launch(); const pg=await (await b.newContext({viewport:{width:1500,height:950}})).newPage(); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('file:///home/claude/tmc/dist/TMS_Kalite_Merkezi.html'); await pg.waitForTimeout(1000);
+ await pg.fill('#lu','adikici'); await pg.fill('#lp','1'); await pg.click('.lbtn'); await pg.waitForTimeout(6000);
+ const f=await (await pg.$('#f-test')).contentFrame();
+ const r=await f.evaluate(()=>{ T.info.project='6782'; T.info.deviceName='VP3500H3 (I.M. - LEFT UNIT)'; T.systems[0].ref='R513A';
+   CZ_LIB['X1']={coil:{kind:'ev',Q:35.4,V:8000,te:5,tin:24,tout:14,rhin:50,rhout:88,bf:12,coil:'EV'}}; CZ_LIB['X2']={coil:{kind:'cd',Q:47.84,V:18000,tc:50,tin:35,tout:42,rhin:40,rhout:25,bf:10,coil:'CD'}};
+   T.cz={mat:{ev:{c:'X1'},cd:{c:'X2'}},coils:[]};
+   const R=czCycle(T,i=>({tEvap:5,tCond:48,sh:6,sc:3,tRet:11,tLiq:45}),{}); showTab('monitor');
+   return [czCoilsEff(T).map(c=>c.kind+':'+c.Q).join(','), R.rows[0].mode, !!document.querySelector('.czauto')]; });
+ console.log(JSON.stringify(r), E); await b.close(); })();

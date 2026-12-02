@@ -1,0 +1,16 @@
+const { chromium } = require('playwright');
+(async()=>{ const b=await chromium.launch(); const pg=await (await b.newContext({viewport:{width:1600,height:1000}})).newPage(); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('file:///home/claude/tmc/dist/TMS_Kalite_Merkezi.html'); await pg.waitForTimeout(1000);
+ await pg.fill('#lu','adikici'); await pg.fill('#lp','1'); await pg.click('.lbtn'); await pg.waitForTimeout(6000);
+ const f=await (await pg.$('#f-test')).contentFrame();
+ await f.evaluate(()=>{ T.info.project='6782'; T.info.deviceName='FC'; T.info.serial='251199'; T.elec.rows.comp=[]; touch(); renderAll(); });
+ console.log('chip:', await f.evaluate(()=>document.querySelector('.kindchip')?.textContent), 'switch:', await f.$$eval('.modesw',x=>x.length));
+ console.log('missing:', await f.evaluate(()=>JSON.stringify(startMissing().map(x=>x[1]))));
+ await f.click('#btnNew'); await f.waitForTimeout(500);
+ await f.check('input[name=ntk][value=heat]'); await f.waitForTimeout(200);
+ console.log(await f.evaluate(()=>[document.querySelector('#rwVar')?.value, document.querySelector('#rwTo')?.value, document.querySelector('#rwName')?.value, document.querySelector('#rwReason')?.value]));
+ const prev=await f.$('#rwPrev'); if(prev) await prev.fill('Soğutma testi');
+ await f.click('#ntGo'); await f.waitForTimeout(1500);
+ console.log(await f.evaluate(()=>[T.kind, T.run && T.run.name, curMode(), document.querySelector('.kindchip')?.textContent, document.querySelector('#rwMsg')?.textContent]));
+ await pg.screenshot({path:'/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/kind.png',clip:{x:0,y:40,width:1600,height:150}});
+ console.log(E); await b.close(); })();

@@ -1,0 +1,20 @@
+const { chromium } = require('playwright');
+const S='/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/';
+(async()=>{ const b=await chromium.launch(); const pg=await b.newPage({viewport:{width:1400,height:1000},acceptDownloads:true}); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('http://127.0.0.1:8099/'); await pg.waitForTimeout(1500); await pg.fill('#u','adikici'); await pg.fill('#p','1'); await pg.click('button[type=submit]'); await pg.waitForTimeout(10000);
+ await pg.evaluate(()=>showTab('punch')); await pg.waitForTimeout(3000);
+ await pg.evaluate(()=>showTab('proses')); await pg.waitForTimeout(3000); let f=await (await pg.$('#f-proses')).contentFrame();
+ const sn=await f.evaluate(()=>{ const u=UNITS.find(u=>/^V[CP]/.test(u.mo)&&!recsOf(u.k,'mek').length); return u&&u.sn; }); console.log('sn',sn);
+ await f.click('[data-tab="mek"]'); await f.fill('#sq',sn); await f.click('[data-act="find"]'); await pg.waitForTimeout(500); await f.click('[data-act="create"]'); await pg.waitForTimeout(1000);
+ const n=await f.locator('[data-ans][data-v="ok"]').count(); for(let i=0;i<n;i++) await f.locator('[data-ans][data-v="ok"]').nth(i).click();
+ await f.locator('[data-ans][data-v="red"]').nth(2).click(); await pg.waitForTimeout(300);
+ await f.selectOption('[data-redd]',{index:1}); await f.fill('[data-redt]','Kablo kanalı kapağı eksik');
+ await f.click('[data-res="kabul"]'); await f.click('[data-act="done"]'); await pg.waitForTimeout(800); console.log('toast1', await f.locator('.toast, #toast').allInnerTexts().catch(()=>[]));
+ await f.click('[data-res="sartli"]'); await f.click('[data-act="done"]'); await pg.waitForTimeout(3000);
+ console.log('footer', await f.locator('.sticky').innerText());
+ await f.click('[data-act="back"]'); await pg.waitForTimeout(500);
+ await f.click('[data-tab="dosya"]'); await f.fill('#dq',sn); await f.click('[data-act="dfind"]'); await pg.waitForTimeout(800);
+ await pg.screenshot({path:S+'dosya.png',fullPage:false});
+ const [dl]=await Promise.all([pg.waitForEvent('download',{timeout:30000}).catch(()=>null), f.click('[data-act="dpdf"]')]); if(dl){ await dl.saveAs(S+'dosya.pdf'); console.log('pdf',dl.suggestedFilename()); }
+ await f.click('[data-tab="ana"]'); await pg.waitForTimeout(500); await pg.screenshot({path:S+'ana.png',fullPage:true});
+ console.log(E.slice(0,5)); await b.close(); })();

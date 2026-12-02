@@ -1,0 +1,16 @@
+const { chromium } = require('playwright');
+(async()=>{ const b=await chromium.launch(); const pg=await b.newPage({viewport:{width:1400,height:1000}}); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('file:///home/claude/tmc/dist/TMS_Kalite_Merkezi.html'); await pg.waitForTimeout(1000);
+ await pg.fill('#lu','adikici'); await pg.fill('#lp','1'); await pg.click('.lbtn'); await pg.waitForTimeout(4000);
+ await pg.evaluate(()=>showTab('fat')); await pg.waitForTimeout(6000);
+ const f=await (await pg.$('iframe.on')).contentFrame();
+ await f.click('#projNew2'); await f.waitForTimeout(800); await f.fill('#f_no','77777'); await f.press('#f_no','Tab'); await f.waitForTimeout(1500);
+ const open=()=>f.evaluate(()=>{ const d=document.querySelector('details[data-det="itpref"]'); if(d) d.open=true; });
+ await open(); const recs=()=>f.$$eval('[data-iref="rec"]',x=>x.map(i=>i.value));
+ const r0=await recs(); console.log('rec', r0.join(' | '));
+ await f.evaluate(()=>document.querySelector('[data-irefx="rec"][data-i="1"]').click()); await pg.waitForTimeout(1000); await open();
+ console.log('after del', (await recs()).join(' | '));
+ console.log('miss', await f.$$eval('[data-irefadd]',x=>x.map(b=>b.textContent).join(' | ')));
+ await f.evaluate(()=>document.querySelector('[data-irefadd]').click()); await pg.waitForTimeout(1000); await open();
+ console.log('after add', (await recs()).join(' | '), '| miss', await f.$$eval('[data-irefadd]',x=>x.length));
+ console.log(E.slice(0,3)); await b.close(); })();

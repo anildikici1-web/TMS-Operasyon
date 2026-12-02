@@ -1,0 +1,12 @@
+const { chromium } = require('playwright');
+(async()=>{ const b=await chromium.launch(); const pg=await b.newPage({viewport:{width:1400,height:900}}); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('http://127.0.0.1:8099/'); await pg.waitForTimeout(1500); await pg.fill('#u','adikici'); await pg.fill('#p','1'); await pg.click('button[type=submit]'); await pg.waitForTimeout(8000);
+ await pg.evaluate(()=>showTab('test')); await pg.waitForTimeout(6000);
+ const f=await (await pg.$('iframe.on')).contentFrame();
+ const ids=await f.evaluate(async()=>{ const all=(await DB.all('tests')).map(t=>t.id); return all.slice(0,2); });
+ console.log('ids',ids);
+ await f.evaluate(async id=>{ SRV.on=true; await startWatch(id); },ids[0]); await pg.waitForTimeout(1500);
+ console.log('watch', await f.evaluate(()=>T.id+' W='+(WATCH&&WATCH.id)));
+ await f.evaluate(async id=>{ await openTest(id); },ids[1]); await pg.waitForTimeout(12000);
+ console.log('after', await f.evaluate(()=>T.id+' W='+(WATCH&&WATCH.id)+' cls='+document.body.classList.contains('watching')));
+ console.log(E.slice(0,3)); await b.close(); })();

@@ -1,0 +1,29 @@
+{
+ "test": {
+  "title": "Test Merkezi"
+ },
+ "kalite": {
+  "title": "Kalite Merkezi"
+ },
+ "plan": {
+  "title": "Kalite Planlama"
+ },
+ "s5": {
+  "title": "5S"
+ },
+ "foto": {
+  "title": "Fotoğraf"
+ },
+ "tmm": {
+  "title": "Test (mobil)"
+ },
+ "n2": {
+  "title": "Azot hesabı"
+ },
+ "proses": {
+  "title": "Proses Kontrol"
+ },
+ "gorev": {
+  "title": "Görevler"
+ }
+}

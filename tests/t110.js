@@ -1,0 +1,15 @@
+const { chromium } = require('playwright');
+const SP='/tmp/claude-0/-home-claude/236bb9ef-c71a-5adc-b662-6718cfb4bd12/scratchpad/';
+(async()=>{ const b=await chromium.launch(); const ctx=await b.newContext({viewport:{width:1400,height:1000}}); const pg=await ctx.newPage(); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('file:///home/claude/tmc/dist/TMS_Kalite_Merkezi.html'); await pg.waitForTimeout(1000);
+ await pg.fill('#lu','adikici'); await pg.fill('#lp','1'); await pg.click('.lbtn'); await pg.waitForTimeout(6000);
+ const f=await (await pg.$('#f-test')).contentFrame();
+ await f.evaluate(async()=>{ T.info.serial='S99'; T.info.project='6782'; T.run={no:2,name:'Test iki'}; T.created=Date.now(); const c=JSON.parse(JSON.stringify(T)); c.id=uid(); c.created=Date.now()-86400e3; c.run={no:1,name:'Önceki'}; c.elec.vm=[401,399,402]; c.sound.out=62; c.prod.setT=22; c.prod.diff=2;
+   await DB.put('tests',c.id,c); await saveTestNow(); await refreshSibs(); showTab('info'); });
+ await f.waitForTimeout(800);
+ console.log(await f.$$eval('.pvh',x=>x.map(y=>y.textContent).join(' | ')));
+ await f.evaluate(()=>document.querySelector('[data-b="sound.out"]').scrollIntoView({block:'center'})); await pg.screenshot({path:SP+'pvh.png'});
+ await f.click('[data-b="sound.out"] + .pvh'); console.log('sound', await f.evaluate(()=>T.sound.out));
+ await f.evaluate(()=>showTab('elec')); await f.waitForTimeout(500); console.log(await f.$$eval('.pvh',x=>x.map(y=>y.textContent).join(' | ')));
+ await f.evaluate(()=>startGate()); await f.waitForTimeout(400); console.log(await f.$eval('ul.gate',x=>x.innerText));
+ console.log(E.slice(0,3)); await b.close(); })();
