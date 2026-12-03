@@ -583,7 +583,7 @@ const TABS = [
 /* Ayarlar alt bölümleri */
 const SUBS = [
   ['kisi', 'Organizasyon ve yetkiler', null, null], ['test', 'Test Merkezi ayarları', 'test', 'settings'], ['fat', 'FAT ayarları', 'kalite', 'fatset'],
-  ['cal', 'Kalibrasyon ayarları', 'kalite', 'calset'], ['s5', '5S alanları ve personel', 's5', 'set'], ['proses', 'Proses Kontrol ayarları', 'proses', 'set'], ['yedek', 'Yedek / geri yükle', null, null], ['hata', 'Hata kayıtları', null, null], ['plan', 'Planlama ayarları', 'plan', ['ayar', 'tanim']],
+  ['cal', 'Kalibrasyon ayarları', 'kalite', 'calset'], ['s5', '5S alanları ve personel', 's5', 'set'], ['imalat', 'Üretim ayarları', 'imalat', 'set'], ['proses', 'Proses Kontrol ayarları', 'proses', 'set'], ['yedek', 'Yedek / geri yükle', null, null], ['hata', 'Hata kayıtları', null, null], ['plan', 'Planlama ayarları', 'plan', ['ayar', 'tanim']],
 ];
 let SUB = 'kisi'; try { SUB = sessionStorage.getItem('tms-hub-sub') || 'kisi'; } catch (e) {}
 const curView = () => TAB === 'ayar' ? (SUBS.find(x => x[0] === SUB) || SUBS[0]) : (TABS.find(x => x[0] === TAB) || TABS[0]);
@@ -848,6 +848,7 @@ function diskCard() { const d = DISK; if (!d) return '<div class="card" style="m
     <p class="muted" style="font-size:12px;margin:10px 0 0">Klasör: ${esc(d.path || '')}</p></div>`; }
 /* ===================== Ayarlar › Organizasyon ve yetkiler ===================== */
 let OSEL = null, OPW = false;
+const IMR = [['', '— yok'], ['lazer', 'CNC Lazer operatörü'], ['abkant', 'Abkant operatörü'], ['kaynak', 'Kaynak operatörü'], ['lider', 'Takım lideri (bütün istasyonlar)'], ['grup', 'Grup lideri (bütün istasyonlar)']];
 function orgSave(msg) { applyOrg(); saveUsers(); if (SESSION && SESSION.role !== 'guest') { const ns = sessionFrom(SESSION.id); if (ns) { SESSION = ns; renderWho(); renderNav(); } } if (msg) toast(msg); }
 function orgDesc(id) { const P = ORGP() || [], out = []; const walk = k => P.filter(x => x.parent === k).forEach(x => { out.push(x.id); walk(x.id); }); walk(id); return out; }
 function renderOrg(el) {
@@ -862,7 +863,7 @@ function renderOrg(el) {
     return `<div class="ocb${x.ext ? ' ext' : ''}${sel ? ' sel' : ''}" data-ogpos="${x.id}" draggable="${adm}" title="${esc(x.en || '')}">
       <div class="oct">${esc(x.tr || x.en)}</div>${x.tr && x.en && x.tr !== x.en ? `<div class="oce">${esc(x.en)}</div>` : ''}${note ? `<div class="oce">↳ ${esc(note)}</div>` : ''}
       ${L.length || empty ? `<div class="ogp">${L.map(chip).join('')}${'<span class="ogc e">boş</span>'.repeat(empty)}</div>` : ''}
-      <div class="ogt">${x.admin ? '<em class="a">yönetici</em>' : ''}${(x.x || {}).s5lead ? '<em class="g">5S lider</em>' : ''}${(x.pk || {}).dir ? '<em class="g">direkt onay</em>' : ''}${k ? `<em class="${L.length < k ? 'w' : ''}">${L.length}/${k}</em>` : ''}</div>
+      <div class="ogt">${x.admin ? '<em class="a">yönetici</em>' : ''}${(x.x || {}).s5lead ? '<em class="g">5S lider</em>' : ''}${(x.x || {}).imr ? `<em class="g">İmalat: ${(IMR.find(r => r[0] === x.x.imr) || [, ''])[1].split(' ')[0]}</em>` : ''}${(x.pk || {}).dir ? '<em class="g">direkt onay</em>' : ''}${k ? `<em class="${L.length < k ? 'w' : ''}">${L.length}/${k}</em>` : ''}</div>
       ${adm ? `<span class="ogb"><button data-ogadd="${x.id}" title="Altına pozisyon ekle">＋</button><button data-ogup="${x.id}" title="Sola / yukarı">‹</button><button data-ogdn="${x.id}" title="Sağa / aşağı">›</button></span>` : ''}</div>`; };
   const kids = id => P.filter(c => c.parent === id);
   const col = (x, note) => `<div class="occ">${box(x, note)}${kidsHtml(x.id)}</div>`;
@@ -884,7 +885,9 @@ function renderOrg(el) {
       ${x.admin ? '' : `<h4>Sekmeler</h4><div class="ogtab">${PERM_TABS.map(([k, n]) => { const v = (x.tabs || {})[k] || 'n', sb = (x.sub || {})[k] || {};
         return `<div class="ogr"><span>${esc(n)}</span><span class="seg3">${['n', 'v', 'e'].map(o => `<button data-oxt="${k}|${o}" class="${v === o ? 'on ' + o : ''}" ${dis}>${PN[o]}</button>`).join('')}</span>${v === 'e' ? `<span class="u"><label><input type="checkbox" data-oxs="${k}|a" ${sb.a === false ? '' : 'checked'} ${dis}> ekler</label> <label><input type="checkbox" data-oxs="${k}|d" ${sb.d === false ? '' : 'checked'} ${dis}> siler</label></span>` : ''}</div>`; }).join('')}</div>
       <h4>Punch hakları</h4><div class="ogchk">${PK_RIGHTS.map(([k, n]) => `<label><input type="checkbox" data-oxp="${k}" ${(x.pk || {})[k] ? 'checked' : ''} ${dis}> ${esc(n)}</label>`).join('')}</div>`}
-      <h4>Ek görevler</h4><div class="ogchk"><label><input type="checkbox" data-oxx="s5lead" ${(x.x || {}).s5lead ? 'checked' : ''} ${dis}> 5S takım lideri (bütün 5S aksiyonlarını görür, atar)</label></div>
+      <h4>Ek görevler</h4><div class="ogchk"><label><input type="checkbox" data-oxx="s5lead" ${(x.x || {}).s5lead ? 'checked' : ''} ${dis}> 5S takım lideri (bütün 5S aksiyonlarını görür, atar)</label>
+        <label style="display:flex;gap:6px;align-items:center">İmalat istasyon rolü <select data-oxv="imr" ${dis}>${IMR.map(([k, n]) => `<option value="${k}"${((x.x || {}).imr || '') === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+        <label><input type="checkbox" data-oxx="imadm" ${(x.x || {}).imadm ? 'checked' : ''} ${dis}> İmalat yöneticisi (arşiv, ayarlar)</label></div>
       ${adm ? `<h4>Diğer</h4><div class="rowA" style="gap:6px;flex-wrap:wrap"><select class="inA" id="ogCopy" style="max-width:220px"><option value="">Yetkileri şuradan kopyala…</option>${P.filter(q => q.id !== x.id).map(q => `<option value="${q.id}">${esc(q.tr || q.en)}</option>`).join('')}</select>
         <button class="btnA" data-ogadd="${x.id}">＋ Altına pozisyon</button><button class="btnA" id="ogNewP">＋ Bu karta kişi</button><button class="btnA" style="color:#b42318" id="ogDel">Pozisyonu sil</button></div>` : ''}`; }
   if (OSEL && OSEL.t === 'per') { const p = ppl.find(q => q.id === OSEL.id); if (p) { const x = posById(p.pos), a = acctOf(p), dis = adm ? '' : 'disabled', T = x && x.admin || a === 'admin' ? null : x ? x.tabs || {} : {};
@@ -897,7 +900,7 @@ function renderOrg(el) {
       <label class="ogx" style="align-self:end"><input type="checkbox" data-opf="active" ${p.active !== false ? 'checked' : ''} ${dis}> Aktif (çalışıyor)</label></div>
       ${adm ? `<div style="margin:6px 0 10px"><b>Şifre:</b> ${p.pass ? '✓ belirlendi' : '<span style="color:#b42318">yok</span>'} ${OPW ? `<input id="ogPw" class="inA" placeholder="yeni şifre" autocomplete="off" style="max-width:160px"> <button class="btnA pri" id="ogPwS">Kaydet</button>` : `<button class="btnA" id="ogPwO">${p.pass ? 'Değiştir' : 'Şifre belirle'}</button>`}</div>` : ''}
       <h4>Yetkileri <span class="u">(pozisyondan gelir; değiştirmek için pozisyon kartına tıklayın)</span></h4>
-      ${a === 'none' ? '<p class="u">Hesabı yok: giriş yapamaz.</p>' : !T ? '<p><b>Yönetici:</b> her şeyi görür ve düzenler.</p>' : `<div class="ogsum"><div><b>Düzenler:</b> ${PERM_TABS.filter(([k]) => T[k] === 'e').map(t => t[1]).join(', ') || '—'}</div><div><b>Görür:</b> ${PERM_TABS.filter(([k]) => T[k] === 'v').map(t => t[1]).join(', ') || '—'}</div><div><b>Punch:</b> ${PK_RIGHTS.filter(([k]) => (x && x.pk || {})[k]).map(t => t[1]).join(', ') || '—'}</div>${x && (x.x || {}).s5lead ? '<div><b>Ek:</b> 5S takım lideri</div>' : ''}</div>`}
+      ${a === 'none' ? '<p class="u">Hesabı yok: giriş yapamaz.</p>' : !T ? '<p><b>Yönetici:</b> her şeyi görür ve düzenler.</p>' : `<div class="ogsum"><div><b>Düzenler:</b> ${PERM_TABS.filter(([k]) => T[k] === 'e').map(t => t[1]).join(', ') || '—'}</div><div><b>Görür:</b> ${PERM_TABS.filter(([k]) => T[k] === 'v').map(t => t[1]).join(', ') || '—'}</div><div><b>Punch:</b> ${PK_RIGHTS.filter(([k]) => (x && x.pk || {})[k]).map(t => t[1]).join(', ') || '—'}</div>${x && ((x.x || {}).s5lead || (x.x || {}).imr || (x.x || {}).imadm) ? `<div><b>Ek:</b> ${[(x.x || {}).s5lead ? '5S takım lideri' : '', (x.x || {}).imr ? 'İmalat: ' + (IMR.find(r => r[0] === x.x.imr) || [, ''])[1] : '', (x.x || {}).imadm ? 'İmalat yöneticisi' : ''].filter(Boolean).join(', ')}</div>` : ''}</div>`}
       ${adm && p.id !== SESSION.id ? `<button class="btnA" style="color:#b42318;margin-top:12px" id="ogPDel" data-pdel="${p.id}">Personeli sil</button>` : ''}`; } }
   const notes = (DATA.org.notes || []);
   el.innerHTML = `<style>
@@ -962,6 +965,7 @@ function renderOrg(el) {
     el.querySelectorAll('[data-oxt]').forEach(b => b.onclick = () => { const [k, o] = b.dataset.oxt.split('|'); X.tabs = Object.assign({}, X.tabs, { [k]: o }); orgSave(); renderAyar(); });
     el.querySelectorAll('[data-oxs]').forEach(i => i.addEventListener('change', () => { const [k, r] = i.dataset.oxs.split('|'); X.sub = Object.assign({}, X.sub); X.sub[k] = Object.assign({}, X.sub[k] || {}, { [r]: i.checked }); orgSave(); }));
     el.querySelectorAll('[data-oxp]').forEach(i => i.addEventListener('change', () => { X.pk = Object.assign({}, X.pk, { [i.dataset.oxp]: i.checked ? 1 : 0 }); orgSave(); renderAyar(); }));
+    el.querySelectorAll('[data-oxv]').forEach(i => i.addEventListener('change', () => { X.x = Object.assign({}, X.x, { [i.dataset.oxv]: i.value }); orgSave(); renderAyar(); }));
     el.querySelectorAll('[data-oxx]').forEach(i => i.addEventListener('change', () => { X.x = Object.assign({}, X.x, { [i.dataset.oxx]: i.checked }); orgSave(); renderAyar(); }));
     if ($('ogCopy')) $('ogCopy').onchange = () => { const q = posById($('ogCopy').value); if (!q) return; X.tabs = Object.assign({}, q.tabs); X.sub = JSON.parse(JSON.stringify(q.sub || {})); X.pk = Object.assign({}, q.pk); X.admin = !!q.admin; orgSave('Yetkiler “' + (q.tr || q.en) + '” kartından kopyalandı.'); renderAyar(); };
     if ($('ogNewP')) $('ogNewP').onclick = () => { const i = document.createElement('input'); i.className = 'inA'; i.placeholder = 'Ad soyad, Enter'; i.style.maxWidth = '220px'; $('ogNewP').replaceWith(i); i.focus();
