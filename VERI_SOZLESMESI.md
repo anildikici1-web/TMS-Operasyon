@@ -35,6 +35,11 @@ Aşağıdaki depolar **birden çok birim** tarafından kullanılır. Kurallar:
 - `t_<id>` → `{ id, to: kişi id, title, freq: once|daily|weekly|monthly, start, end, days, dom, time, needPh, off, by, byName, at }`
 - `d_<tid>_<gün>` → tamamlama: `{ tid, who, day, at, ok, note, ph }`
 
+## imalat — İmalat Hattı (sahibi: Üretim)
+- `p:<parça id>` → parça kaydı (proje, stem, st: {lazer|abkant|kaynak: {by, at, t, plate}}, route, qty, profiles, host, rw, ...). Teknik resim görüntüleri (`img`, `imgs`, `dxf`) sunucuya **yazılmaz**, her bilgisayarda yerel kalır.
+- `kv:plates`, `kv:xls`, `kv:takim`, `kv:timer`, `kv:ayar`, `kv:xtick` → ortak ayar/kayıtlar (`{k, v}`).
+- `kv:imcfg` → `{ v: { roles: {kişi id: lazer|abkant|kaynak|lider|grup}, admins: [kişi id] } }` (istasyon rolleri, Operasyon Merkezi kullanıcılarıyla)
+
 ## Tek birimin depoları
 Test Merkezi (`tests`, `cz*`, `tm*`), FAT/Kalibrasyon (`fat*`), Planlama planı, Fotoğraf (`foto`, `fotos`), Etiket (`lblbg`):
 yalnız sahibi yazar; başka birim okuyacaksa önce sahibine sorar.

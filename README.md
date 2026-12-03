@@ -10,6 +10,7 @@ Tek bir HTML dosyası olarak derlenir ve sunucuda (phytonsrv, `tms-test` servisi
 | `apps/plan.html` | Planlama, Etiket, Haftalık plan | Planlama |
 | `apps/plan.html` içindeki **Punch** bölümü (`müşteri punch'ları (FAT)` ve `PUNCH sayfası` başlıklı kısımlar, ~2250. satırdan itibaren) | Punch: bütün birimlerin ortak ekranı; seri no ve projeleri plandan okuduğu için bu dosyada durur | **Ortak — Anıl Dikici** (birimler Issue ile ister) |
 | `src/proses/` → `apps/proses.html` | Proses Kontrol formları (`apps/proses.html` elle düzenlenmez, `src/proses/mk.py` üretir) | Üretim |
+| `src/imalat/imalat_kaynak.html` → `apps/imalat.html` | İmalat Hattı (lazer, abkant, kaynak, sac kapak listesi, raporlar). Kaynak dosya Üretim'in programıdır; `src/imalat/mk.py` onu Operasyon Merkezi'ne uyarlar (kullanıcılar, yetkiler, ortak sunucu verisi, görünüm). `apps/imalat.html` elle düzenlenmez | Üretim |
 | `apps/test.html` | Test Merkezi, CoolZone | Kalite |
 | `apps/kalite.html` | FAT, Kalibrasyon | Kalite |
 | `apps/s5.html` | 5S | Kalite |
