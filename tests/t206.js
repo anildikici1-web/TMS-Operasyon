@@ -1,0 +1,10 @@
+const { chromium } = require('playwright'); const S=process.argv[2];
+(async()=>{ const b=await chromium.launch(); const pg=await b.newPage({viewport:{width:1300,height:900}}); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('http://127.0.0.1:8099/'); await pg.waitForTimeout(1500); await pg.fill('#u','adikici'); await pg.fill('#p','1'); await pg.click('button[type=submit]'); await pg.waitForTimeout(9000);
+ await pg.evaluate(()=>showTab('test')); await pg.waitForTimeout(2500); const f=await (await pg.$('#f-test')).contentFrame();
+ await f.evaluate(()=>{ window.__o=null; T.en={}; enFinish('<div><td>Sistem 1</td><td>İç ünite içindeki kanal sıcaklığı</td><td>Müşteri: Türk Telekom</td></div>','en').then(h=>window.__o=h); });
+ await pg.waitForTimeout(800); await pg.screenshot({path:S+'/endlg.png'});
+ await f.locator('[data-enk="0"]').fill('Duct temperature inside indoor unit'); await f.click('#enGo'); await pg.waitForTimeout(500);
+ console.log(await f.evaluate(()=>window.__o)); console.log(await f.evaluate(()=>JSON.stringify(T.en)));
+ console.log('again:', await f.evaluate(async()=>await enFinish('<td>İç ünite içindeki kanal sıcaklığı</td>','en')));
+ console.log('ERR',E.slice(0,5)); await b.close(); })();

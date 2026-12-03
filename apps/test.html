@@ -5333,7 +5333,7 @@ function openReportDialog() {
       <div class="u" id="rgInfo" style="margin-top:6px"></div>
       <div class="inl" style="margin-top:8px"><button class="small" id="rgRecalc">${_('Kaydı yeniden hesapla…', 'Recalculate recording…')}</button><span class="u">${_('Prob yeri, evaporatör sayısı, debi vb. yanlışsa önce düzeltin, sonra yeniden hesaplayın.', 'If probe locations, evaporator count, flows etc. were wrong, correct them first, then recalculate.')}</span></div></fieldset>`
       : `<p class="note ${hist.length ? '' : 'warn'}">${hist.length ? _('Bu test için kayıt yok. Rapor son 15 dakikanın canlı verisinden oluşturulacak.', 'No recording for this test. The report will use the last 15 minutes of live data.') : _('Ölçüm verisi yok; rapor yalnız girilen bilgilerle oluşturulacak.', 'No measurement data; the report will contain entered information only.')}</p>`}
-    ${SIBS.length > 1 ? `<fieldset><legend>${_('Rapora girecek testler', 'Tests to include')}</legend><div class="opts">${SIBS.map(s => `<label><input type="checkbox" data-rtest="${s.id}" ${(window.__cmpPick ? window.__cmpPick.includes(s.id) : (s.rec || s.id === T.id)) ? 'checked' : ''}> ${esc(s.title)}${s.rec ? '' : ' <span class="u">(' + _('kayıt yok', 'no recording') + ')</span>'}</label>`).join('')}</div><p class="u">${_('Birden fazla test seçilirse tek raporda Test 1, Test 2… diye ayrı bölümler ve sonunda karşılaştırma tablosu olur.', 'With several tests selected, one report contains a section per test and a comparison table.')}</p></fieldset>` : ''}
+    ${SIBS.concat(window.__cmpX || []).length > 1 ? `<fieldset><legend>${_('Rapora girecek testler', 'Tests to include')}</legend><div class="opts">${SIBS.concat(window.__cmpX || []).map(s => `<label><input type="checkbox" data-rtest="${s.id}" ${(window.__cmpPick ? window.__cmpPick.includes(s.id) : (s.rec || s.id === T.id)) ? 'checked' : ''}> ${esc(s.title)}${s.rec ? '' : ' <span class="u">(' + _('kayıt yok', 'no recording') + ')</span>'}</label>`).join('')}</div><p class="u">${_('Birden fazla test seçilirse tek raporda Test 1, Test 2… diye ayrı bölümler ve sonunda karşılaştırma tablosu olur.', 'With several tests selected, one report contains a section per test and a comparison table.')}</p></fieldset>` : ''}
     <fieldset id="rgPer" hidden><legend>${_('Test aralıkları', 'Test ranges')}</legend><p class="u" style="margin:0 0 6px">${_('Grafikte sürükleyerek aralığı seçin. Rapordaki bütün değerler (kapasite, akım, güç, sıcaklıklar…) bu aralığın ortalamasıdır; grafikler de bu aralığı gösterir.', 'Drag on the chart to select the range. All report values (capacity, current, power, temperatures…) are averages of this range; charts show this range.')}</p><div id="rgPerL"></div></fieldset>
     <fieldset><legend>${_('Rapora girecek bölümler', 'Sections to include')}</legend><div class="opts" id="repSecs"></div></fieldset>
     <details><summary style="cursor:pointer;font-weight:600;color:var(--ink2);padding:4px 0">${_('Ölçüm satırlarını tek tek seç (müşteriden gizlenecek değerler)', 'Select individual rows (values to hide from the customer)')}</summary>${metricBoxes()}</details>
@@ -5369,14 +5369,14 @@ function openReportDialog() {
   const perDef = (id, t) => { const d = SC[id], kT = T; let P = null; try { T = t; P = d.S.length ? pickFinal(d.S, d.heat ? 'heat' : 'cool', 'auto') : null; } finally { T = kT; }
     RS[id] = P ? { a: Math.max(d.a, P.tEnd - P.ms), b: P.tEnd } : { a: d.a, b: d.b }; };
   const drawPer = async () => { const box = m.el.querySelector('#rgPer'), on = type === 'customer'; box.hidden = !on; const rb = m.el.querySelector('#rgBox'); if (rb) rb.hidden = on; if (!on) return;
-    const tok = ++perTok, ids = pickedIds(), list = m.el.querySelector('#rgPerL'), sibs = await siblingTests(), out = [];
+    const tok = ++perTok, ids = pickedIds(), list = m.el.querySelector('#rgPerL'), sibs = await testsByIds(ids), out = [];
     for (const id of ids) { const t = sibs.find(x => x.id === id) || (id === T.id ? T : null); if (!t) continue;
       if (!SC[id]) { const all2 = await loadSamples(t), a = t.rec.start || (all2[0] || {}).t || 0, b = t.rec.end || (all2.length ? all2[all2.length - 1].t : 0), S2 = all2.filter(z => z.t >= a && z.t <= b), heat = t.kind === 'heat' || (!S2.some(z => sampleMode(z) === 'cool') && S2.some(z => sampleMode(z) === 'heat')), st = Math.max(1, Math.ceil(S2.length / 700));
         const pts = []; for (let i = 0; i < S2.length; i++) { const z = S2[i], D = (z.c && z.c[DEVI]) || {}; if (i % st && i !== S2.length - 1) continue; const q = z.run === 0 ? null : (heat ? D.qHeat : D.qCool); pts.push([z.t, isNum(q) ? q : null, isNum(D.pEl) ? D.pEl : null]); }
         SC[id] = { S: S2, a, b, heat, pts }; }
       if (!RS[id]) perDef(id, t); out.push(perRow(id, t)); }
     if (tok !== perTok) return; list.innerHTML = out.join('') || `<div class="u">${_('Test seçin.', 'Select a test.')}</div>`; };
-  m.el.addEventListener('click', async e => { const b = e.target.closest('[data-rgdef]'); if (!b) return; const id = b.dataset.rgdef, t = (await siblingTests()).find(x => x.id === id) || T; perDef(id, t); drawPer(); });
+  m.el.addEventListener('click', async e => { const b = e.target.closest('[data-rgdef]'); if (!b) return; const id = b.dataset.rgdef, t = (await testsByIds([id])).find(x => x.id === id) || T; perDef(id, t); drawPer(); });
   m.el.addEventListener('pointerdown', e => { const sv = e.target.closest('[data-rgsvg]'); if (!sv) return; const id = sv.dataset.rgsvg, d = SC[id]; if (!d) return; e.preventDefault();
     const tAt = ev => { const rc = sv.getBoundingClientRect(), px = (ev.clientX - rc.left) / rc.width * 720; return Math.min(d.b, Math.max(d.a, d.a + (px - 30) / 680 * (d.b - d.a))); };
     const prev = RS[id], t0 = tAt(e), rect = sv.querySelector('[data-rgsel]'), st = m.el.querySelector(`[data-rgst="${id}"]`);
@@ -5399,9 +5399,10 @@ function openReportDialog() {
     w.document.write('<p style="font:14px sans-serif;padding:20px">' + _('Rapor hazırlanıyor…', 'Preparing report…') + '</p>');
     const id = 'rep_' + uid();
     const ids = $$('[data-rtest]', m.el).filter(x => x.checked).map(x => x.dataset.rtest);
-    const html = ids.length > 1 || (ids.length === 1 && ids[0] !== T.id) ? await buildMultiReport({ type, lang, sec, hide, ro, id, ids, rmap }) : await buildReport({ type, lang, sec, hide, ro: rmap[T.id] || ro, id });
-    w.document.open(); w.document.write(html); w.document.close();
-    await storeReport(type, lang, html, id);
+    const html0 = ids.length > 1 || (ids.length === 1 && ids[0] !== T.id) ? await buildMultiReport({ type, lang, sec, hide, ro, id, ids, rmap }) : await buildReport({ type, lang, sec, hide, ro: rmap[T.id] || ro, id });
+    const htmlE = await enFinish(html0, lang);
+    w.document.open(); w.document.write(htmlE); w.document.close();
+    await storeReport(type, lang, htmlE, id);
   };
 }
 async function storeReport(type, lang, html, id) {
@@ -5421,6 +5422,66 @@ async function saveEditedReport(id, html) {
 }
 window.saveEditedReport = saveEditedReport;
 function openHtml(html) { const w = window.open('', '_blank'); if (!w) { alert(_('Açılır pencerelere izin verin.', 'Allow pop-ups.')); return; } w.document.open(); w.document.write(html); w.document.close(); }
+
+/* ---------------- İngilizce raporda Türkçe kalan metinler ----------------
+   Test sırasında Türkçe girilen adlar (Evaporatör 1, Sistem 1, Ölçüm noktası 1, Test 2 – Isıtma modu testi …) İngilizce raporda çevrilir.
+   Elle yazılmış açıklamalar için rapor açılmadan önce İngilizcesi sorulur; yazılan karşılık teste (T.en) kaydedilir, bir daha sorulmaz. */
+const TRL = 'A-Za-zÇĞİÖŞÜçğıöşüÂâÎîÛû';
+const trUp = s => s.toLocaleUpperCase('tr-TR');
+function enPairs() {
+  const P = [['Evaporatör', 'Evaporator'], ['Evaporatörler', 'Evaporators'], ['Kondenser', 'Condenser'], ['Kondenserler', 'Condensers'], ['Sistem', 'System'], ['Ölçüm noktası', 'Measuring point'],
+    ['Nominal çalışma testi', 'Nominal operation test'], ['Aynı cihazda farklı zamanda yapılan test', 'Test on the same unit at another time'],
+    ['Aynı cihazın ısıtma performans testi', 'Heating performance test of the same unit'], ['Aynı cihazın soğutma performans testi', 'Cooling performance test of the same unit'],
+    ['Cihaz ısıtma modunda çalıştırıldı; ısıtma kapasitesi ölçülüyor.', 'Unit run in heating mode; heating capacity measured.'],
+    ['Cihaz soğutma modunda çalıştırıldı; soğutma kapasitesi ölçülüyor.', 'Unit run in cooling mode; cooling capacity measured.'],
+    ];
+  for (const V of RUN_VARS) { P.push([V.tr, V.en]);
+    const ns = [V.up, V.dn].filter(Boolean); if (V.name) ns.push(V.name('heat'), V.name('cool'));
+    for (const n of ns) P.push([n[0] + ' testi', n[1] + ' test'], [n[0], n[1]]); }
+  return P;
+}
+function enRe(tr) {
+  const body = [...tr].map(c => { const u = trUp(c), l = c.toLocaleLowerCase('tr-TR'); return /[a-zçğıöşüA-ZÇĞİÖŞÜ]/.test(c) && u !== l ? '[' + l + u + ']' : c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('');
+  return new RegExp('(?<![' + TRL + '])' + body + '(?![' + TRL + '])', 'g');
+}
+function enCase(m, en) { return m === trUp(m) && /[A-ZÇĞİÖŞÜ]/.test(m) && m.length > 1 ? en.toUpperCase() : /^[a-zçğıöşü]/.test(m) ? en.charAt(0).toLowerCase() + en.slice(1) : en; }
+/** rapor HTML'inde (script/style dışında) Türkçe adları İngilizceye çevirir; gl = kullanıcının yazdığı karşılıklar (tam metin) */
+function enApply(html, gl) {
+  const mk = L => L.sort((a, b) => b[0].length - a[0].length).map(([a, b]) => [enRe(a), b]);
+  const P = mk(enPairs()), G = mk(Object.entries(gl || {}).filter(([a, b]) => a && b && a !== b).map(([a, b]) => [esc(a), esc(b)]));
+  const tr = t => { for (const [re, en] of P) t = t.replace(re, m => enCase(m, en)); for (const [re, en] of G) t = t.replace(re, () => en); return t; };
+  return html.split(/(<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>)/i).map((part, i) => i % 2 ? part
+    : part.replace(/>([^<]+)</g, (all, txt) => '>' + tr(txt) + '<').replace(/(data-hv=")([^"]*)"/g, (all, a, j) => a + tr(j) + '"')).join('');
+}
+/** çeviriden sonra Türkçe harf içeren metinler (kişi adları ve şirket adı hariç) */
+function enLeft(html) {
+  const keep = new Set([COMPANY, T.info.personnel, ...hubPersonnel().map(p => p && p.name)].filter(Boolean).map(s => String(s).trim()));
+  const out = new Set(), tx = document.createElement('textarea');
+  html.split(/(<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>)/i).forEach((part, i) => { if (i % 2) return;
+    for (const m of part.matchAll(/>([^<]+)</g)) { tx.innerHTML = m[1]; let s = tx.value.replace(/\s+/g, ' ').trim(); if (!s) continue;
+      let r = s; for (const k of keep) r = r.split(k).join(' '); r = r.replace(/A\.Ş\./g, '');
+      if (/[çğıöşüÇĞİÖŞÜ]/.test(r)) out.add(s); } });
+  return [...out];
+}
+/** İngilizce rapor: Türkçe adları çevirir; kalan Türkçe metinlerin İngilizcesini sorar (boş bırakılan olduğu gibi kalır) */
+async function enFinish(html, lang) {
+  if (lang !== 'en') return html;
+  const gl = Object.assign({}, cfg.enGloss || {}, T.en || {});
+  html = enApply(html, gl);
+  const left = enLeft(html).filter(s => !(T.en && s in T.en));
+  if (!left.length) return html;
+  const ans = await new Promise(res => {
+    const m = modal(`<h3>${_('İngilizce raporda Türkçe kalan metinler', 'Turkish text left in the English report')}</h3>
+      <div style="max-height:55vh;overflow:auto;display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;align-items:center">${left.map((s, i) => `<span>${esc(s)}</span><input data-enk="${i}" value="${esc((cfg.enGloss || {})[s] || '')}" placeholder="English">`).join('')}</div>
+      <div class="foot"><button id="enKeep">${_('Olduğu gibi bırak', 'Keep as is')}</button><button class="primary" id="enGo">${_('Uygula', 'Apply')}</button></div>`, { wide: true, sticky: true });
+    m.el.addEventListener('keydown', e => { if (e.key === 'Escape') res(null); });
+    m.el.querySelector('#enKeep').onclick = () => { m.close(); res(null); };
+    m.el.querySelector('#enGo').onclick = () => { const o = {}; $$('[data-enk]', m.el).forEach(x => o[left[+x.dataset.enk]] = x.value.trim() || left[+x.dataset.enk]); m.close(); res(o); };
+  });
+  const o = ans || Object.fromEntries(left.map(s => [s, s]));
+  T.en = Object.assign({}, T.en || {}, o); cfg.enGloss = Object.assign({}, cfg.enGloss || {}, Object.fromEntries(Object.entries(o).filter(([a, b]) => a !== b))); saveCfg(); touch();
+  return enApply(html, Object.assign(gl, o));
+}
 
 /* ---------------- ortak rapor parçaları ---------------- */
 const REPORT_CSS = `
@@ -5870,7 +5931,7 @@ function openAirReport() {
       b += `<div class="rf">${_('Debi = ortalama hava hızı × kesit alanı × düzeltme katsayısı × 3600. Ölçüm cihazı: Testo 410i.', 'Flow = average air velocity × section area × correction factor × 3600. Instrument: Testo 410i.')}</div>` + signBlock() + `<div class="foot">${esc(COMPANY)} · ${esc(L(APP_NAME))}</div>`;
       html = docShell(fileSafe([_('Hava_Debisi_Raporu', 'Air_Flow_Report'), T.info.project, T.info.serial].filter(Boolean).join('_')), b, aid);
     } finally { LANG = keep; }
-    openHtml(html); await storeReport('air', lang, html, aid);
+    html = await enFinish(html, lang); openHtml(html); await storeReport('air', lang, html, aid);
   };
 }
 
@@ -5901,6 +5962,15 @@ function exportCsv() {
    - Test Karşılaştırma sekmesi: son değerler yan yana, Test 1'e göre fark
    ========================================================================== */
 let SIBS = [];   // [{id, title, rec}] – sekme ve rapor penceresi için önbellek
+/** seçilen testler: önce bu cihazın testleri, sonra (Test Karşılaştırma'da seçilen) başka seri no'lu cihazların testleri */
+async function testsByIds(ids) {
+  const sib = await siblingTests(), out = sib.filter(t => ids.includes(t.id));
+  for (const id of ids) if (!out.some(t => t.id === id)) { const x = await DB.get('tests', id); if (x && x.info) out.push(upgradeTest(x)); }
+  return out;
+}
+const sameDev = t => t.id === T.id || (String(t.info.serial || '') === String(T.info.serial || '') && String(t.info.project || '') === String(T.info.project || ''));
+/** karşılaştırmada test etiketi: başka cihazın testinde seri no da yazılır */
+const cmpLbl = t => sameDev(t) ? runShort(t) : (t.info.serial || '?') + ' · ' + runShort(t);
 let PART_I = 0;
 
 async function siblingTests(t) {
@@ -5958,7 +6028,7 @@ async function withTest(t, fn) {
 function runHead(src) {
   const r = T.run || {}, V = r.v ? (r.custom ? r.custom.name : L(runVar(r.v) || {})) : '';
   return `<div class="runh" style="${PART_I++ ? 'break-before:page;' : ''}margin:16px 0 8px;border-top:3px solid #0b5fa5;padding-top:8px">
-    <h1 style="font-size:15pt;margin:0 0 4px;color:#0b5fa5">${esc(testName(T))}</h1>
+    <h1 style="font-size:15pt;margin:0 0 4px;color:#0b5fa5">${esc(testName(T))}</h1>${window.__repDev && !(String(T.info.serial || '') === window.__repDev) ? `<div class="meta"><b>${_('Cihaz', 'Unit')}: ${esc([seriesModel(T.info), T.info.project, T.info.serial].filter(Boolean).join(' · '))}</b></div>` : ''}
     <div class="meta">${src.start ? _('Test', 'Test') + ': ' + dt(src.start) + ' – ' + hms(src.end) : _('Bu testin kaydı yok', 'No recording for this test')}${V || r.from || r.to ? ' · ' + _('Değiştirilen veri', 'Changed value') + ': <b>' + esc(V) + '</b>' + (r.from || r.to ? ' ' + esc(r.from || '—') + ' → ' + esc(r.to || '—') + ' ' + esc(r.unit || '') : '') : ''}</div>
     ${r.reason ? `<div class="meta">${_('Neden', 'Reason')}: ${esc(r.reason)}</div>` : ''}${r.desc ? `<div class="meta">${esc(r.desc)}</div>` : ''}
     ${T.approval && T.approval.state === 'ok' ? `<div class="meta">${_('Kabul edildi', 'Accepted')} – ${esc(T.approval.okBy || '')} · ${dt(T.approval.okAt)}</div>` : ''}</div>`;
@@ -5980,7 +6050,7 @@ function compareHtml(R) {
   if (R.length < 2) return `<p class="u">${_('Karşılaştırma için en az iki test seçin.', 'Select at least two tests to compare.')}</p>`;
   const F = x => { const m = modeOfR(x); return m === 'heat' ? x.Fh : m === 'cool' ? x.Fc : null; };
   const eff = (x, FD) => FD ? (modeOfR(x) === 'heat' ? FD.cop : FD.eer) : null;
-  const head = `<tr><th>${_('Büyüklük', 'Quantity')}</th><th>${_('Birim', 'Unit')}</th>${R.map((x, i) => `<th class="n"><span class="mtag ${modeOfR(x) || ''}">${MODE_N(modeOfR(x))}</span><br>${esc(testName(x.t))}${i ? `<br><span style="font-weight:400">${_('fark: ', 'diff vs ')}${esc(runShort(R[0].t))}</span>` : ''}</th>`).join('')}</tr>`;
+  const head = `<tr><th>${_('Büyüklük', 'Quantity')}</th><th>${_('Birim', 'Unit')}</th>${R.map((x, i) => `<th class="n"><span class="mtag ${modeOfR(x) || ''}">${MODE_N(modeOfR(x))}</span><br>${sameDev(x.t) ? '' : esc([x.t.info.serial, seriesModel(x.t.info)].filter(Boolean).join(' · ')) + '<br>'}${esc(testName(x.t))}${i ? `<br><span style="font-weight:400">${_('fark: ', 'diff vs ')}${esc(cmpLbl(R[0].t))}</span>` : ''}</th>`).join('')}</tr>`;
   const info = (n, f) => `<tr><td>${n}</td><td></td>${R.map(x => `<td class="n">${f(x)}</td>`).join('')}</tr>`;
   let rows = info(_('Test tarihi', 'Test date'), x => x.start ? dt(x.start) : '—') + info(_('Test süresi / çalışma', 'Test time / running'), x => x.dur ? dur(x.dur) + ' / ' + dur(x.run) : '—');
   const cell = (v, v0, q, first) => { if (v == null || !isFinite(v)) return '<td class="n">—</td>';
@@ -6012,7 +6082,7 @@ function compareBars(R) {
   const one = (title, vs, q) => { if (!vs.some(ok)) return; const v0 = vs[0], ds = vs.map(v => ok(v) && ok(v0) ? v - v0 : null), mx = Math.max(...ds.map(d => d == null ? 0 : Math.abs(d)), 1e-9);
     const qd = q === 'T' ? 'dT' : q, f = v => fv(v, q), fd = d => (d > 0 ? '+' : d < 0 ? '−' : '±') + fv(Math.abs(d), qd);
     out.push(`<div class="cbar"><div class="cbt">${esc(title)} <span class="u">${esc(unitOf(q) || '')}</span></div>${R.map((x, i) => { const v = vs[i], d = ds[i], w = d == null ? 0 : Math.abs(d) / mx * 50;
-      return `<div class="cdr${i === 0 ? ' ref' : ''}"><span class="cbl"><span class="mdot ${modeOfR(x) || ''}"></span>${esc(runShort(x.t))}</span><b>${ok(v) ? esc(f(v)) : '—'}</b>
+      return `<div class="cdr${i === 0 ? ' ref' : ''}"><span class="cbl"><span class="mdot ${modeOfR(x) || ''}"></span>${esc(cmpLbl(x.t))}</span><b>${ok(v) ? esc(f(v)) : '—'}</b>
         <span class="cdw">${i === 0 ? `<em>${_('referans', 'reference')}</em>` : d == null ? '' : `<i class="${d >= 0 ? 'up' : 'dn'}" style="${d >= 0 ? 'left:50%' : 'right:50%'};width:${w.toFixed(1)}%"></i>`}</span>
         <span class="cdv ${d > 0 ? 'up' : d < 0 ? 'dn' : ''}">${i === 0 || d == null ? '' : esc(fd(d))}</span></div>`; }).join('')}</div>`); };
   const sec = t => { const n = out.length; return () => { if (out.length > n) out.splice(n, 0, `<h3 class="cbsec">${esc(t)}</h3>`); }; };
@@ -6044,11 +6114,11 @@ function compareBars(R) {
 }
 /** tek raporda birden çok test: ortak başlık, Test 1 / Test 2 … bölümleri, karşılaştırma, imza */
 async function buildMultiReport(opt) {
-  const keepLang = LANG, keepF = FINAL_MS; LANG = opt.lang; PART_I = 0;
+  const keepLang = LANG, keepF = FINAL_MS; LANG = opt.lang; PART_I = 0; window.__repDev = String(T.info.serial || '');
   try {
-    const tests = (await siblingTests()).filter(t => opt.ids.includes(t.id));
+    const tests = await testsByIds(opt.ids);
     let b = repHead(_('Performans Test Raporu', 'Performance Test Report'), opt.type);
-    b += `<div class="meta">${_('Rapor no', 'Report no')}: <b>${esc(repNo())}</b> · ${_('Rapor tarihi', 'Report date')}: ${dt(Date.now())} · ${_('Bu raporda', 'This report contains')} ${tests.length} ${_('test', 'tests')}: ${tests.map(t => esc(testName(t))).join(', ')}</div>`;
+    b += `<div class="meta">${_('Rapor no', 'Report no')}: <b>${esc(repNo())}</b> · ${_('Rapor tarihi', 'Report date')}: ${dt(Date.now())} · ${_('Bu raporda', 'This report contains')} ${tests.length} ${_('test', 'tests')}: ${tests.map(t => esc((sameDev(t) ? '' : t.info.serial + ' · ') + testName(t))).join(', ')}</div>`;
     b += repInfo(reportSource(true, {}));
     for (const t of tests) b += await withTest(t, () => _buildReport(Object.assign({}, opt, { ro: (opt.rmap && opt.rmap[t.id]) || { avg: opt.ro && opt.ro.avg }, part: true })));
     if (opt.sec.has('compare')) { const R = []; for (const t of tests) { const g = opt.rmap && opt.rmap[t.id]; R.push(await testFinals(t, g ? 0 : opt.ro && opt.ro.avg, g)); }
@@ -6057,25 +6127,42 @@ async function buildMultiReport(opt) {
     b += `<div class="foot">${esc(COMPANY)} · ${esc(L(APP_NAME))} ${APP_VER} · ${esc(repNo())}</div>`;
     const fileTitle = fileSafe([opt.type === 'customer' ? _('Musteri_Raporu', 'Customer_Report') : _('TMS_Raporu', 'TMS_Report'), T.info.series, T.info.project, T.info.serial, tests.length + '_test'].filter(Boolean).join('_'));
     return docShell(fileTitle, b, opt.id);
-  } finally { LANG = keepLang; FINAL_MS = keepF; SWAP = false; REC_OVR = null; }
+  } finally { LANG = keepLang; FINAL_MS = keepF; SWAP = false; REC_OVR = null; window.__repDev = null; }
 }
 /* ---------------- Test Karşılaştırma sekmesi ---------------- */
-let CMP_SEL = null, CMP_KEY = '';
+let CMP_SEL = null, CMP_KEY = '', CMP_X = [], CMP_Q = '';   // CMP_X: başka seri no'lu cihazlardan seçilen testler (testFinals sonucu)
 RENDER.compare = async () => {
   const el = $('tab-compare'); el.innerHTML = `<h2 class="pt">${_('Test Karşılaştırma', 'Test Comparison')}</h2><p class="u">${_('Hesaplanıyor…', 'Calculating…')}</p>`;
   const L1 = await siblingTests(), RA = []; for (const t of L1) RA.push(await testFinals(t));
   if (curTab !== 'compare') return;
-  const key = L1.map(t => t.id).join(','); if (CMP_KEY !== key || !CMP_SEL) { CMP_KEY = key; CMP_SEL = new Set(RA.filter(x => modeOfR(x)).map(x => x.t.id)); }
+  const key = L1.map(t => t.id).join(','); if (CMP_KEY !== key || !CMP_SEL) { CMP_KEY = key; CMP_SEL = new Set(RA.filter(x => modeOfR(x)).map(x => x.t.id)); CMP_X = []; }
+  const OTH = (await DB.all('tests')).filter(x => x && x.info && x.info.serial && !L1.some(y => y.id === x.id) && !sameDev(x))
+    .sort((a, b) => ((b.rec && b.rec.start) || b.created || 0) - ((a.rec && a.rec.start) || a.created || 0));
+  if (curTab !== 'compare') return;
+  const xTitle = t => [t.info.serial, seriesModel(t.info), t.info.project].filter(Boolean).join(' · ');
+  const xList = () => { const q = CMP_Q.trim().toLocaleLowerCase('tr-TR'), L = q ? OTH.filter(t => [t.info.serial, t.info.project, t.info.series, modelLabel(t.info), t.info.customer, t.info.deviceName].join(' ').toLocaleLowerCase('tr-TR').includes(q)) : OTH.slice(0, 12);
+    return L.slice(0, 40).map(t => { const on = CMP_X.some(x => x.t.id === t.id); return `<button type="button" class="cmpc${on ? ' on' : ''}" data-cmpx="${t.id}"><b>${esc(t.info.serial)} · ${esc(runShort(t))}</b><span class="u">${esc([seriesModel(t.info), t.info.project].filter(Boolean).join(' · '))}${(t.rec && t.rec.start) || t.created ? ' · ' + esc(dt((t.rec && t.rec.start) || t.created)) : ''}</span></button>`; }).join('')
+      || `<p class="u">${q ? _('Bulunamadı.', 'Not found.') : _('Başka cihazın testi yok.', 'No tests of other units.')}</p>`; };
   const draw = () => {
-    const R = RA.filter(x => CMP_SEL.has(x.t.id));
+    const R = RA.filter(x => CMP_SEL.has(x.t.id)).concat(CMP_X);
     el.innerHTML = `<h2 class="pt">${_('Test Karşılaştırma', 'Test Comparison')}</h2>
     <p class="u">${esc([seriesModel(T.info), T.info.project, T.info.serial].filter(Boolean).join(' · '))} — ${_('karşılaştırmak istediğiniz testleri seçin. Fark, seçilen ilk teste göredir. Son değerler her testin kararlı çalışma aralığından alınır.', 'select the tests to compare; differences are relative to the first selected test.')}</p>
     <div class="cmpsel">${RA.map(x => { const m = modeOfR(x), on = CMP_SEL.has(x.t.id); return `<button type="button" class="cmpc${on ? ' on' : ''}${m ? '' : ' off'}" data-cmpt="${x.t.id}" ${m ? '' : 'title="' + _('Kararlı ölçüm yok', 'No stable data') + '"'}><span class="mtag ${m || ''}">${MODE_N(m)}</span><b>${esc(runShort(x.t))}</b><span class="cmpn">${esc((x.t.run && x.t.run.name) || '')}</span><span class="u">${x.start ? dt(x.start) : '—'}${x.dur ? ' · ' + dur(x.dur) : ''}</span>${x.t.id === T.id ? `<span class="u">${_('açık test', 'open test')}</span>` : ''}</button>`; }).join('')}</div>
+    <fieldset><legend>${_('Başka seri no\'lu cihazlarla karşılaştır', 'Compare with units of other serial numbers')}</legend>
+      <input id="cmpQ" value="${esc(CMP_Q)}" placeholder="${_('Seri no, proje, model veya müşteri ara', 'Search serial no, project, model or customer')}" style="width:100%;max-width:420px">
+      <div class="cmpsel" id="cmpXL" style="margin-top:8px">${xList()}</div></fieldset>
     ${R.length ? compareBars(R) : `<p class="u">${_('Yukarıdan test seçin.', 'Select tests above.')}</p>`}
     <div class="inl" style="margin-top:10px"><button class="primary" id="cmpRep">${_('Seçilen testlerle tek rapor oluştur', 'Create one report with the selected tests')}</button>
-    ${R.filter(x => x.t.id !== T.id).map(x => `<button class="small" data-cmpopen="${x.t.id}">${esc(runShort(x.t))} ${_('aç', 'open')}</button>`).join('')}</div>`;
+    ${R.filter(x => x.t.id !== T.id).map(x => `<button class="small" data-cmpopen="${x.t.id}">${esc(cmpLbl(x.t))} ${_('aç', 'open')}</button>`).join('')}</div>`;
     $$('[data-cmpt]').forEach(b => b.onclick = () => { const id = b.dataset.cmpt; if (CMP_SEL.has(id)) CMP_SEL.delete(id); else CMP_SEL.add(id); draw(); });
-    $('cmpRep').onclick = async () => { await refreshSibs(); window.__cmpPick = [...CMP_SEL]; try { openReportDialog(); } finally { window.__cmpPick = null; } };
+    const bindX = () => $$('[data-cmpx]').forEach(b => b.onclick = async () => { const id = b.dataset.cmpx, i = CMP_X.findIndex(x => x.t.id === id);
+      if (i >= 0) CMP_X.splice(i, 1); else { b.disabled = true; const t = OTH.find(x => x.id === id); const r = await testFinals(upgradeTest(t)); if (curTab !== 'compare') return; CMP_X.push(r); if (!modeOfR(r)) toast(_('Bu testte kararlı ölçüm yok.', 'No stable data in this test.'), 'bad'); }
+      draw(); });
+    bindX();
+    $('cmpQ').oninput = e => { CMP_Q = e.target.value; $('cmpXL').innerHTML = xList(); bindX(); };
+    $('cmpRep').onclick = async () => { await refreshSibs(); window.__cmpPick = [...CMP_SEL, ...CMP_X.map(x => x.t.id)];
+      window.__cmpX = CMP_X.map(x => ({ id: x.t.id, title: xTitle(x.t) + ' · ' + testName(x.t) + ' · ' + dt(x.t.rec.start || x.t.created), rec: !!x.t.rec.start }));
+      try { openReportDialog(); } finally { window.__cmpPick = null; window.__cmpX = null; } };
     $$('[data-cmpopen]').forEach(b => b.onclick = async () => { await openTest(b.dataset.cmpopen, true); showTab('compare'); });
   };
   draw();
