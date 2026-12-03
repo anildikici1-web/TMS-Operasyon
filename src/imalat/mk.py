@@ -17,7 +17,7 @@ i = s.index('<link rel="stylesheet" href="https://fonts.googleapis.com/'); j = s
 CSS = """<style id="tms-host">
 :root{--f-display:Arial,Helvetica,sans-serif;--f-body:Arial,Helvetica,sans-serif;--f-mono:Arial,Helvetica,sans-serif;--accent:#0064a8;--accent-soft:#e6f0f8;--ink:#0f1c2a;--muted:#46525e;--line:#d6dde5;--bg:#eef2f6}
 html.tmshost header.top .brand{display:none}
-html.tmshost body::before{display:none}html.tmshost #folderBtn:not(.needperm){display:none}html.tmshost #ayarBtn{display:none}html.tmshost.imset body>*:not(#imSet):not(dialog):not(script):not(style){display:none!important}html.tmshost header.top,html.tmshost .panel,html.tmshost details{background:#fff;-webkit-backdrop-filter:none;backdrop-filter:none;border-color:var(--line)}
+html.tmshost body::before{display:none}html.tmshost #folderBtn{display:none!important}html.tmshost .imbanner{margin:10px 16px 0;padding:9px 12px;border:1px solid #d98200;border-left:5px solid #d98200;background:#fff2d6;font-size:13px;display:flex;flex-direction:column;gap:3px}html.tmshost .impill{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:9px;background:#eef2f6;color:#46525e}html.tmshost .impill.w{background:#fff2d6;color:#d98200}html.tmshost .impill.ok{background:#dcfce7;color:#166534}html.tmshost #ayarBtn{display:none}html.tmshost.imset body>*:not(#imSet):not(dialog):not(script):not(style){display:none!important}html.tmshost header.top,html.tmshost .panel,html.tmshost details{background:#fff;-webkit-backdrop-filter:none;backdrop-filter:none;border-color:var(--line)}
 html.tmshost header.top{padding-top:10px;padding-bottom:10px}
 html.tmshost .imwho{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:4px 10px;border-radius:8px;background:#e6f0f8;color:#0b2545;font-weight:700}
 html.tmshost .imtbl{width:100%;border-collapse:collapse;font-size:14px}html.tmshost .imtbl td,html.tmshost .imtbl th{padding:6px 8px;border-bottom:1px solid #e3e8ee;text-align:left}
@@ -63,19 +63,26 @@ if(IMH){
   renderUserBox=function(){ const b=$("userBox"), f=$("opFree"); if(f) f.hidden=true; if(!b) return; b.hidden=false; const u=me(), r=roleOf(u.id);
     b.innerHTML=`<span class="imwho">👤 ${esc(u.name||"")} · ${r?esc(stName(r)):"istasyon rolü yok"}${isAdm()?" · yönetici":""}</span>`; const a=$("ayarBtn"); if(a){ a.hidden=!isAdm(); a.title="İstasyon rolleri (yönetici)"; } };
   openLogin=function(st,msg){ const u=me(), r=roleOf(u.id);
-    dlg(`<h2>Yetki gerekli${st&&STN[st]?` — ${STN[st].n}`:""}</h2>${msg?`<p class="hint">${esc(msg)}</p>`:""}<p>Sizin İmalat rolünüz: <b>${r?esc(stName(r)):"tanımlı değil"}</b>.</p><p class="hint">İstasyon rolü, Ayarlar › Organizasyon ve yetkiler'de pozisyon kartından verilir.</p>`); };
+    dlg(`<h2>Yetki gerekli${st&&STN[st]?` — ${STN[st].n}`:""}</h2>${msg?`<p class="hint">${esc(msg)}</p>`:""}<p>Sizin İmalat rolünüz: <b>${r?esc(stName(r)):"tanımlı değil"}</b>.</p>`); };
   askAdmin=function(msg){ return new Promise(res=>{ if(isAdm()) return res(true); dlg(`<h2>🔒 Yönetici yetkisi gerekli</h2><p class="hint">${esc(msg)}</p><p>Bu işlemi İmalat yöneticisi ya da program yöneticisi yapabilir.</p>`); res(false); }); };
   openSettings=function(){ try{ parent.showTab("ayar","kisi"); }catch(e){} };
   { const b=$("ayarBtn"); if(b){ const n=b.cloneNode(true); b.replaceWith(n); n.addEventListener("click",()=>openSettings()); } }
-  /* Ayarlar › Üretim ayarları: proje klasörü burada seçilir; istasyon rolleri Organizasyon'da */
-  { const sv=document.createElement("section"); sv.id="imSet"; sv.hidden=true; sv.className="panel"; sv.style.cssText="margin:16px;padding:16px";
-    sv.innerHTML=`<h2 style="margin-top:0">Üretim (İmalat Hattı) ayarları</h2><h3>Proje klasörü</h3><p class="hint">PROJELER klasörü (teknik resimler, PDF/DXF ve parça listeleri). Seçim bu bilgisayarda saklanır; tarayıcı her açılışta bir kez izin ister.</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn pri" id="imPick">📁 Klasör seç / değiştir</button><button class="btn" id="imScan">⟳ Şimdi tara</button><span class="hint" id="imFi"></span></div>
-      <h3 style="margin-top:22px">İstasyon rolleri ve yetkiler</h3><p class="hint">Kimin hangi istasyonda (CNC Lazer, Abkant, Kaynak, Takım/Grup lideri) onay verdiği ve İmalat yöneticisi: <b>Ayarlar › Organizasyon ve yetkiler</b> › pozisyon kartı › “İmalat istasyon rolü”. Sekmeyi kimin gördüğü de aynı kartta.</p><button class="btn" id="imOrg">Organizasyon ve yetkilere git</button>`;
-    document.body.appendChild(sv);
-    const fi=async()=>{ const h=await kvGet("dir"), last=await kvGet("lastSync"); $("imFi").textContent=h?`Bağlı: ${h.name}${last?` · son tarama ${last}`:""}`:"Klasör bağlı değil"; };
-    sv.querySelector("#imPick").onclick=async()=>{ await pickFolder(); fi(); }; sv.querySelector("#imScan").onclick=async()=>{ await scanFolder(true); fi(); }; sv.querySelector("#imOrg").onclick=()=>openSettings();
-    window.__tmsView=v=>{ const set=v==="set"; document.documentElement.classList.toggle("imset",set); sv.hidden=!set; if(set) fi(); return true; }; }
+  /* Ayarlar › Üretim ayarları: proje klasörü (Planlama'daki "Plan kaynağı" kartıyla aynı düzen) */
+  const DIRST={h:null,perm:"",last:""};
+  const dirRead=async()=>{ DIRST.h=await kvGet("dir"); DIRST.last=await kvGet("lastSync")||""; DIRST.perm=""; if(DIRST.h){ try{ DIRST.perm=await DIRST.h.queryPermission({mode:"read"}); }catch(e){ DIRST.perm="prompt"; } } };
+  const bn=document.createElement("div"); bn.id="imBanner"; bn.hidden=true; { const nav=document.querySelector("nav.tabs"); if(nav) nav.after(bn); else document.body.prepend(bn); }
+  const banner=async()=>{ await dirRead(); const need=!!(fsOK&&DIRST.h&&DIRST.perm!=="granted"); bn.hidden=!need;
+    bn.innerHTML=need?`<div class="imbanner"><b>Proje klasörüne erişim izni gerekiyor</b><span>Tarayıcı güvenlik için her açılışta bir kez izin ister. <button class="btn pri" id="imGrant">Klasörü oku</button></span></div>`:"";
+    const g=bn.querySelector("#imGrant"); if(g) g.onclick=async()=>{ await scanFolder(true); banner(); }; };
+  { const sv=document.createElement("section"); sv.id="imSet"; sv.hidden=true; sv.className="panel"; sv.style.cssText="margin:16px;padding:16px"; document.body.appendChild(sv);
+    const draw=async()=>{ await dirRead(); const h=DIRST.h, st=!fsOK?'<span class="impill w">Bu tarayıcı desteklemiyor</span>':!h?'<span class="impill">bağlı değil</span>':DIRST.perm!=="granted"?'<span class="impill w">izin bekliyor</span>':'<span class="impill ok">bağlı</span>';
+      sv.innerHTML=`<h3 style="margin-top:0">Proje klasörü</h3><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${st}${h?`<b>${esc(h.name)}</b>`:""}</div>
+        <p class="hint">PROJELER klasörünü bir kez seçin; teknik resimler, PDF/DXF ve parça listeleri buradan okunur.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="imPick">${h?"Başka klasör seç":"Klasöre bağlan"}</button>${h?'<button class="btn" id="imScan">Şimdi oku</button>':""}</div>
+        <div class="hint" style="margin-top:6px">${DIRST.last?"Son okuma: "+esc(DIRST.last):""}</div>`;
+      sv.querySelector("#imPick").onclick=async()=>{ await pickFolder(); draw(); banner(); }; const sc=sv.querySelector("#imScan"); if(sc) sc.onclick=async()=>{ await scanFolder(true); draw(); banner(); }; };
+    window.__tmsView=v=>{ const set=v==="set"; document.documentElement.classList.toggle("imset",set); sv.hidden=!set; if(set) draw(); else banner(); return true; }; }
+  new MutationObserver(()=>banner()).observe($("folderBtn"),{attributes:true,attributeFilter:["class"]}); setTimeout(banner,1500);
   window.__imRemote=async()=>{ if(document.querySelector("dialog[open]")){ window.__imPend=true; return; } const a=document.activeElement; if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)){ window.__imPend=true; return; } await loadParts(); renderProjects(); renderUserBox(); };
   document.addEventListener("close",()=>{ if(window.__imPend){ window.__imPend=false; setTimeout(()=>window.__imRemote(),200); } },true);
   IMH.load().then(async()=>{ await loadParts(); renderUserBox(); renderProjects(); });
