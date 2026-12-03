@@ -1,0 +1,13 @@
+const { chromium } = require('playwright'); const S=process.argv[2];
+(async()=>{ const b=await chromium.launch(); const ctx=await b.newContext({viewport:{width:1600,height:800},colorScheme:'dark'}); const pg=await ctx.newPage(); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('http://127.0.0.1:8099/'); await pg.waitForTimeout(1500); await pg.fill('#u','adikici'); await pg.fill('#p','1'); await pg.click('button[type=submit]'); await pg.waitForTimeout(9000);
+ await pg.evaluate(()=>showTab('ayar','kisi')); await pg.waitForTimeout(1500);
+ console.log('org?', await pg.evaluate(()=>!!ORGP()), 'imm', await pg.evaluate(()=>JSON.stringify((ORGP()||[]).filter(x=>x.dept==='Manufacturing').map(x=>[x.id,x.tr,x.parent,x.tabs.imalat,x.tabs.proses,x.x]))));
+ console.log('notes', await pg.evaluate(()=>JSON.stringify((DATA.org.notes||[]).slice(0,8))));
+ console.log('prod imalat', await pg.evaluate(()=>JSON.stringify(ORGP().filter(x=>deptKind(x.dept)==='uretim').map(x=>[x.id,x.tabs.imalat,(x.x||{}).imr]))));
+ await pg.click('[data-ogpos="imlz"]'); await pg.waitForTimeout(600); await pg.evaluate(()=>document.querySelector('[data-ogpos="imm"]').scrollIntoView({block:'center',inline:'center'})); await pg.waitForTimeout(300); await pg.screenshot({path:S+'/org1.png'});
+ const sc=await pg.evaluate(()=>{const d=document.querySelector('.ogdr'); d.scrollTop=9999; return [d.scrollHeight,d.clientHeight,d.scrollTop];}); console.log('drawer scroll',sc);
+ const w=await pg.$('#ocw'); const bb=await w.boundingBox(); const before=await pg.evaluate(()=>$('ocw').scrollLeft);
+ await pg.mouse.move(bb.x+5,bb.y+bb.height-8); await pg.mouse.down(); await pg.mouse.move(bb.x+400,bb.y+bb.height-8,{steps:5}); await pg.mouse.up();
+ console.log('pan', before, await pg.evaluate(()=>$('ocw').scrollLeft));
+ console.log('ERR',E.slice(0,5)); await b.close(); })();

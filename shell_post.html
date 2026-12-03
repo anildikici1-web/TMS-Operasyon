@@ -133,6 +133,7 @@ const ORG = [
   ['Sales', ['Sales Manager', 'Senior Project Sales Engineer', 'Project Sales Engineer', 'Project Operations Engineer', 'Senior Sales and Operations Support Engineer', 'Sales and Operations Support Engineer']],
   ['Supply Chain', ['Supply Chain Manager', 'Planning Engineer', 'Planning Support Officer', 'Purchasing Specialist', 'Assistant Purchasing Specialist', 'Warehouse Manager', 'Warehouse Worker', 'Transportation Officer', 'Dangerous Goods Safety Advisor', 'Foreign Trade and Logistics Specialist', 'Logistics Support Officer']],
   ['Production', ['Production Manager', 'Production Line Chief Leader', 'Production Line Group Leader', 'Assembly Line Chief Leader', 'Assembly Line Group Leader', 'Data Entry and Job Preparation Staff', 'Production Process Development Specialist']],
+  ['Manufacturing', ['Manufacturing Manager', 'CNC Laser Operator', 'Press Brake Operator', 'Welding Operator']],
   ['Quality Systems', ['Quality Systems Officer', 'Occupational Safety and Health Consultant', 'Environmental Management Consultant', 'Quality Management System Consultant', 'Operational Efficiency Engineer']],
   ['Quality Control', ['Quality Control Manager', 'Quality Control Engineer', 'Quality Control Supervisor', 'Quality Control Team Leader', 'Incoming Quality Control Technician', 'Outgoing Quality Control Team Leader', 'Mechanical Control Technician', 'Electrical Control Technician', 'Mechanical Testing Technician', 'Outgoing Quality Control Operator']],
   ['Human Resources', ['Human Resources Manager', 'Human Resources Assistant (Personnel Affairs)', 'Human Resources Assistant (Office Support)', 'Occupational Physician', 'Administrative Affairs Officer / Specialist', 'Administrative Officer', 'Administrative Staff (Kitchen)', 'Administrative Officer (Cleaning)', 'Security Personnel', 'Cafeteria Staff', 'IT Consultant']],
@@ -178,11 +179,12 @@ let SESSION = null; // {id, name, title, role}
 /* ---- birim yetkileri: birim seçilince kişinin sekme yetkileri ve punch hakları buradan atanır ----
    pk: open (punch aç) · close (kapat) · term (termin) · noteAdd (karar notu ekle) · noteEdit (notları düzenle/sil) · edit (düzenle, sil, çevir, geri aç, birim) · qa (kalite onayı) · da (tasarım onayı) */
 const PK_RIGHTS = [['open', 'Punch açar'], ['close', 'Kapatır'], ['term', 'Termin girer'], ['noteAdd', 'Karar notu ekler'], ['noteEdit', 'Notları düzenler'], ['edit', 'Düzenler / siler'], ['qa', 'Kalite onayı'], ['da', 'Tasarım onayı'], ['dir', 'Direkt onay (kapattığı onaya düşmez)']];
-const deptKind = n => { const t = String(n || '').toLocaleLowerCase('tr'); return /kalite|quality/.test(t) ? 'kalite' : /üretim|uretim|imalat|montaj|production/.test(t) ? 'uretim' : /tasar|design/.test(t) ? 'tasarim' : 'diger'; };
+const deptKind = n => { const t = String(n || '').toLocaleLowerCase('tr'); return /kalite|quality/.test(t) ? 'kalite' : /imalat|manufactur/.test(t) ? 'imalat' : /üretim|uretim|montaj|production/.test(t) ? 'uretim' : /tasar|design/.test(t) ? 'tasarim' : 'diger'; };
 function deptDefault(n) { const k = deptKind(n), tabs = {}; const all = v => PERM_TABS.forEach(([t]) => tabs[t] = v);
   if (k === 'kalite') { all('e'); return { tabs, pk: { open: 1, close: 1, term: 1, noteAdd: 1, noteEdit: 1, edit: 1, qa: 1, da: 0 } }; }
   all('n');
-  if (k === 'uretim') { tabs.punch = 'e'; tabs.imalat = 'e'; return { tabs, pk: { open: 1, close: 1, term: 1, noteAdd: 1, noteEdit: 0, edit: 0, qa: 0, da: 0 } }; }
+  if (k === 'imalat') { tabs.imalat = 'e'; tabs.proses = 'v'; tabs.punch = 'v'; return { tabs, pk: { open: 0, close: 0, term: 0, noteAdd: 0, noteEdit: 0, edit: 0, qa: 0, da: 0 } }; }
+  if (k === 'uretim') { tabs.punch = 'e'; tabs.imalat = 'v'; return { tabs, pk: { open: 1, close: 1, term: 1, noteAdd: 1, noteEdit: 0, edit: 0, qa: 0, da: 0 } }; }
   if (k === 'tasarim') { tabs.punch = 'e'; return { tabs, pk: { open: 0, close: 0, term: 0, noteAdd: 0, noteEdit: 0, edit: 0, qa: 0, da: 1 } }; }
   tabs.punch = 'v'; return { tabs, pk: { open: 0, close: 0, term: 0, noteAdd: 0, noteEdit: 0, edit: 0, qa: 0, da: 0 } }; }
 const deptPerm = n => { const o = (DATA.deptPerm || {})[n]; const d = deptDefault(n); return o ? { tabs: Object.assign({}, d.tabs, o.tabs || {}), pk: Object.assign({}, d.pk, o.pk || {}) } : d; };
@@ -234,6 +236,7 @@ const ORG_PDF = [['gm', 'General Manager', '', '', 'Genel Müdür'],
   ['ple', 'Planning Engineer', 'gm'], ['pl1', 'Planning Support Officer', 'ple'],
   ['scm', 'Supply Chain Manager', 'gm'], ['sc1', 'Purchasing Specialist', 'scm'], ['sc2', 'Assistant Purchasing Specialist', 'scm'], ['whm', 'Warehouse Manager', 'scm'], ['sc3', 'Warehouse Worker', 'whm'], ['sc4', 'Transportation Officer', 'whm'],
   ['prm', 'Production Manager', 'gm'], ['plcl', 'Production Line Chief Leader', 'prm'], ['pr1', 'Production Line Group Leader', 'plcl'], ['pr2', 'Data Entry and Job Preparation Staff', 'plcl'], ['alcl', 'Assembly Line Chief Leader', 'prm'], ['pr3', 'Assembly Line Group Leader', 'alcl'], ['pr4', 'Production Process Development Specialist', 'prm'],
+  ['imm', 'Manufacturing Manager', 'gm', '', 'İmalat Sorumlusu'], ['imlz', 'CNC Laser Operator', 'imm', '', 'CNC Lazer Operatörü'], ['imab', 'Press Brake Operator', 'imm', '', 'Abkant Operatörü'], ['imkn', 'Welding Operator', 'imm', '', 'Kaynak Operatörü'],
   ['qso', 'Quality Systems Officer', 'pdqms'], ['qs1', 'Occupational Safety and Health Consultant', 'qso', 'x'], ['qs2', 'Environmental Management Consultant', 'qso', 'x'], ['qs3', 'Quality Management System Consultant', 'qso', 'x'], ['qs4', 'Dangerous Goods Safety Advisor', 'qso', 'x'],
   ['oee', 'Operational Efficiency Engineer', 'pdqms'],
   ['qcm', 'Quality Control Manager', 'pdqms', '', 'Kalite Kontrol Müdürü'], ['qce', 'Quality Control Engineer', 'qcm', '', 'Kalite Kontrol Mühendisi'], ['qcs', 'Quality Control Supervisor', 'qce', '', 'Kalite Kontrol Şefi'],
@@ -250,7 +253,7 @@ function orgSeed() {   // kurulum / yeniden kurulum: şirket şeması; mevcut ki
   const deptOfT = t => (D.find(d => d.titles.some(x => tnorm(x) === tnorm(t))) || {}).n || '';
   const pos = []; for (const [id, en, par, fl = '', tr, k] of ORG_PDF) { const o = oldBy(en), par0 = pos.find(q => q.id === par), dept = deptOfT(en) || (par0 ? par0.dept : '') || (id === 'gm' ? 'Management' : ''), P = deptPerm(dept);
     pos.push({ id, tr: tr || (o && o.tr !== o.en ? o.tr : '') || en, en, parent: par, kadro: k || (o ? o.kadro : 0) || 0, dept, staff: fl.includes('s'), ext: fl.includes('x'), admin: o ? !!o.admin : id === 'gm',
-      tabs: o ? Object.assign({}, o.tabs) : Object.assign({}, P.tabs), sub: o ? JSON.parse(JSON.stringify(o.sub || {})) : {}, pk: o ? Object.assign({}, o.pk) : Object.assign({}, P.pk), x: o ? Object.assign({}, o.x) : {} }); }
+      tabs: o ? Object.assign({}, o.tabs) : Object.assign({}, P.tabs), sub: o ? JSON.parse(JSON.stringify(o.sub || {})) : {}, pk: o ? Object.assign({}, o.pk) : Object.assign({}, P.pk), x: o ? Object.assign({}, o.x) : Object.assign({}, IM_X[id] || {}) }); }
   for (const o of old) if (!pos.some(q => tnorm(q.en) === tnorm(o.en))) { const n = Object.assign({}, o); if (!pos.some(q => q.id === n.parent)) n.parent = 'gm'; if (pos.some(q => q.id === n.id)) n.id = orgSlug(); pos.push(n); }   // şemada olmayan, sonradan eklenmiş kartlar kalır
   const notes = [];
   for (const p of DATA.people) { p.acct = acctOf(p); const cur = old.find(q => q.id === p.pos), t = cur ? cur.en : p.title, x = t ? pos.find(q => tnorm(q.en) === tnorm(t)) : null; p.pos = x ? x.id : '';
@@ -259,6 +262,19 @@ function orgSeed() {   // kurulum / yeniden kurulum: şirket şeması; mevcut ki
     if (!old.length && p.acct === 'user') { const d = PERM_TABS.filter(([k]) => p.perm && p.perm[k] && p.perm[k] !== (x.tabs[k] || 'n')).map(([k, n]) => n + ' ' + PN[p.perm[k]] + ' → ' + PN[x.tabs[k] || 'n']);
       if (d.length) notes.push(p.name + ' (' + x.tr + '): kişiye özel ayar kalktı — ' + d.join(', ')); } }
   DATA.org = { v: 2, pos, at: Date.now(), notes: notes.concat((DATA.org && DATA.org.notes) || []) }; applyOrg(); return notes; }
+const IM_X = { imm: { imr: 'grup', imadm: 1 }, imlz: { imr: 'lazer' }, imab: { imr: 'abkant' }, imkn: { imr: 'kaynak' } };
+/* İmalat bölümü (CNC lazer, abkant, kaynak) Üretim'den ayrı: kurulu şemaya bir kez eklenir.
+   İmalat Hattı'nı yalnız İmalat düzenler, Üretim görür; Proses Kontrol'ü İmalat görür, düzenlemez. Değişenler Geçiş notlarına yazılır. */
+function orgImalat() { const P = ORGP(); if (!P || DATA.org.im) return null; const notes = [];
+  let at = Math.max(P.findIndex(x => x.id === 'prm'), ...P.map((x, i) => deptKind(x.dept) === 'uretim' ? i : -1)) + 1 || P.length;   // Üretim'in hemen yanına
+  if (!posById('imm')) for (const [id, en, par, , tr] of ORG_PDF.filter(r => IM_X[r[0]])) { const d = deptPerm('Manufacturing');
+    P.splice(at++, 0, { id, tr, en, parent: posById(par) ? par : 'gm', kadro: 0, dept: 'Manufacturing', staff: false, ext: false, admin: false, tabs: Object.assign({}, d.tabs), sub: {}, pk: Object.assign({}, d.pk), x: Object.assign({}, IM_X[id]) }); }
+  for (const x of P) { if (x.admin) continue; const k = deptKind(x.dept), t = x.tabs = x.tabs || {}, nm = x.tr || x.en;
+    if (k === 'uretim') { if (t.imalat !== 'v') { notes.push(nm + ': İmalat Hattı ' + PN[t.imalat || 'n'] + ' → Görür (Üretim görür, düzenlemez).'); t.imalat = 'v'; }
+      if (x.x && (x.x.imr || x.x.imadm)) { notes.push(nm + ': İmalat istasyon rolü / yöneticiliği kaldırıldı (' + (x.x.imr || 'yönetici') + ').'); delete x.x.imr; delete x.x.imadm; } }
+    if (k === 'imalat' && t.proses !== 'v') { notes.push(nm + ': Proses Kontrol ' + PN[t.proses || 'n'] + ' → Görür (İmalat görür, düzenlemez).'); t.proses = 'v'; } }
+  notes.unshift('İmalat bölümü eklendi: İmalat Sorumlusu, CNC Lazer, Abkant ve Kaynak operatörü kartları. Kişileri bu kartlara sürükleyin.');
+  DATA.org.im = 1; DATA.org.notes = notes.concat(DATA.org.notes || []); return notes; }
 const PN = { e: 'Düzenler', v: 'Görür', n: 'Görmez' };
 const TMSGOREV = (() => { let D = { org: {}, t: {}, d: {} }, ok = false, W = null; const L = [];
   const iso = d => { const x = new Date(d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
@@ -851,8 +867,11 @@ let OSEL = null, OPW = false;
 const IMR = [['', '— yok'], ['lazer', 'CNC Lazer operatörü'], ['abkant', 'Abkant operatörü'], ['kaynak', 'Kaynak operatörü'], ['lider', 'Takım lideri (bütün istasyonlar)'], ['grup', 'Grup lideri (bütün istasyonlar)']];
 function orgSave(msg) { applyOrg(); saveUsers(); if (SESSION && SESSION.role !== 'guest') { const ns = sessionFrom(SESSION.id); if (ns) { SESSION = ns; renderWho(); renderNav(); } } if (msg) toast(msg); }
 function orgDesc(id) { const P = ORGP() || [], out = []; const walk = k => P.filter(x => x.parent === k).forEach(x => { out.push(x.id); walk(x.id); }); walk(id); return out; }
+let OPAN = null, OPAN_ON = 0;
 function renderOrg(el) {
+  if (SESSION.role === 'admin' && ORGP() && !DATA.org.im) { const n = orgImalat(); if (n) orgSave('İmalat bölümü şemaya eklendi · ' + n.length + ' not'); }
   const adm = SESSION.role === 'admin', P = ORGP(), y = el.scrollTop, wy = window.scrollY;
+  const oc0 = document.getElementById('ocw'), osl = oc0 ? oc0.scrollLeft : 0, ost = oc0 ? oc0.scrollTop : 0;
   if (!P) { el.innerHTML = `<div class="card" style="max-width:860px"><h2 style="margin-top:0">Organizasyon ve yetkiler</h2><p>Yetkiler artık organizasyon şemasındaki <b>pozisyonlara (unvan kartlarına)</b> verilir; kişi bir pozisyona atanır, yetkisini oradan alır. Şema henüz kurulmadı.</p>
     ${adm ? `<p class="muted">“Kur” deyince bugünkü birimler, unvanlar ve birim yetkilerinden şema hazırlanır, herkes kendi unvanının kartına yerleşir. Kişiye özel yapılmış farklar ekranda listelenir.</p><button class="btnA pri" id="orgInit">Şemayı mevcut ayarlardan kur</button>` : '<p class="muted">Şemayı yönetici kurar.</p>'}</div>`;
     if ($('orgInit')) $('orgInit').onclick = () => { const n = orgSeed(); OSEL = null; orgSave('Organizasyon şeması kuruldu' + (n.length ? ' · ' + n.length + ' not' : '') + '.'); renderAyar(); }; return; }
@@ -904,7 +923,7 @@ function renderOrg(el) {
       ${adm && p.id !== SESSION.id ? `<button class="btnA" style="color:#b42318;margin-top:12px" id="ogPDel" data-pdel="${p.id}">Personeli sil</button>` : ''}`; } }
   const notes = (DATA.org.notes || []);
   el.innerHTML = `<style>
-    .ocw{background:#fff;border:1px solid #d6dde5;border-radius:12px;padding:18px 16px 24px;overflow:auto}
+    .ocw{background:#fff;color:#0f1c2a;color-scheme:light;border:1px solid #d6dde5;border-radius:12px;padding:18px 16px 24px;overflow:auto;max-height:calc(100vh - 170px);cursor:grab}.ocw.pan{cursor:grabbing;user-select:none}.ocw.dr{margin-right:min(440px,96vw)}
     .octop{display:flex;justify-content:center;align-items:flex-start;gap:36px;position:relative}.ocroot{position:relative;align-self:stretch;display:flex;flex-direction:column;align-items:center}.ocroot::after{content:'';flex:1;min-height:20px;border-left:2px solid #2f75b5;margin-bottom:-26px}.ocroot>.ocb{min-width:200px}
     .ocst{display:grid;grid-template-columns:repeat(2,minmax(150px,190px));gap:8px;padding:8px;border:1px dashed #9db6d3;border-radius:10px}
     .ocrow{display:flex;gap:12px;align-items:flex-start;margin-top:26px;padding-top:22px;border-top:2px solid #2f75b5;width:max-content;min-width:100%}
@@ -913,28 +932,32 @@ function renderOrg(el) {
     .ocb{position:relative;background:#a9d18e;border:1.5px solid #2f75b5;border-radius:6px;padding:5px 7px;cursor:pointer;font-size:12px;line-height:1.25;color:#0f1c2a}.ocb.ext{background:#ffd966}.ocb:hover{box-shadow:0 0 0 2px #2f75b555}.ocb.sel{box-shadow:0 0 0 3px #0b5c9e}.ocb.drop{outline:3px dashed #0b5c9e}
     .oct{font-weight:700;text-align:center}.oce{font-size:10.5px;color:#33404c;text-align:center}.ocb .ogp{justify-content:center;margin-top:4px}.ocb .ogc{font-size:11.5px;padding:1px 6px;background:#fff}
     .ocb .ogt{justify-content:center;margin-top:3px}.ocb .ogb{position:absolute;top:-10px;right:-6px;display:none;gap:2px}.ocb:hover .ogb{display:flex}
-    .ogdr{position:fixed;top:0;right:0;bottom:0;width:min(440px,96vw);background:#fff;box-shadow:-8px 0 30px rgba(0,0,0,.18);z-index:900;padding:16px;overflow:auto;box-sizing:border-box}.ogdr .x{position:absolute;top:10px;right:12px;border:0;background:none;font-size:22px;cursor:pointer}
+    .ogdr{position:fixed;top:0;right:0;bottom:0;width:min(440px,96vw);background:var(--card);color:var(--ink);overscroll-behavior:contain;box-shadow:-8px 0 30px rgba(0,0,0,.18);z-index:900;padding:16px;overflow:auto;box-sizing:border-box}.ogdr .x{position:absolute;top:10px;right:12px;border:0;background:none;font-size:22px;cursor:pointer;color:var(--ink)}
     .oglg{display:flex;gap:14px;align-items:center;font-size:12px;color:#46525e}.oglg i{display:inline-block;width:14px;height:10px;border:1.5px solid #2f75b5;border-radius:3px;vertical-align:middle;margin-right:4px}
     .ogh{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.ogh .u{font-size:11.5px}.ogt{display:flex;gap:4px;flex-wrap:wrap}.ogt em{font-style:normal;font-size:11px;background:#eef2f6;color:#46525e;border-radius:6px;padding:1px 6px}.ogt em.a{background:#fde68a;color:#7a4a00}.ogt em.g{background:#dcfce7;color:#166534}.ogt em.w{background:#fee2e2;color:#991b1b}
     .ogb button{border:1px solid #d6dde5;background:#fff;border-radius:6px;width:26px;height:24px;cursor:pointer;font-weight:700;color:#0b2545}
     .ogp{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}.ogc{background:#e6f0f8;color:#0b2545;border-radius:8px;padding:3px 9px;font-size:13px;font-weight:600;cursor:pointer}.ogc i{font-style:normal;font-weight:400;font-size:11px;color:#667}.ogc.sel{background:#0b5c9e;color:#fff}.ogc.sel i{color:#dbeafe}.ogc.off{opacity:.5;text-decoration:line-through}.ogc.e{background:transparent;border:1px dashed #aab4bf;color:#8a94a0;font-weight:400;cursor:default}
-    .ogdr h4{margin:14px 0 6px;font-size:13px;color:#0b2545}
-    .ogf{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ogf label{display:flex;flex-direction:column;font-size:12px;color:#46525e;gap:3px}.ogf input,.ogf select{width:100%;box-sizing:border-box;min-width:0;font:inherit;font-size:14px;padding:6px 8px;border:1px solid #c9d3dd;border-radius:8px;color:#0f1c2a}
+    .ogdr h4{margin:14px 0 6px;font-size:13px;color:var(--ink)}
+    .ogf{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ogf label{display:flex;flex-direction:column;font-size:12px;color:var(--ink2);gap:3px}.ogf input,.ogf select{width:100%;box-sizing:border-box;min-width:0;font:inherit;font-size:14px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:var(--card)}.ogdr input:disabled,.ogdr select:disabled,.ogdr button:disabled{opacity:.75;cursor:default}
     .ogx{display:flex;gap:6px;align-items:center;font-size:13.5px;margin-top:8px}.ogr{display:flex;gap:8px;align-items:center;padding:3px 0;flex-wrap:wrap}.ogr>span:first-child{width:120px;font-size:13px}
-    .seg3{display:inline-flex;border:1px solid #c9d3dd;border-radius:8px;overflow:hidden}.seg3 button{border:0;background:#fff;padding:3px 8px;font:inherit;font-size:12px;cursor:pointer;color:#46525e}.seg3 button.on.e{background:#166534;color:#fff}.seg3 button.on.v{background:#0b5c9e;color:#fff}.seg3 button.on.n{background:#8a94a0;color:#fff}
-    .ogchk{display:flex;flex-direction:column;gap:4px;font-size:13px}.ogsum{font-size:13px;display:flex;flex-direction:column;gap:4px;background:#f6f8fa;border-radius:8px;padding:8px}
-    .ogun{background:#fff;border:1px dashed #aab4bf;border-radius:10px;padding:8px 10px;margin-bottom:12px}.ogun.drop{background:#fff7e6}
+    .seg3{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.seg3 button{border:0;background:var(--card);padding:3px 8px;font:inherit;font-size:12px;cursor:pointer;color:var(--ink2)}.seg3 button.on.e{background:#166534;color:#fff}.seg3 button.on.v{background:#0b5c9e;color:#fff}.seg3 button.on.n{background:#8a94a0;color:#fff}
+    .ogchk{display:flex;flex-direction:column;gap:4px;font-size:13px}.ogsum{font-size:13px;display:flex;flex-direction:column;gap:4px;background:var(--bg);border-radius:8px;padding:8px}
+    .ogun{background:var(--card);border:1px dashed #aab4bf;border-radius:10px;padding:8px 10px;margin-bottom:12px}.ogun.drop{background:#fff7e6}
   </style>
   <div style="display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;margin-bottom:8px"><h2 style="margin:0">Organizasyon ve yetkiler</h2><span class="muted">Yetkiler pozisyonlara verilir; kişi hangi karttaysa o yetkiyi alır. Karta tıklayın: yetkiler; isme tıklayın: kullanıcı adı ve şifre.</span><span class="oglg"><span><i style="background:#a9d18e"></i>Mevcut pozisyon</span><span><i style="background:#ffd966"></i>Dış hizmet / danışman</span></span><span style="flex:1"></span>${adm ? '<button class="btnA" id="ogReseed" title="Şirket organizasyon şemasına (PDF) göre kartları yeniden dizer; kişiler ve kart yetkileri korunur">Şemayı PDF’e göre yeniden diz</button><button class="btnA" id="ogRoot">＋ Pozisyon</button>' : ''}</div>
   ${notes.length ? `<details class="card" style="margin-bottom:10px;border:2px solid #f59e0b"><summary><b>Geçiş notları (${notes.length})</b> — eski ayarlardan farklı olanlar; kontrol edin</summary><ul style="font-size:13px">${notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>${adm ? '<button class="btnA" id="ogNotes">Kontrol ettim, notları kaldır</button>' : ''}</details>` : ''}
   <div class="ogun" data-ogun="1"><b>Pozisyonu olmayan personel (${un.length})</b> <span class="u">— yetkisi yok; bir karta sürükleyin</span><div class="ogp">${un.map(chip).join('') || '<span class="u">yok</span>'}</div>
     ${adm ? `<div class="rowA" style="margin-top:8px;gap:6px"><input class="inA" id="ogNewN" placeholder="Yeni personel: ad soyad" style="max-width:240px"><button class="btnA pri" id="ogNewB">＋ Personel ekle</button></div>` : ''}</div>
-  <div class="ocw">${chart()}</div>
+  <div class="ocw${OSEL ? ' dr' : ''}" id="ocw">${chart()}</div>
   ${OSEL ? `<div class="ogdr"><button class="x" id="ogX" title="Kapat">×</button>${side}</div>` : ''}`;
-  window.scrollTo(0, wy);
+  window.scrollTo(0, wy); { const oc = $('ocw'); if (oc) { oc.scrollLeft = osl; oc.scrollTop = ost; } }
   /* ---- olaylar ---- */
   const sel = o => { OSEL = o; OPW = false; renderAyar(); };
   if ($('ogX')) $('ogX').onclick = () => sel(null);
+  { const w = $('ocw'); if (w) {   /* şemayı fareyle tutup kaydırma (boş alandan) */
+    w.addEventListener('mousedown', e => { if (e.button || e.target.closest('.ocb,.ogc,button,input,select')) return; OPAN = { w, x: e.clientX, y: e.clientY, l: w.scrollLeft, t: w.scrollTop }; w.classList.add('pan'); e.preventDefault(); });
+    if (!OPAN_ON) { OPAN_ON = 1; addEventListener('mousemove', e => { if (!OPAN) return; OPAN.w.scrollLeft = OPAN.l - (e.clientX - OPAN.x); OPAN.w.scrollTop = OPAN.t - (e.clientY - OPAN.y); });
+      addEventListener('mouseup', () => { if (OPAN) { OPAN.w.classList.remove('pan'); OPAN = null; } }); } } }
   if ($('ogReseed')) $('ogReseed').onclick = () => { const b = $('ogReseed'); if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = 'Emin misiniz? Tekrar basın'; b.classList.add('pri'); return; } const n = orgSeed(); OSEL = null; orgSave('Şema PDF’teki yapıya göre dizildi' + (n.length ? ' · ' + n.length + ' not' : '') + '.'); renderAyar(); };
   el.querySelectorAll('[data-ogpos]').forEach(c => c.addEventListener('click', e => { if (e.target.closest('[data-ogper],button')) return; sel({ t: 'pos', id: c.dataset.ogpos }); }));
   el.querySelectorAll('[data-ogper]').forEach(c => c.addEventListener('click', e => { e.stopPropagation(); sel({ t: 'per', id: c.dataset.ogper }); }));
