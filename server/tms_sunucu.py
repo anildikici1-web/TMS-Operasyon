@@ -325,7 +325,7 @@ class H(BaseHTTPRequestHandler):
         n = int(self.headers.get('Content-Length') or 0)
         if n > MAX_BODY: raise ValueError('too large')
         return self.rfile.read(n)
-    def okstore(self, p): return len(p) >= 3 and p[:2] == ['api', 'kv'] and STORE_RE.match(p[2])
+    def okstore(self, p): return len(p) >= 3 and p[:2] == ['api', 'kv'] and STORE_RE.match(p[2]) and p[2] != 'srvcfg'   # srvcfg: yalnız sunucu ayarı, genel depodan okunmaz/yazılmaz
 
     def do_GET(self):
         u, p, q = self.route()
@@ -351,6 +351,18 @@ class H(BaseHTTPRequestHandler):
                 if m: b = m.group(1).decode()
             except OSError: v = ''
             return self.send(200, json.dumps({'v': v, 'b': b}))
+        if p == ['api', 'planfile']:   # planlama Excel'i sunucunun kendisinden okunur (tarayıcı izni gerekmez); yol: Ayarlar › Planlama ayarları
+            if self.gate(): return
+            with LOCK: r = DB.execute("SELECT v FROM kv WHERE store='srvcfg' AND k='planPath'").fetchone()
+            path = json.loads(r[0]) if r else ''
+            if not path: return self.send(404, json.dumps({'err': 'yol tanımlı değil'}, ensure_ascii=False))
+            if not re.search(r'\.xls[xm]$', path, re.I): return self.send(400, json.dumps({'err': 'yalnız .xlsx / .xlsm'}, ensure_ascii=False))
+            try:
+                st = os.stat(path)
+                if q.get('head'): return self.send(200, json.dumps({'path': path, 'mtime': int(st.st_mtime * 1000), 'size': st.st_size}))
+                with open(path, 'rb') as f: data = f.read()
+            except OSError as e: return self.send(404, json.dumps({'err': 'dosya okunamadı: ' + (e.strerror or str(e)), 'path': path}, ensure_ascii=False))
+            return self.send(200, data, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', headers={'X-Mtime': str(int(st.st_mtime * 1000)), 'X-Name': re.sub(r'[^A-Za-z0-9 ._()-]', '_', os.path.basename(path))})
         if p == ['api', 'err']:
             if self.gate(admin=True): return
             with LOCK: rows = DB.execute('SELECT sig, app, msg, src, stack, n, t0, t1, users, ua FROM err ORDER BY n DESC, t1 DESC').fetchall()
@@ -482,6 +494,15 @@ class H(BaseHTTPRequestHandler):
             if tok:
                 with LOCK: DB.execute('DELETE FROM sess WHERE tok=?', (tok,)); DB.commit()
             return self.send(200, '{"ok":true}', headers={'Set-Cookie': self.cookie('', 0)})
+        if p == ['api', 'planpath']:
+            if self.gate(admin=True): return
+            try: j = json.loads(self.body().decode('utf-8') or '{}')
+            except Exception: return self.send(400, '{"err":"json"}')
+            path = str(j.get('path') or '').strip()
+            if path and not re.search(r'\.xls[xm]$', path, re.I): return self.send(400, json.dumps({'err': 'yalnız .xlsx / .xlsm dosyası'}, ensure_ascii=False))
+            with LOCK: DB.execute("INSERT OR REPLACE INTO kv VALUES ('srvcfg','planPath',?,?)", (json.dumps(path), time.time())); DB.commit()
+            ok = bool(path) and os.path.isfile(path)
+            return self.send(200, json.dumps({'ok': True, 'found': ok}))
         if p == ['api', 'err']:   # programdaki JS hataları: kullanıcıların ekranında olan hatalar burada toplanır (Ayarlar > Hata kayıtları)
             w = self.who()
             if not w: return self.deny(401)
@@ -526,7 +547,7 @@ class H(BaseHTTPRequestHandler):
             import base64
             with LOCK:
                 for st, m in (j.get('kv') or {}).items():
-                    if not STORE_RE.match(st) or st in NOFEED: continue
+                    if not STORE_RE.match(st) or st in NOFEED or st == 'srvcfg': continue
                     for k, v in m.items():
                         if (st, k) == ('hub', 'users'): v = merge_users(v, users_doc())
                         DB.execute('INSERT OR REPLACE INTO kv (store,k,v,t) VALUES (?,?,?,?)', (st, k, json.dumps(v, ensure_ascii=False), time.time())); feed(st, k, False)

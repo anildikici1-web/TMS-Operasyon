@@ -1,0 +1,11 @@
+const { chromium } = require('playwright'); const S=process.argv[2];
+(async()=>{ const b=await chromium.launch(); const pg=await b.newPage({viewport:{width:1500,height:900}}); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('http://127.0.0.1:8099/'); await pg.waitForTimeout(1200); await pg.fill('#u','adikici'); await pg.fill('#p','1'); await pg.click('button[type=submit]'); await pg.waitForTimeout(7000);
+ console.log('kv blocked', (await pg.evaluate(async()=>(await fetch('/api/kv/srvcfg')).status)));
+ await pg.evaluate(()=>showTab('ayar','plan')); await pg.waitForTimeout(3000); const f=await (await pg.$('#f-plan')).contentFrame();
+ await f.fill('#srvPath', process.argv[3]); await f.click('#srvSave'); await pg.waitForTimeout(6000);
+ console.log('srv', await f.evaluate(()=>JSON.stringify(SRC.srv)), 'lastRead', await f.evaluate(()=>SRC.lastRead>0));
+ await pg.screenshot({path:S+'/pl1.png'});
+ await pg.evaluate(()=>showTab('plan')); await pg.waitForTimeout(1500); console.log('banner', await f.locator('.banner').count(), 'srcBtn', await f.locator('#srcBtn').count());
+ const bad=await pg.evaluate(async()=>{ const r=await fetch('/api/planpath',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:'/etc/passwd'})}); return r.status; }); console.log('bad path', bad);
+ console.log(E.slice(0,4)); await b.close(); })();

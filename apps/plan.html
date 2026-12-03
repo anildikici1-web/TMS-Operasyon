@@ -196,7 +196,7 @@ legend{font-family:var(--f-disp);font-weight:700;text-transform:uppercase;letter
     <div class="brand"><h1>TMS Test Planlama</h1><small>Çevrimdışı · Kaliteye veriliş → Test Hazırlık → Test → Sevkiyat Hazırlık → (Paketleme · Lojistik) → Sevk</small></div>
     <div class="sp"></div>
     <div class="sync"><span class="dot" id="dot"></span><span id="syncTxt">Yükleniyor…</span></div>
-    <button class="btn" id="srcBtn" type="button" title="Planı sunucudaki Excel’den yeniden oku">⟳ Planı güncelle</button>
+
     <button class="btn pri" id="addBtn" type="button">+ Cihaz ekle</button>
   </div>
   <div class="kpis" id="kpis"></div>
@@ -1005,23 +1005,40 @@ const SRC={handle:null,perm:'',lastMod:+(localStorage.getItem('tms-src-mod')||0)
 function idb(){ return new Promise((res,rej)=>{ const r=indexedDB.open('tms-test-planlama',1); r.onupgradeneeded=()=>r.result.createObjectStore('kv'); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }); }
 async function kvGet(k){ const db=await idb(); return new Promise((res,rej)=>{ const q=db.transaction('kv').objectStore('kv').get(k); q.onsuccess=()=>res(q.result); q.onerror=()=>rej(q.error); }); }
 async function kvSet(k,v){ const db=await idb(); return new Promise((res,rej)=>{ const tx=db.transaction('kv','readwrite'); tx.objectStore('kv').put(v,k); tx.oncomplete=()=>res(); tx.onerror=()=>rej(tx.error); }); }
+/* izin sorguları bazı Chrome sürümlerinde (ağ sürücüsündeki dosya) cevapsız kalıyor: süre sınırı */
+const pTO=(pr,ms)=>Promise.race([pr,new Promise((_,j)=>setTimeout(()=>j(Object.assign(new Error('Tarayıcı dosya iznine cevap vermedi'),{name:'TimeoutError'})),ms))]);
+const srvAdm=()=>{ try{ return parent.TMSHUB.user().role==='admin'; }catch(e){ return false; } };
+/* 1. yol: plan dosyasını sunucu okur (izin gerekmez, her açılışta güncel). 2. yol: tarayıcıdan dosya (eski yöntem) */
+async function srvPull(force){
+  if(SRC.srvBusy) return false; SRC.srvBusy=true;
+  try{ const h=await fetch('/api/planfile?head=1',{cache:'no-store'}); const j=await h.json().catch(()=>({}));
+    if(!h.ok){ SRC.srv={on:false,err:j.err||'',path:j.path||''}; return false; }
+    SRC.srv={on:true,path:j.path,mtime:j.mtime,err:''};
+    if(!force&&j.mtime===SRC.lastMod){ SRC.lastRead=Date.now(); try{ localStorage.setItem('tms-src-read',SRC.lastRead); }catch(e){} render(); return true; }
+    const r=await fetch('/api/planfile',{cache:'no-store'}); if(!r.ok) throw new Error('sunucu dosyayı veremedi');
+    const f=new File([await r.blob()],decodeURIComponent(r.headers.get('X-Name')||'plan.xlsx'),{lastModified:j.mtime});
+    const plan=await parsePlanFile(f); const n=applyPlan(plan,f.name+' (sunucu)');
+    SRC.lastMod=j.mtime; SRC.lastRead=Date.now(); SRC.err=''; try{ localStorage.setItem('tms-src-mod',SRC.lastMod); localStorage.setItem('tms-src-read',SRC.lastRead); }catch(e){}
+    if(n) toast(`Plan güncellendi: ${n} değişiklik. Plan değişiklikleri sekmesine bakın.`); render(); return true;
+  }catch(e){ SRC.srv=Object.assign(SRC.srv||{},{err:e.message}); return false; } finally{ SRC.srvBusy=false; } }
 async function srcInit(){
+  if(await srvPull(false)){ setInterval(()=>srvPull(false),30*60000); return; }
   if(SRC.unsup) { render(); return; }
   try{ SRC.handle=await kvGet('planHandle')||null; }catch(e){ SRC.handle=null; }
-  if(SRC.handle){ try{ SRC.perm=await SRC.handle.queryPermission({mode:'read'}); }catch(e){ SRC.perm='prompt'; } if(SRC.perm==='granted') await srcPull(false); }
+  if(SRC.handle){ try{ SRC.perm=await pTO(SRC.handle.queryPermission({mode:'read'}),4000); }catch(e){ SRC.perm='prompt'; } if(SRC.perm==='granted') await srcPull(false); }
   render();
-  setInterval(()=>srcPull(true),5*3600000);
+  setInterval(()=>{ if(SRC.srv&&SRC.srv.on) srvPull(false); else srcPull(true); },30*60000);
 }
 async function srcPick(){
   try{ const [h]=await window.showOpenFilePicker({types:[{description:'Excel planlama listesi',accept:{'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':['.xlsx','.xlsm']}}],multiple:false});
     SRC.handle=h; SRC.perm='granted'; SRC.lastMod=0; try{ await kvSet('planHandle',h); }catch(e){} await srcPull(false); }
   catch(e){ if(e.name!=='AbortError') toast('Dosya seçilemedi: '+e.message); }
 }
-async function srcGrant(){ if(!SRC.handle) return srcPick(); try{ SRC.perm=await SRC.handle.requestPermission({mode:'read'}); }catch(e){ SRC.perm='denied'; } if(SRC.perm==='granted') await srcPull(false); else render(); }
+async function srcGrant(){ if(!SRC.handle) return srcPick(); SRC.err=''; try{ SRC.perm=await pTO(SRC.handle.requestPermission({mode:'read'}),8000); }catch(e){ SRC.perm='denied'; SRC.err=e.name==='TimeoutError'?'Tarayıcı dosya iznine cevap vermedi. Kalıcı çözüm: planı sunucunun okuması (Ayarlar › Planlama ayarları › Plan kaynağı).':('İzin alınamadı: '+e.message); } if(SRC.perm==='granted') await srcPull(false); else render(); }
 async function srcPull(onlyIfChanged){
   if(!SRC.handle||SRC.perm!=='granted'||SRC.busy) return;
   SRC.busy=true; render();
-  try{ const f=await SRC.handle.getFile();
+  try{ const f=await pTO(SRC.handle.getFile(),20000);
     if(onlyIfChanged&&f.lastModified===SRC.lastMod){ SRC.busy=false; SRC.lastRead=Date.now(); render(); return; }
     const plan=await parsePlanFile(f); const n=applyPlan(plan,f.name+' (sunucu)');
     SRC.lastMod=f.lastModified; SRC.lastRead=Date.now(); SRC.err='';
@@ -1031,15 +1048,24 @@ async function srcPull(onlyIfChanged){
   SRC.busy=false; render();
 }
 function srcBanner(){
-  if(SRC.unsup||UI.tab==='ayar') return '';
+  if(UI.tab==='ayar') return '';
+  if(SRC.srv&&SRC.srv.on) return '';
+  if(SRC.unsup) return '';
   if(!SRC.handle) return '';
+  if(SRC.perm!=='granted'&&SRC.err) return `<div class="banner bad"><b>Plan okunamadı</b><span>${esc(SRC.err)}</span></div>`;
   if(SRC.perm!=='granted') return `<div class="banner"><b>Sunucudaki plana erişim izni gerekiyor</b><span>Tarayıcı güvenlik için her açılışta bir kez izin ister. <button class="btn sm pri" id="srcGrant">Planı oku</button></span></div>`;
   if(SRC.err) return `<div class="banner bad"><b>Plan okunamadı</b><span>${esc(SRC.err)} <button class="btn sm" id="srcRetry">Tekrar dene</button></span></div>`;
   return '';
 }
 function srcCard(){
   const st=SRC.unsup?'<span class="pill p-warn">Bu tarayıcı desteklemiyor</span>':!SRC.handle?'<span class="pill p-mute">bağlı değil</span>':SRC.perm!=='granted'?'<span class="pill p-warn">izin bekliyor</span>':SRC.err?'<span class="pill p-bad">hata</span>':'<span class="pill p-ok">bağlı · otomatik</span>';
-  return `<div class="card"><h3>Plan kaynağı · sunucudaki Excel</h3>
+  const sv=SRC.srv||{}, svst=sv.on?'<span class="pill p-ok">sunucu okuyor</span>':sv.path?'<span class="pill p-bad">sunucu dosyayı bulamadı</span>':'<span class="pill p-mute">tanımlı değil</span>';
+  const srvCard=`<div class="card"><h3>Plan kaynağı · sunucu okur (önerilen)</h3><div class="bar">${svst}${sv.path?`<span class="mono" style="word-break:break-all">${esc(sv.path)}</span>`:''}</div>
+   <p class="help">Planlama Excel'ini sunucu kendisi okur: tarayıcı izni gerekmez, program her açıldığında plan kendiliğinden güncellenir. Sunucudaki dosya yolunu yazın (ağ klasörü sunucuya bağlı olmalı, ör. <span class="mono">/mnt/planlama/TMS - Üretim Planı.xlsx</span>).</p>
+   ${srvAdm()?`<div class="bar"><input id="srvPath" style="flex:1;min-width:260px" value="${esc(sv.path||'')}" placeholder="/mnt/.../TMS - Üretim Planı.xlsx"><button class="btn pri" id="srvSave">Kaydet</button>${sv.on?'<button class="btn" id="srvNow">Şimdi oku</button>':''}</div>`:''}
+   <div class="tiny mute">${sv.on&&SRC.lastRead?'Son okuma: '+fDY(SRC.lastRead)+' '+fT(SRC.lastRead):''}${sv.on&&sv.mtime?' · Excel’in son kaydı: '+fDY(sv.mtime)+' '+fT(sv.mtime):''}</div>${sv.err?`<div class="tiny" style="color:var(--c-bad)">${esc(sv.err)}</div>`:''}</div>`;
+  if(sv.on) return srvCard;
+  return srvCard+`<div class="card"><h3>Plan kaynağı · sunucudaki Excel</h3>
    <div class="bar">${st}${SRC.handle?`<span class="mono">${esc(SRC.handle.name)}</span>`:''}</div>
    ${SRC.unsup?'<p class="help">Otomatik okuma için dosyayı Google Chrome veya Microsoft Edge ile açın. Bu tarayıcıda yalnızca elle içe aktarma çalışır.</p>':`<p class="help">“Excel’e bağlan” ile sunucudaki planlama listesini bir kez seçin (örn. <span class="mono">T:\\PLANLAMA\\TMS - Üretim Planı.xlsx</span>). Uygulama her açılışta ve açık kaldığı sürece 5 saatte bir dosyayı okur (istediğin an üstteki ⟳ Planı güncelle ile); dosya değiştiyse plan kendiliğinden güncellenir ve değişiklikler listelenir. Tarayıcı her yeni oturumda bir kez “izin ver” ister.</p>
    <div class="bar"><button class="btn pri" id="srcPick">${SRC.handle?'Başka dosya seç':'Excel’e bağlan'}</button>${SRC.handle?`<button class="btn" id="srcNow">Şimdi oku</button>`:''}</div>
@@ -1210,6 +1236,8 @@ document.addEventListener('click',async e=>{
   if(d.tfclr){ UI.tf[d.tfclr]={}; render(); return; }
   if(t.id==='srcPick') return srcPick();
   if(t.id==='srcGrant') return srcGrant();
+  if(t.id==='srvNow'){ SRC.lastMod=0; srvPull(true).then(ok=>{ if(!ok) toast('Sunucu planı okuyamadı: '+((SRC.srv||{}).err||'')); render(); }); return; }
+  if(t.id==='srvSave'){ const v=(document.getElementById('srvPath')||{}).value||''; fetch('/api/planpath',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:v.trim()})}).then(r=>r.json()).then(async j=>{ if(j.err){ toast(j.err); return; } toast(j.found?'Kaydedildi; sunucu dosyayı buldu, plan okunuyor…':'Kaydedildi ama sunucu bu yolda dosya bulamadı.'); SRC.lastMod=0; await srvPull(true); render(); }).catch(e=>toast('Kaydedilemedi: '+e.message)); return; }
   if(t.id==='srcRetry'||t.id==='srcNow'){ SRC.lastMod=0; return srcPull(false); }
   if(t.id==='chg-seen'){ S.seenAt=Date.now(); render(); persist(); return; }
   if(d.tns){ UI.tnS=d.tns; render(); return; }
@@ -2264,9 +2292,7 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
     return _ve()+`<div class="section-h gas-h">Müşteri punch'ları (FAT)</div><p class="help">FAT punch list maddeleri burada eksik olarak görünür; kapatma FAT ekranından yapılır. Kat. A sevkiyattan önce kapanmalıdır. Test Merkezi’nde çıkan eksikler yukarıda “testte çıktı” etiketiyle görünür.</p>${cards?`<div class="cards">${cards}</div>`:'<div class="empty">Açık müşteri punch’ı yok.</div>'}`; };
   /* ---------------- plan Excel'i eski mi? ---------------- */
   const planAge=()=>{ const t=S.plan&&S.plan.importedAt?new Date(S.plan.importedAt).getTime():0; return t?Date.now()-t:null; };
-  for(const n of ['viewTakip','viewGantt']){ const o=window[n]; if(typeof o!=='function') continue; window[n]=function(){ const a=planAge();
-    const w=a!=null&&a>12*3600e3?`<div class="help" style="background:var(--c-warn-bg,#fff4d6);border-left:4px solid var(--c-warn,#e0a100);padding:6px 10px;margin:0 0 8px"><b>Plan Excel'i ${esc(new Date(S.plan.importedAt).toLocaleString('tr-TR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}))} tarihinde okundu.</b> Sevk tarihleri Excel'dekiyle uyuşmuyorsa Excel'e bağlı bilgisayarda “⟳ Planı güncelle”ye basın ya da Ayarlar › İçe aktar ile güncel dosyayı yükleyin.</div>`:'';
-    return w+o.apply(this,arguments); }; }
+  /* (eski “Plan Excel’i … tarihinde okundu” uyarısı kaldırıldı: plan her açılışta okunur, sorun olursa üstteki şerit uyarır) */
   /* ---------------- Takip sıralaması ---------------- */
   const SORTS=[['kh','Kaliteye veriliş tarihine göre'],['sv','Sevk tarihine göre'],['pr','Proje no’ya göre'],['st','Plan başlangıcına göre (Gantt)']];
   try{ UI.__srt=localStorage.getItem('tms-plan-sort2')||'kh'; UI.__srd=+(localStorage.getItem('tms-plan-srd')||1)||1; }catch(e){ UI.__srt='kh'; UI.__srd=1; }
