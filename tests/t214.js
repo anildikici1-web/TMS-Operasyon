@@ -1,0 +1,16 @@
+const { chromium } = require('playwright'); const S=process.argv[2];
+(async()=>{ const b=await chromium.launch(); const pg=await (await b.newContext({viewport:{width:1400,height:1000}})).newPage(); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ const base='http://127.0.0.1:8099';
+ await pg.goto(base+'/'); await pg.waitForTimeout(1500); await pg.fill('#u','adikici'); await pg.fill('#p','1'); await pg.click('button[type=submit]'); await pg.waitForTimeout(9000);
+ await pg.evaluate(()=>showTab('ik')); await pg.waitForTimeout(3000); const f=await (await pg.$('#f-ik')).contentFrame();
+ await f.click('nav.tabs a:has-text("Kayıt")'); await f.click('#gQr'); await pg.waitForTimeout(800); const url=await f.inputValue('#qrUrl'); console.log(await f.textContent('#qrT'));
+ const ap=await (await b.newContext({viewport:{width:400,height:850}})).newPage(); ap.on('pageerror',e=>E.push('aday:'+e.message));
+ await ap.goto(url); await ap.waitForTimeout(1000);
+ await ap.click('[data-tp="calisan"]'); await ap.fill('#fName','Test Çalışan'); await ap.selectOption('#fDept','Kalite Kontrol'); await ap.waitForTimeout(200);
+ const opts=await ap.locator('#fPos option').allTextContents(); console.log('pos opts',opts.slice(0,4).join(' / '));
+ await ap.selectOption('#fPos',{index:2}); await ap.check('#fOk'); const bb=await (await ap.$('#sig')).boundingBox(); await ap.mouse.move(bb.x+20,bb.y+40); await ap.mouse.down(); await ap.mouse.move(bb.x+120,bb.y+90,{steps:5}); await ap.mouse.up();
+ await ap.screenshot({path:S+'/aday2.png'});
+ await ap.click('#go'); for(let i=0;i<28;i++){ await (await ap.$$('.pick.m'))[(i*3)%4].click(); await (await ap.$$('.pick.l'))[(i*3+2)%4].click(); await ap.click('#next'); await ap.waitForTimeout(60);} await ap.waitForTimeout(800);
+ console.log('aday:', (await ap.textContent('#msg')).trim().slice(0,40));
+ const rec=await pg.evaluate(async()=>{const o=await (await fetch('/api/kv/ik?map=1')).json();const x=Object.values(o).find(v=>v&&v.name==='Test Çalışan');return x&&{type:x.type,dept:x.dept,pos:x.pos,n:x.answers.length}}); console.log(JSON.stringify(rec));
+ console.log('ERR',E.slice(0,5)); await b.close(); })();

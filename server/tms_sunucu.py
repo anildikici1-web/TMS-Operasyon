@@ -378,8 +378,8 @@ class H(BaseHTTPRequestHandler):
             FAILS.setdefault(key, []).append(time.time())
             q0 = next((v for k, v in recs.items() if k.startswith('q:') and isinstance(v, dict) and (v.get('id') or k[2:]) == j.get('pos')), None)
             pid = 'p-' + secrets.token_hex(6)
-            rec = {'id': pid, 'name': nm, 'ad': ' '.join(nm.split(' ')[:-1]) or nm, 'soyad': nm.split(' ')[-1] if ' ' in nm else '', 'type': 'aday', 'tel': str(j.get('tel') or '')[:30], 'mail': str(j.get('mail') or '')[:80],
-                   'pos': (q0 or {}).get('id', '') if q0 else '', 'dept': (q0 or {}).get('dept', ''), 'kayit': today, 'src': 'qr-genel'}
+            rec = {'id': pid, 'name': nm, 'ad': ' '.join(nm.split(' ')[:-1]) or nm, 'soyad': nm.split(' ')[-1] if ' ' in nm else '', 'type': 'calisan' if j.get('type') == 'calisan' else 'aday',
+                   'pos': (q0 or {}).get('id', '') if q0 else '', 'dept': (q0 or {}).get('dept', '') if q0 else str(j.get('dept') or '')[:80], 'kayit': today, 'src': 'qr'}
         else:
             rec = dict(per); pid = rec.get('id')
         rec.update({'answers': A, 'date': today, 'dur': max(1, min(240, int(j.get('dur') or 1))), 'consent': True, 'done': 1, 'seen': 0, 'at': int(time.time() * 1000),

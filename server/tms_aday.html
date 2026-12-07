@@ -24,6 +24,7 @@ canvas{width:100%;height:170px;border:2px dashed #c9d3dd;border-radius:10px;back
 .nav{display:flex;justify-content:space-between;gap:10px;margin-top:16px}
 .err{color:#b42318;font-weight:700;margin-top:8px}
 .hidden{display:none!important}
+.btn.tp.on{background:#0b2440;color:#fff;border-color:#0b2440}
 </style></head><body>
 <header>TMS · Davranış Envanteri</header>
 <main>
@@ -34,10 +35,10 @@ canvas{width:100%;height:170px;border:2px dashed #c9d3dd;border-radius:10px;back
   <p class="mute">28 soru, yaklaşık 10 dakika. Her soruda dört ifadeden size <b>en çok</b> ve <b>en az</b> uyanı seçin. Doğru ya da yanlış cevap yoktur; iş hayatında genellikle nasıl davrandığınızı düşünün.</p>
   <div class="card" id="who"></div>
   <div class="card" id="gen">
+    <div class="f" style="margin:4px 0 10px"><b style="font-size:14px">Siz</b><div style="display:flex;gap:8px;margin-top:6px"><button type="button" class="btn tp" data-tp="aday" style="flex:1">Adayım</button><button type="button" class="btn tp" data-tp="calisan" style="flex:1">Çalışanım</button></div></div>
     <label class="f">Ad soyad<input id="fName" autocomplete="name"></label>
-    <label class="f">Telefon<input id="fTel" type="tel" autocomplete="tel"></label>
-    <label class="f">E-posta<input id="fMail" type="email" autocomplete="email"></label>
-    <label class="f">Başvurduğunuz pozisyon<select id="fPos"></select></label>
+    <label class="f"><span id="fDeptL">Başvurduğunuz birim</span><select id="fDept"></select></label>
+    <label class="f"><span id="fPosL">Başvurduğunuz bölüm / pozisyon</span><select id="fPos"></select></label>
   </div>
   <div class="card"><h2>KVKK Açık Rıza Beyanı</h2><div class="kvtxt" id="kvTxt" style="margin-top:10px"></div>
     <label class="consent"><input type="checkbox" id="fOk"><span>Yukarıdaki aydınlatma metnini okudum; kişisel verilerimin ve DISC envanter sonuçlarımın belirtilen amaçlarla işlenmesine açık rıza veriyorum.</span></label>
@@ -106,7 +107,10 @@ cv.addEventListener('pointermove',function(e){if(!dr)return;var p=pos(e);ctx.beg
 cv.addEventListener('pointerup',function(){dr=false});cv.addEventListener('pointercancel',function(){dr=false});
 $('sigClr').onclick=fit;
 function png(){var o=document.createElement('canvas'),w=500,h=Math.round(500*cv.height/cv.width);o.width=w;o.height=h;o.getContext('2d').drawImage(cv,0,0,w,h);return o.toDataURL('image/png')}
-function ok(){$('go').disabled=!(INFO&&$('fOk').checked&&dirty&&(!INFO.genel||$('fName').value.trim().length>=3))}
+var TP='';function ok(){$('go').disabled=!(INFO&&$('fOk').checked&&dirty&&(!INFO.genel||(TP&&$('fName').value.trim().length>=3&&$('fDept').value&&$('fPos').value)))}
+document.querySelectorAll('.tp').forEach(function(b){b.onclick=function(){TP=b.dataset.tp;document.querySelectorAll('.tp').forEach(function(x){x.classList.toggle('on',x===b)});var c=TP==='calisan';$('fDeptL').textContent=c?'Çalıştığınız birim':'Başvurduğunuz birim';$('fPosL').textContent=c?'Çalıştığınız bölüm / pozisyon':'Başvurduğunuz bölüm / pozisyon';ok()}});
+function fillPos(){var d=$('fDept').value;$('fPos').innerHTML='<option value="">Seçiniz</option>'+(INFO.pos||[]).filter(function(p){return p.dept===d}).map(function(p){return '<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>'}).join('');ok()}
+$('fDept').onchange=fillPos;$('fPos').onchange=ok;
 $('fOk').onchange=ok;$('fName').oninput=ok;
 /* sorular */
 function showQ(){var it=ITEMS[i],a=ans[i]||[null,null];$('qNo').textContent='Soru '+(i+1)+' / '+N;$('qBar').style.width=(i/N*100)+'%';$('qErr').textContent='';
@@ -119,7 +123,7 @@ var KV=null;
 $('go').onclick=function(){KV={ad:INFO.genel?$('fName').value.trim():INFO.name,imza:png(),ver:'1.0'};t0=Date.now();i=0;show('q');showQ()};
 function send(){$('next').disabled=true;$('next').textContent='Gönderiliyor…';
   var body={answers:ans.map(function(a){return[a[0],a[1]]}),consent:true,kvkk:KV,dur:Math.max(1,Math.round((Date.now()-t0)/60000))};
-  if(INFO.genel){body.name=$('fName').value.trim();body.tel=$('fTel').value.trim();body.mail=$('fMail').value.trim();body.pos=$('fPos').value}
+  if(INFO.genel){body.name=$('fName').value.trim();body.type=TP;body.dept=$('fDept').value;body.pos=$('fPos').value}
   fetch('/aday/'+TOK,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(r){return r.json().then(function(j){return[r.ok,j]})}).then(function(x){
     if(x[0])msg('<h1>Teşekkürler</h1><p>Cevaplarınız kaydedildi. Değerlendirme İnsan Kaynakları tarafından yapılacaktır. Bu sayfayı kapatabilirsiniz.</p>');
     else{$('qErr').textContent=(x[1]&&x[1].err)||'Gönderilemedi.';$('next').disabled=false;$('next').textContent='Tekrar gönder'}
@@ -128,7 +132,7 @@ fetch('/aday/'+TOK+'/info').then(function(r){return r.json()}).then(function(j){
   if(!j||j.err){msg('<p>'+esc((j&&j.err)||'Kayıt bulunamadı.')+'</p>');return}
   if(j.done){msg('<h1>Test tamamlandı</h1><p>Bu test daha önce tamamlandı. Teşekkür ederiz.</p>');return}
   INFO=j;$('gen').classList.toggle('hidden',!j.genel);$('who').classList.toggle('hidden',j.genel);$('who').innerHTML='<b>'+esc(j.name)+'</b>';
-  var d='';$('fPos').innerHTML='<option value="">Seçiniz</option>'+(j.pos||[]).map(function(p){var g=p.dept!==d?(d=p.dept,(d?'</optgroup>':'')+'<optgroup label="'+esc(p.dept)+'">'):'';return g+'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>'}).join('');
+  var D=[];(j.pos||[]).forEach(function(p){if(D.indexOf(p.dept)<0)D.push(p.dept)});$('fDept').innerHTML='<option value="">Seçiniz</option>'+D.map(function(d){return '<option>'+esc(d)+'</option>'}).join('');$('fPos').innerHTML='<option value="">Önce birim seçin</option>';
   show('start');fit()}).catch(function(){msg('<p>Bağlantı kurulamadı. Lütfen tekrar deneyin.</p>')});
 addEventListener('resize',function(){if(!dirty&&!$('start').classList.contains('hidden'))fit()});
 })();

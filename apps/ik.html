@@ -126,7 +126,7 @@ textarea{min-height:84px;resize:vertical}
 </style>
 <main id="v-kayit" class="view wrap hidden" style="padding-block:28px">
   <h1>Kayıt</h1>
-  <p class="mute" style="max-width:70ch;margin:8px 0 0">Aday ya da çalışanı kaydedin; testi kişiye özel QR koduyla kendi telefonundan çözer. Sonucu yalnız İnsan Kaynakları görür. Kayıt olmadan gelen adaylar için genel QR kodunu kullanın.</p><div style="margin-top:12px"><button class="btn" id="gQr">Genel aday QR kodu</button></div>
+  <p class="mute" style="max-width:70ch;margin:8px 0 0">Test tek QR koduyla çözülür: okutan kişi aday ya da çalışan olduğunu seçer, adını, birimini ve bölümünü yazar; testi bitirince kaydı buraya kendiliğinden düşer. Sonucu yalnız İnsan Kaynakları görür.</p><div style="margin-top:12px"><button class="btn pri" id="gQr">Test QR kodu</button></div>
   <div class="kgrid">
     <div class="form">
       <h2 id="rgTitle">Yeni kayıt</h2>
@@ -145,7 +145,7 @@ textarea{min-height:84px;resize:vertical}
         <label class="f">Deneyim (yıl)<input id="rgDeney" type="number" min="0" max="50"></label>
       </div>
       <label class="f">Not<textarea id="rgNot"></textarea></label>
-      <div class="qnav"><span class="small mute" id="rgMsg"></span><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn hidden" id="rgCancel">Vazgeç</button><button class="btn" id="rgSave">Kaydet</button><button class="btn pri" id="rgSaveTest">Kaydet ve QR göster</button></span></div>
+      <div class="qnav"><span class="small mute" id="rgMsg"></span><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn hidden" id="rgCancel">Vazgeç</button><button class="btn" id="rgSave">Kaydet</button><button class="btn pri hidden" id="rgSaveTest">Kaydet ve QR göster</button></span></div>
     </div>
     <div>
       <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px"><h2>Kayıtlar</h2><select id="rgFilt" style="width:auto"><option value="">Tümü</option><option value="wait">Test bekleyen</option><option value="ok">Tamamlanan</option></select></div>
@@ -2047,7 +2047,7 @@ function renderKayit(){
   fillSel($('rgDept'),false);fillPos($('rgPos'),$('rgDept').value);
   const f=$('rgFilt').value;
   const list=people.filter(p=>!f||(f==='ok')===has(p)).sort((a,b)=>String(b.kayit||b.date||'').localeCompare(String(a.kayit||a.date||'')));
-  $('rgList').innerHTML=list.length?list.map(p=>{const q=posOf(p);return '<div class="rec"><span><b>'+esc(p.name)+'</b> <span class="pill '+(has(p)?'ok':'wait')+'">'+(has(p)?'Tamamlandı':'Test bekliyor')+'</span>'+(p.done&&!p.seen?' <span class="pill wait">Yeni</span>':'')+'<br><span class="small mute">'+(p.type==='aday'?'Aday':'Çalışan')+(q?' · '+esc(q.dept+' / '+q.name):p.dept?' · '+esc(p.dept):'')+(p.tel?' · '+esc(p.tel):'')+'</span></span><span class="acts">'+(has(p)?'<button class="btn" data-open="'+esc(p.id)+'">Rapor</button>':'<button class="btn pri" data-test="'+esc(p.id)+'">QR kodu</button>')+'<button class="btn" data-edit="'+esc(p.id)+'">Düzenle</button></span></div>'}).join(''):'<div class="empty">Kayıt yok</div>';
+  $('rgList').innerHTML=list.length?list.map(p=>{const q=posOf(p);return '<div class="rec"><span><b>'+esc(p.name)+'</b> <span class="pill '+(has(p)?'ok':'wait')+'">'+(has(p)?'Tamamlandı':'Test bekliyor')+'</span>'+(p.done&&!p.seen?' <span class="pill wait">Yeni</span>':'')+'<br><span class="small mute">'+(p.type==='aday'?'Aday':'Çalışan')+(q?' · '+esc(q.dept+' / '+q.name):p.dept?' · '+esc(p.dept):'')+(p.tel?' · '+esc(p.tel):'')+'</span></span><span class="acts">'+(has(p)?'<button class="btn" data-open="'+esc(p.id)+'">Rapor</button>':'<button class="btn pri" data-test="'+esc(p.id)+'">Test QR kodu</button>')+'<button class="btn" data-edit="'+esc(p.id)+'">Düzenle</button></span></div>'}).join(''):'<div class="empty">Kayıt yok</div>';
 }
 
 /* ---------- KVKK ve imza ---------- */
@@ -2109,7 +2109,7 @@ function renderKisiler(){
   $('kEmpty').classList.toggle('hidden',people.length>0);
   $('kBody').innerHTML=list.map(p=>{const qq=posOf(p),loc='<td class="hideM small">'+esc(qq?qq.dept+' / '+qq.name:(p.dept||'–'))+'</td>';
     const ck='<td><input type="checkbox" class="kchk" data-sel="'+esc(p.id)+'"'+(ksel.has(p.id)?' checked':'')+' aria-label="Seç: '+esc(p.name)+'"></td>',act='<td class="adminonly"><div class="rowact">'+(has(p)?'<button class="btn" data-ktest="'+esc(p.id)+'">Testi sil</button>':'')+'<button class="btn" data-kdel="'+esc(p.id)+'">Sil</button></div></td>';
-    if(!has(p))return '<tr>'+ck+'<td><b>'+esc(p.name)+'</b><br><span class="small mute">'+(p.type==='aday'?'Aday':'Çalışan')+'</span></td>'+loc+'<td colspan="4"><span class="pill wait">Test bekliyor</span> <button class="btn" data-test="'+esc(p.id)+'" style="min-height:36px;margin-left:6px">QR kodu</button></td>'+act+'</tr>';
+    if(!has(p))return '<tr>'+ck+'<td><b>'+esc(p.name)+'</b><br><span class="small mute">'+(p.type==='aday'?'Aday':'Çalışan')+'</span></td>'+loc+'<td colspan="4"><span class="pill wait">Test bekliyor</span> <button class="btn" data-test="'+esc(p.id)+'" style="min-height:36px;margin-left:6px">Test QR kodu</button></td>'+act+'</tr>';
     const v=prof(p),f=qq?fit(v,qq.ideal):null,r=ranked(v)[0];
     return '<tr class="click" data-open="'+esc(p.id)+'">'+ck+'<td><b>'+esc(p.name)+'</b>'+(p.done&&!p.seen?' <span class="pill wait">Yeni</span>':'')+'<br><span class="small mute">'+(p.type==='aday'?'Aday':'Çalışan')+' · '+trDate(p.date)+'</span></td>'+loc+'<td>'+badge(code(v))+'</td><td class="hideM">'+profBars(v)+'</td><td class="num">'+(f!==null?'<span class="fitp" style="border-bottom:3px solid '+band(f)[1]+'">%'+f+'</span>':'<span class="mute">–</span>')+'</td><td class="hideM small">'+(r?esc(r.q.name)+' <span class="mute">%'+r.f+'</span>':'–')+'</td>'+act+'</tr>'}).join('');
   $('kAll').checked=list.length>0&&list.every(p=>ksel.has(p.id));kBulk();
@@ -2207,7 +2207,7 @@ const cap=t=>t.replace(/^./,c=>c.toLocaleUpperCase('tr'));
 function radar(){let g='<svg class="rad" viewBox="0 0 600 600" aria-hidden="true"><g fill="none" stroke="#9fc0ff" stroke-width="1.2">';for(const r of [90,150,210,270])g+='<circle cx="300" cy="300" r="'+r+'"/>';g+='<circle cx="300" cy="300" r="240" stroke-dasharray="2 8" stroke-width="6"/><path d="M300 0v600M0 300h600M88 88l424 424M512 88L88 512"/></g><path d="M300 300L170 40A290 290 0 0 1 430 40Z" fill="#9fc0ff" opacity=".18"/></svg>';return g}
 function renderRapor(){
   const p=people.find(x=>x.id===selId);if(!p)return;
-  if(!has(p)){$('rBody').innerHTML='<div class="page"><h2>'+esc(p.name)+'</h2><p>Bu kişi için henüz test tamamlanmadı.</p><button class="btn pri" data-test="'+esc(p.id)+'">QR kodu</button></div>';$('rAdmin').innerHTML='';return}
+  if(!has(p)){$('rBody').innerHTML='<div class="page"><h2>'+esc(p.name)+'</h2><p>Bu kişi için henüz test tamamlanmadı.</p><button class="btn pri" data-test="'+esc(p.id)+'">Test QR kodu</button></div>';$('rAdmin').innerHTML='';return}
   if(p.done&&!p.seen){savePerson(Object.assign({},p,{seen:1}),1);return}
   const R=summary(p),nm=esc(p.name),cn=R.cn,pr=cn[0],se=cn[1]||order(R.s.nat)[1],ca=R.ca;
   const comp=order(R.s.nat).filter(x=>!cn.includes(x));
@@ -2311,7 +2311,7 @@ document.addEventListener('click',e=>{
   const kt=e.target.closest('[data-ktest]');if(kt){e.stopPropagation();kAsk={mode:'test',ids:[kt.dataset.ktest]};kBulk();$('kBulk').scrollIntoView({block:'nearest'});return}
   const kd=e.target.closest('[data-kdel]');if(kd){e.stopPropagation();kAsk={mode:'kayit',ids:[kd.dataset.kdel]};kBulk();$('kBulk').scrollIntoView({block:'nearest'});return}
   const o=e.target.closest('[data-open]');if(o){e.preventDefault();openReport(o.dataset.open);return}
-  const ts=e.target.closest('[data-test]');if(ts){e.stopPropagation();showQr(ts.dataset.test);return}
+  const ts=e.target.closest('[data-test]');if(ts){e.stopPropagation();showQr('genel');return}
   const ed=e.target.closest('[data-edit]');if(ed){const p=people.find(x=>x.id===ed.dataset.edit);if(p)rgLoad(p);return}
   const dot=e.target.closest('.dot');if(dot){openReport(dot.dataset.id);return}
   const pk=e.target.closest('.pick');
@@ -2369,7 +2369,7 @@ let QR=null;
 async function showQr(id){
   let title,desc,tok,gen=id==='genel';
   if(gen){if(!CFG.gtok){CFG=Object.assign({},CFG,{gtok:rtok()});try{await api('PUT','cfg',CFG)}catch(e){toast('QR kaydedilemedi: '+e.message,1);return}}
-    tok=CFG.gtok;title='Genel aday QR kodu';desc=CFG.goff?'Kapalı: bu kodla test çözülemez.':'Kayıt olmadan gelen adaylar okutur; adını ve başvurduğu pozisyonu kendisi yazar. Herkes kullanabileceği için ilanlarda paylaşmayın, yalnız ofiste gösterin.'}
+    tok=CFG.gtok;title='Test QR kodu';desc=CFG.goff?'Kapalı: bu kodla test çözülemez.':'Okutan kişi aday ya da çalışan olduğunu seçer, adını, birimini ve bölümünü yazar, KVKK onayı ve imzadan sonra soruları cevaplar; sonucu göremez. Herkes kullanabileceği için ilanlarda paylaşmayın, yalnız ofiste gösterin.'}
   else{let p=people.find(x=>x.id===id);if(!p)return;if(has(p)){toast(p.name+' testi zaten tamamladı',1);return}
     if(!p.tok){p=Object.assign({},p,{tok:rtok()});if(!await savePerson(p,1))return}tok=p.tok;title=p.name;desc='Bu kod yalnız '+p.name+' içindir ve bir kez kullanılır. Aday telefonunun kamerasıyla okutur, KVKK onayı ve imzadan sonra soruları cevaplar; sonucu göremez.'}
   QR={id,tok,gen};const url=(parent!==window?parent.location.origin:location.origin)+'/aday/'+tok;
