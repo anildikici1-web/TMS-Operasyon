@@ -196,7 +196,9 @@ const PERM_DEF = { test: 'e', fat: 'v', cal: 'v', plan: 'v', punch: 'e', etiket:
 const PERM_N = { e: 'Düzenler', v: 'Görüntüler', n: 'Göremez' };
 function subCan(r, tab, S) { S = S || SESSION; if (!S) return false; if (S.role === 'admin') return true; if (S.role === 'guest') return false; tab = tab || TAB; if (tab === 'pmob') tab = 'plan'; if (tab === 'canli') tab = 'test';
   if (permOf(tab, S) !== 'e') return false; const x = (S.sub || {})[tab]; return !x || x[r] !== false; }
-function permOf(tab, S) { if (tab === 'ik') { S = S || SESSION; return S && S.role !== 'guest' && S.role !== 'punch' ? ((S.perm || {}).ik || 'n') : 'n'; } if (tab === 'gorev') { const r0 = (S || SESSION) ? (S || SESSION).role : 'guest'; return r0 === 'guest' ? 'n' : 'e'; } if (tab === 'pmob') tab = 'plan'; if (tab === 'canli') tab = 'test'; S = S || SESSION; const r = S ? S.role : 'guest'; if (tab === 'home') return 'e'; if (r === 'punch') return tab === 'punch' ? 'e' : 'n'; if (r === 'admin' || tab === 'ayar') return 'e'; if (r === 'guest') return tab === 'test' ? 'v' : 'n'; return ((S.perm || {})[tab]) || (tab === 'imalat' ? (S.dept && deptPerm(S.dept).tabs.imalat) || 'n' : 0) || PERM_DEF[tab] || 'v'; }
+function permOf(tab, S) { if (tab === 'ik') { S = S || SESSION; return S && S.role === 'admin' ? 'e' : S && S.role !== 'guest' && S.role !== 'punch' ? ((S.perm || {}).ik || 'n') : 'n'; } if (tab === 'gorev' && ikOnly(S || SESSION)) return 'n'; if (tab === 'gorev') { const r0 = (S || SESSION) ? (S || SESSION).role : 'guest'; return r0 === 'guest' ? 'n' : 'e'; } if (tab === 'pmob') tab = 'plan'; if (tab === 'canli') tab = 'test'; S = S || SESSION; const r = S ? S.role : 'guest'; if (tab === 'home') return 'e'; if (r === 'punch') return tab === 'punch' ? 'e' : 'n'; if (r === 'admin' || tab === 'ayar') return 'e'; if (r === 'guest') return tab === 'test' ? 'v' : 'n'; return ((S.perm || {})[tab]) || (tab === 'imalat' ? (S.dept && deptPerm(S.dept).tabs.imalat) || 'n' : 0) || PERM_DEF[tab] || 'v'; }
+/* yalnız İnsan Kaynakları yetkisi olan kart (ör. İK Müdürü): başka sekme görmez */
+const ikOnly = S => !!(S && S.role !== 'admin' && (S.perm || {}).ik === 'e' && PERM_TABS.every(([k]) => k === 'ik' || ((S.perm || {})[k] || 'n') === 'n'));
 function sessionFrom(id) {
   if (id === 'guest') return { id: 'guest', name: 'İzleyici', title: '', role: 'guest' };
   const p = DATA.people.find(x => x.id === id); return p && LOGIN_ROLES.includes(p.role) ? { id: p.id, name: p.name, title: p.title, dept: p.dept || '', role: p.role, perm: p.perm || {}, sub: p.sub || {}, pk: pkOf(p), x: p.x || {} } : null;
@@ -277,9 +279,9 @@ async function ikPoll() { try { if (!SESSION || permOf('ik') === 'n' || !(await 
     if (yeni.length) try { localStorage.setItem('tms-ik-bild', JSON.stringify(seen.concat(yeni.map(x => x.id)).slice(-300))); } catch (e) {}
   } catch (e) {} }
 setInterval(ikPoll, 60000); setTimeout(ikPoll, 4000);
-function orgIk() { const P = ORGP(); if (!P || DATA.org.ikv) return null; const notes = [];
-  for (const x of P) { x.tabs = x.tabs || {}; const hr = /^human resources manager$/i.test(String(x.en || '').trim()); if (hr) { x.tabs.ik = 'e'; notes.push((x.tr || x.en) + ': İnsan Kaynakları Düzenler (DISC envanteri yalnız bu kartta).'); } else if (x.tabs.ik && x.tabs.ik !== 'n') x.tabs.ik = 'n'; }
-  DATA.org.ikv = 1; DATA.org.notes = notes.concat(DATA.org.notes || []); return notes; }
+function orgIk() { const P = ORGP(); if (!P || DATA.org.ikv >= 2) return null; const notes = [];
+  for (const x of P) { x.tabs = x.tabs || {}; const hr = /^human resources manager$/i.test(String(x.en || '').trim()); if (hr) { PERM_TABS.forEach(([k]) => x.tabs[k] = 'n'); x.tabs.ik = 'e'; x.admin = false; notes.push((x.tr || x.en) + ': yalnız İnsan Kaynakları (Düzenler); diğer bütün sekmeler Görmez. Yöneticiler İK\'yı zaten görür.'); } else if (x.tabs.ik && x.tabs.ik !== 'n') x.tabs.ik = 'n'; }
+  DATA.org.ikv = 2; DATA.org.notes = notes.concat(DATA.org.notes || []); return notes; }
 function orgImalat() { const P = ORGP(); if (!P || DATA.org.im) return null; const notes = [];
   let at = Math.max(P.findIndex(x => x.id === 'prm'), ...P.map((x, i) => deptKind(x.dept) === 'uretim' ? i : -1)) + 1 || P.length;   // Üretim'in hemen yanına
   if (!posById('imm')) for (const [id, en, par, , tr] of ORG_PDF.filter(r => IM_X[r[0]])) { const d = deptPerm('Manufacturing');
@@ -733,7 +735,7 @@ function wtabs() { const el = $('wtabs'); if (!el) return; const on = document.b
 /* Üretim grubu: ayrı başlık (TMS Üretim) ve ana sayfada ayrı kart */
 const UR = new Set(['imalat']);
 const urTabs = () => TABS.filter(([k]) => UR.has(k) && permOf(k) !== 'n');
-const kmTabs = () => TABS.filter(([k]) => k !== 'home' && k !== 'punch' && k !== 'ik' && !UR.has(k) && permOf(k) !== 'n');
+const kmTabs = () => TABS.filter(([k]) => k !== 'home' && k !== 'punch' && k !== 'ik' && k !== 'ayar' && !UR.has(k) && permOf(k) !== 'n');
 function gvFill() { TMSGOREV.homeHtml().then(h => { const e = $('hmGv'); if (!e) return; e.innerHTML = h;
   e.onclick = async ev => { const t = ev.target.closest('[data-gvperm],[data-gvopen],[data-gvgo]'); if (!t) return; if (t.dataset.gvgo) { showTab(t.dataset.gvgo); return; } if (t.dataset.gvopen) { showTab('gorev'); return; }
     try { const r = await Notification.requestPermission(); if (r === 'granted') TMSGOREV.notify('Bildirimler açık', 'İşler günü gelince burada görünecek.'); } catch (x) {} gvFill(); }; }).catch(() => {}); }
@@ -766,7 +768,7 @@ function renderHome() {
 function showTab(k, sub) {
   if (!TABS.some(t => t[0] === k) || isGuest()) k = isGuest() ? 'test' : 'home';
   if (permOf(k) === 'n') k = 'home';
-  if (!NAV2 && k === 'home' && !isGuest()) { const P = permOf('punch') !== 'n', K = kmTabs().length, U = urTabs().length; if (P && !K && !U) k = 'punch'; else if (!P && K && !U) k = kmTabs()[0][0]; else if (!P && !K && U) k = urTabs()[0][0]; }
+  if (!NAV2 && k === 'home' && !isGuest()) { const P = permOf('punch') !== 'n', K = kmTabs().length, U = urTabs().length, I = permOf('ik') !== 'n'; if (P && !K && !U && !I) k = 'punch'; else if (!P && K && !U && !I) k = kmTabs()[0][0]; else if (!P && !K && U && !I) k = urTabs()[0][0]; else if (!P && !K && !U && I) k = 'ik'; }
   if (k !== 'home' && k !== 'punch' && k !== 'ayar' && !UR.has(k)) { try { sessionStorage.setItem('tms-hub-km', k); } catch (e) {} }
   if (permOf(k) === 'n') k = (TABS.find(t => permOf(t[0]) !== 'n') || ['ayar'])[0];
   TAB = k; if (sub) SUB = sub; try { sessionStorage.setItem('tms-hub-tab', k); sessionStorage.setItem('tms-hub-sub', SUB); } catch (e) {}
@@ -885,7 +887,7 @@ function orgDesc(id) { const P = ORGP() || [], out = []; const walk = k => P.fil
 let OPAN = null, OPAN_ON = 0;
 function renderOrg(el) {
   if (SESSION.role === 'admin' && ORGP() && !DATA.org.im) { const n = orgImalat(); if (n) orgSave('İmalat bölümü şemaya eklendi · ' + n.length + ' not'); }
-  if (SESSION.role === 'admin' && ORGP() && !DATA.org.ikv) { const n = orgIk(); if (n) orgSave('İnsan Kaynakları sekmesi eklendi'); }
+  if (SESSION.role === 'admin' && ORGP() && !(DATA.org.ikv >= 2)) { const n = orgIk(); if (n) orgSave('İnsan Kaynakları sekmesi eklendi'); }
   const adm = SESSION.role === 'admin', P = ORGP(), y = el.scrollTop, wy = window.scrollY;
   const oc0 = document.getElementById('ocw'), osl = oc0 ? oc0.scrollLeft : 0, ost = oc0 ? oc0.scrollTop : 0;
   if (!P) { el.innerHTML = `<div class="card" style="max-width:860px"><h2 style="margin-top:0">Organizasyon ve yetkiler</h2><p>Yetkiler artık organizasyon şemasındaki <b>pozisyonlara (unvan kartlarına)</b> verilir; kişi bir pozisyona atanır, yetkisini oradan alır. Şema henüz kurulmadı.</p>

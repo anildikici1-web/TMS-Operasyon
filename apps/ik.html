@@ -1958,9 +1958,13 @@ async function seed(){for(const q of SEED){await savePos(Object.assign({},q),1)}
 
 /* ---------- yönlendirme ---------- */
 const VIEWS=['genel','kayit','kisiler','birim','pozisyon','eslesme','ayarlar','rapor'];
-function cur(){let h=location.hash.slice(1);if(!VIEWS.includes(h))h='genel';if(h==='rapor'&&!people.some(p=>p.id===selId))h='kisiler';return h}
+/* Operasyon Merkezi içinde (srcdoc) #bağlantı programın adresine gider ve bütün programı çerçevede açar: sayfa adı değişkende tutulur */
+let HASH='genel';
+function go(h){HASH=h;route()}
+document.addEventListener('click',e=>{const a=e.target.closest('a[href^="#"]');if(!a)return;e.preventDefault();if(a.dataset.open)return;go(a.getAttribute('href').slice(1))},true);
+function cur(){let h=HASH;if(!VIEWS.includes(h))h='genel';if(h==='rapor'&&!people.some(p=>p.id===selId))h='kisiler';return h}
 function route(){const h=cur();for(const v of VIEWS)$('v-'+v).classList.toggle('hidden',v!==h);for(const a of $('tabs').children)a.classList.toggle('on',a.getAttribute('href')==='#'+h);window.scrollTo(0,0);render()}
-function openReport(id){selId=id;if(location.hash==='#rapor')route();else location.hash='rapor'}
+function openReport(id){selId=id;go('rapor')}
 function fillSel(sel,withAll,allTxt){const c=sel.value;sel.innerHTML=(withAll?'<option value="">'+allTxt+'</option>':'')+depts().map(d=>'<option>'+esc(d)+'</option>').join('');if([...sel.options].some(o=>o.value===c))sel.value=c}
 function fillPos(sel,dept){const c=sel.value;sel.innerHTML='<option value="">Belirtilmedi</option>'+posList(dept).map(q=>'<option value="'+esc(q.id)+'">'+esc(q.name)+'</option>').join('');if([...sel.options].some(o=>o.value===c))sel.value=c}
 
@@ -2002,7 +2006,7 @@ function rgType(){const a=$('rgType').value==='aday';$('rgPosL').textContent=a?'
 function rgClear(){editId=null;['rgAd','rgSoyad','rgMail','rgTel','rgSicil','rgBolum','rgDeney','rgNot'].forEach(i=>$(i).value='');$('rgEgitim').value='';$('rgTarih').value=today();$('rgTitle').textContent='Yeni kayıt';$('rgCancel').classList.add('hidden');$('rgSaveTest').classList.remove('hidden')}
 function rgLoad(p){editId=p.id;$('rgAd').value=p.ad||String(p.name).split(' ').slice(0,-1).join(' ')||p.name;$('rgSoyad').value=p.soyad||(p.ad?'':String(p.name).split(' ').slice(-1)[0]);$('rgType').value=p.type;rgType();const q=posOf(p);fillSel($('rgDept'),false);$('rgDept').value=q?q.dept:(p.dept||$('rgDept').value);fillPos($('rgPos'),$('rgDept').value);$('rgPos').value=p.pos||'';
   $('rgMail').value=p.mail||'';$('rgTel').value=p.tel||'';$('rgSicil').value=p.sicil||'';$('rgEgitim').value=p.egitim||'';$('rgBolum').value=p.bolum||'';$('rgDeney').value=p.deneyim??'';$('rgNot').value=p.not||'';$('rgTarih').value=p.tarih||'';
-  $('rgTitle').textContent='Kaydı düzenle';$('rgCancel').classList.remove('hidden');$('rgSaveTest').classList.toggle('hidden',has(p));location.hash='kayit';window.scrollTo(0,0)}
+  $('rgTitle').textContent='Kaydı düzenle';$('rgCancel').classList.remove('hidden');$('rgSaveTest').classList.toggle('hidden',has(p));go('kayit');window.scrollTo(0,0)}
 async function rgSave(andTest){
   const ad=$('rgAd').value.trim(),so=$('rgSoyad').value.trim();if(!ad||!so){$('rgMsg').textContent='Ad ve soyad gerekli.';return}
   const base=editId?people.find(x=>x.id===editId)||{}:{};
@@ -2231,7 +2235,7 @@ function renderRapor(){
   $('rSig').onclick=()=>{$('sigDlg').classList.remove('hidden');$('sdName').textContent=p.name;$('sdOk').disabled=true;setTimeout(()=>{dpad.clear();$('sdOk').disabled=true},30);
     $('sdOk').onclick=async()=>{const kv={ad:p.name,tarih:today(),saat:new Date().toTimeString().slice(0,5),imza:dpad.png(),ver:KVKK_VER};$('sigDlg').classList.add('hidden');if(await savePerson(Object.assign({},p,{kvkk:kv,consent:true}),1))toast('KVKK imzası kaydedildi')}};
   $('rSave').onclick=()=>savePerson(Object.assign({},p,{type:$('rType').value,dept:$('rDept').value,pos:$('rPos').value}));
-  $('rDel').onclick=()=>{$('delBox').innerHTML='<span>'+esc(p.name)+' kalıcı olarak silinsin mi?</span><button class="btn pri" id="rDelY">Evet, sil</button><button class="btn" id="rDelN">Vazgeç</button>';$('rDelY').onclick=()=>{delPerson(p.id);location.hash='kisiler'};$('rDelN').onclick=renderRapor};
+  $('rDel').onclick=()=>{$('delBox').innerHTML='<span>'+esc(p.name)+' kalıcı olarak silinsin mi?</span><button class="btn pri" id="rDelY">Evet, sil</button><button class="btn" id="rDelN">Vazgeç</button>';$('rDelY').onclick=()=>{delPerson(p.id);go('kisiler')};$('rDelN').onclick=renderRapor};
   $('cpBtn').onclick=async()=>{
     const t=p.name+' – DISC envanteri ('+trDate(p.date)+')\nDoğal: '+cn+' · Uyarlanabilir: '+ca+'\nDoğal: '+L.map(x=>x+' '+R.s.nat[x]).join(', ')+'\nUyarlanabilir: '+L.map(x=>x+' '+R.s.adp[x]).join(', ')+'\nDeğişim stresi: '+R.chL+'\nMyers Briggs: '+mb+'\n'+(R.q?'Pozisyon uyumu ('+R.q.name+'): %'+R.f+' '+band(R.f)[0]+'\n':'')+'En uygun pozisyonlar: '+R.r.slice(0,3).map(o=>o.q.name+' %'+o.f).join(', ');
     try{await navigator.clipboard.writeText(t);$('cpBtn').textContent='Kopyalandı'}catch(e){$('cpBtn').textContent='Kopyalanamadı'}
@@ -2313,7 +2317,7 @@ $('startBtn').onclick=()=>{const p=people.find(x=>x.id===$('tPick').value);const
 $('qBack').onclick=()=>{if(T.i>0){T.i--;showQ()}};
 $('qNext').onclick=()=>{if(T.i<N-1){T.i++;showQ();window.scrollTo(0,0)}else finish()};
 $('newBtn').onclick=resetTest;$('seedBtn').onclick=seed;$('pdfBtn').onclick=exportPdf;
-function setKiosk(on){document.body.classList.toggle('kiosk',on);$('exitBtn').classList.toggle('hidden',!on);try{localStorage.setItem('tms-disc-kiosk',on?'1':'')}catch(e){}if(on){$('fType').value='aday';location.hash='test'}route()}
+function setKiosk(on){document.body.classList.toggle('kiosk',on);$('exitBtn').classList.toggle('hidden',!on);try{localStorage.setItem('tms-disc-kiosk',on?'1':'')}catch(e){}if(on){$('fType').value='aday';go('genel')}route()}
 $('kioskBtn').onclick=()=>setKiosk(true);
 $('exitBtn').onclick=()=>{$('exitDlg').classList.remove('hidden');$('exitPw').value='';$('exitPw').focus()};
 $('exitNo').onclick=()=>$('exitDlg').classList.add('hidden');

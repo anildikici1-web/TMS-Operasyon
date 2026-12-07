@@ -326,9 +326,10 @@ class H(BaseHTTPRequestHandler):
         if n > MAX_BODY: raise ValueError('too large')
         return self.rfile.read(n)
     def ik_ok(self, write=False):
-        """İnsan Kaynakları deposu: yalnız organizasyon şemasında kartına 'İnsan Kaynakları' yetkisi verilmiş kişiler (yönetici de olsa karttan)"""
+        """İnsan Kaynakları deposu: yöneticiler ve şemada kartına 'İnsan Kaynakları' yetkisi verilmiş kişiler"""
         w = self.who()
         if not w or w['uid'] == 'guest': return False
+        if w['role'] == 'admin': return True   # yöneticiler İnsan Kaynakları'nı görür
         with LOCK: d = users_doc() or {}
         pe = next((x for x in (d.get('people') or []) if isinstance(x, dict) and x.get('id') == w['uid']), None)
         if not pe: return False
