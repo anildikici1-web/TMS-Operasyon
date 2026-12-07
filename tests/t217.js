@@ -1,0 +1,11 @@
+const { chromium } = require('playwright');
+(async()=>{ const b=await chromium.launch(); const pg=await (await b.newContext({viewport:{width:1400,height:700}})).newPage(); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('http://127.0.0.1:8099/'); await pg.waitForTimeout(1500); await pg.fill('#u','adikici'); await pg.fill('#p','1'); await pg.click('button[type=submit]'); await pg.waitForTimeout(9000);
+ await pg.evaluate(()=>showTab('ik')); await pg.waitForTimeout(3500); const f=await (await pg.$('#f-ik')).contentFrame();
+ await f.click('nav.tabs a:has-text("Kişiler")'); await pg.waitForTimeout(500);
+ const n0=await f.locator('#kBody tr').count();
+ await f.locator('tr:has-text("Mehmet") [data-kbir]').click(); await pg.waitForTimeout(300);
+ console.log('dlg open', await f.locator('#birDlg:not(.hidden)').count());
+ await f.click('#birX'); await f.click('#birXY'); await pg.waitForTimeout(1500);
+ console.log('rows', n0, '->', await f.locator('#kBody tr').count(), 'mehmet', await f.locator('tr:has-text("Mehmet")').count(), 'btns', await f.locator('#kBody tr').first().locator('.rowact button').allInnerTexts());
+ await f.click('th[data-ks="tut"]'); await pg.waitForTimeout(300); console.log('sort tut', (await f.locator('#kBody tr td:nth-child(2) b').allInnerTexts()).join(','), await f.locator('th.on').innerText()); await f.click('th[data-ks="tut"]'); console.log('asc', (await f.locator('#kBody tr td:nth-child(2) b').allInnerTexts()).join(',')); console.log('ERR',E.slice(0,5)); await b.close(); })();
