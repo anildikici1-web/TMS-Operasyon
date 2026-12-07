@@ -87,6 +87,11 @@ body.kiosk nav.tabs,body.kiosk .adminonly{display:none!important}
 .list{display:grid;gap:8px}
 .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);text-align:left;width:100%}
 .row:hover{border-color:var(--mute)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.chip{border:1px solid var(--line);background:var(--bg);border-radius:20px;padding:6px 12px;font-weight:600;font-size:14px;cursor:pointer}.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+.mcard{border:1px solid var(--line);border-radius:14px;background:var(--bg);padding:10px;text-align:left;cursor:pointer;display:grid;gap:6px}.mcard:hover{border-color:var(--mute)}
+.mcard .mh{display:flex;flex-direction:column;gap:2px}.msvg{width:100%;height:220px;display:block}
 </style>
 <main id="v-genel" class="view wrap" style="padding-block:28px">
   <h1>Ekibin DISC haritası</h1>
@@ -94,14 +99,18 @@ body.kiosk nav.tabs,body.kiosk .adminonly{display:none!important}
   <div class="kpis" id="kpis"></div>
   <div class="ov">
     <div>
+      <div class="chips" id="mapChips"></div>
       <div class="fig" id="mapBox"><svg id="map" role="img" aria-label="DISC ekip haritası"></svg></div>
-      <div class="legend"><span><i style="background:var(--ink)"></i>Çalışan</span><span><i style="border:2px solid var(--ink)"></i>Aday</span><span>Renk: doğal baskın stil</span></div>
+      <div class="legend"><span><i style="background:var(--ink)"></i>Çalışan</span><span><i style="border:2px solid var(--ink)"></i>Aday</span><span>Renk: doğal baskın stil</span><span id="mapLeg2" class="hidden"><b style="font-size:15px">◆</b> birimde olması gereken (pozisyonların ortalaması) · <b style="font-size:15px">◇</b> pozisyonun olması gereken profili</span></div>
     </div>
     <div style="display:grid;gap:24px">
       <section><h3>Birimlere göre stil dağılımı</h3><div class="list" id="deptDist" style="margin-top:12px"></div></section>
       <section><h3>En uygun adaylar</h3><p class="small mute" style="margin:4px 0 10px">Başvurduğu pozisyona uyuma göre</p><div class="list" id="topCand"></div></section>
     </div>
   </div>
+  <h2 style="margin:32px 0 6px">Birim haritaları</h2>
+  <p class="small mute" style="margin:0 0 12px;max-width:76ch">Her birimde testi tamamlamış kişiler ve olması gereken yerler: ◆ birimin, ◇ pozisyonların olması gereken profili. Bir haritaya tıklayınca yukarıda büyük açılır.</p>
+  <div class="mgrid" id="mapGrid"></div>
 </main>
 
 <!-- KAYIT -->
@@ -1969,26 +1978,43 @@ function fillSel(sel,withAll,allTxt){const c=sel.value;sel.innerHTML=(withAll?'<
 function fillPos(sel,dept){const c=sel.value;sel.innerHTML='<option value="">Belirtilmedi</option>'+posList(dept).map(q=>'<option value="'+esc(q.id)+'">'+esc(q.name)+'</option>').join('');if([...sel.options].some(o=>o.value===c))sel.value=c}
 
 /* ---------- genel bakış ---------- */
-function drawMap(){
-  const s=$('map'),W=s.clientWidth,H=s.clientHeight;if(!W)return;
-  const cx=W/2,cy=H/2,R=Math.min(W,H)/2-36;let g='';
+/* DISC haritası: kişiler (nokta) + olması gereken profiller (◇ pozisyon, ◆ birim ortalaması). dept boş = bütün ekip */
+const MAPD=[['Kalite Kontrol','Kalite Kontrol'],['Süreç Geliştirme ve KYS','Kalite Sistem'],['Üretim','Üretim'],['Satış','Satış'],['Pazarlama','Pazarlama']];
+let MAPSEL='';
+const mapXY=v=>{let x=((v.I+v.S)-(v.D+v.C))/200*1.6,y=((v.S+v.C)-(v.D+v.I))/200*1.6;const m=Math.hypot(x,y);if(m>1){x/=m;y/=m}return [x,y]};
+function mapSvg(s,dept,mini){
+  const W=s.clientWidth,H=s.clientHeight;if(!W)return;
+  const cx=W/2,cy=H/2,R=Math.min(W,H)/2-(mini?18:36),fs=mini?11:15;let g='';
   for(const [k,n,sx,sy] of [['D','Dominant',-1,-1],['I','İz Bırakan',1,-1],['S','Sadık',1,1],['C','Ciddi',-1,1]]){
     g+='<path d="M'+cx+' '+cy+' L'+(cx+sx*R)+' '+cy+' A'+R+' '+R+' 0 0 '+(sx*sy>0?1:0)+' '+cx+' '+(cy+sy*R)+' Z" fill="var(--'+k+')" fill-opacity=".09"/>';
-    g+='<text x="'+(cx+sx*(R-14))+'" y="'+(cy+sy*(R-14)+(sy<0?14:0))+'" text-anchor="'+(sx<0?'start':'end')+'" font-family="Inter Tight" font-weight="700" font-size="15" fill="var(--'+k+')">'+k+' · '+n+'</text>';
+    g+='<text x="'+(cx+sx*(R-(mini?6:14)))+'" y="'+(cy+sy*(R-(mini?6:14))+(sy<0?fs:0))+'" text-anchor="'+(sx<0?'start':'end')+'" font-family="Inter Tight" font-weight="700" font-size="'+fs+'" fill="var(--'+k+')">'+(mini?k:k+' · '+n)+'</text>';
   }
   g+='<circle cx="'+cx+'" cy="'+cy+'" r="'+R+'" fill="none" stroke="var(--line)"/><line x1="'+(cx-R)+'" y1="'+cy+'" x2="'+(cx+R)+'" y2="'+cy+'" stroke="var(--line)"/><line x1="'+cx+'" y1="'+(cy-R)+'" x2="'+cx+'" y2="'+(cy+R)+'" stroke="var(--line)"/>';
-  const ps=people.filter(has),showN=ps.length<=24;
+  const P=(v)=>{const [x,y]=mapXY(v);return [cx+x*R*.9,cy+y*R*.9]};
+  if(dept){ /* olması gereken: pozisyonlar ◇, birim ◆ */
+    for(const q of posList(dept)){const [px,py]=P(q.ideal),r=mini?5:7;g+='<g><rect x="'+(px-r)+'" y="'+(py-r)+'" width="'+2*r+'" height="'+2*r+'" transform="rotate(45 '+px+' '+py+')" fill="var(--bg)" stroke="#8a9099" stroke-width="1.6" stroke-dasharray="3 2"><title>Olması gereken: '+esc(q.name)+' ('+code(q.ideal)+')</title></rect></g>'}
+    const di=deptIdeal(dept);if(di){const [px,py]=P(di),r=mini?7:10;g+='<rect x="'+(px-r)+'" y="'+(py-r)+'" width="'+2*r+'" height="'+2*r+'" transform="rotate(45 '+px+' '+py+')" fill="var(--ink)" stroke="var(--bg)" stroke-width="2"><title>Birimde olması gereken (ortalama): '+code(di)+'</title></rect>'}
+  }
+  const ps=people.filter(p=>has(p)&&(!dept||deptOf(p)===dept)),showN=ps.length<=(mini?8:24);
   for(const p of ps){
-    const v=prof(p),c=code(scores(p).nat);
-    let x=((v.I+v.S)-(v.D+v.C))/200*1.6,y=((v.S+v.C)-(v.D+v.I))/200*1.6;const m=Math.hypot(x,y);if(m>1){x/=m;y/=m}
-    const px=cx+x*R*.9,py=cy+y*R*.9,col='var(--'+c[0]+')',cand=p.type==='aday';
-    g+='<g class="dot" data-id="'+esc(p.id)+'" style="cursor:pointer"><circle cx="'+px+'" cy="'+py+'" r="8" fill="'+(cand?'var(--bg)':col)+'" stroke="'+col+'" stroke-width="'+(cand?3:1.5)+'"><title>'+esc(p.name)+'</title></circle>';
-    if(showN)g+='<text x="'+(px+12)+'" y="'+(py+4)+'" font-size="13" fill="var(--ink)" style="paint-order:stroke;stroke:var(--bg);stroke-width:4px">'+esc(String(p.name).split(' ')[0])+'</text>';
+    const v=prof(p),c=code(scores(p).nat),[px,py]=P(v),col='var(--'+c[0]+')',cand=p.type==='aday',r=mini?6:8;
+    g+='<g class="dot" data-id="'+esc(p.id)+'" style="cursor:pointer"><circle cx="'+px+'" cy="'+py+'" r="'+r+'" fill="'+(cand?'var(--bg)':col)+'" stroke="'+col+'" stroke-width="'+(cand?3:1.5)+'"><title>'+esc(p.name)+'</title></circle>';
+    if(showN)g+='<text x="'+(px+r+4)+'" y="'+(py+4)+'" font-size="'+(mini?11:13)+'" fill="var(--ink)" style="paint-order:stroke;stroke:var(--bg);stroke-width:4px">'+esc(String(p.name).split(' ')[0])+'</text>';
     g+='</g>';
   }
-  if(!ps.length)g+='<text x="'+cx+'" y="'+(cy+5)+'" text-anchor="middle" fill="var(--mute)" font-size="15" style="paint-order:stroke;stroke:var(--bg);stroke-width:5px">Henüz tamamlanmış test yok</text>';
+  if(!ps.length)g+='<text x="'+cx+'" y="'+(cy+(dept?R*.55:5))+'" text-anchor="middle" fill="var(--mute)" font-size="'+(mini?12:15)+'" style="paint-order:stroke;stroke:var(--bg);stroke-width:5px">'+(dept?'Test çözen çalışan yok':'Henüz tamamlanmış test yok')+'</text>';
   s.innerHTML=g;
 }
+function drawMap(){
+  const ds=depts(),order=MAPD.map(x=>x[0]).filter(d=>ds.includes(d)).concat(ds.filter(d=>!MAPD.some(x=>x[0]===d)));
+  const lab=d=>(MAPD.find(x=>x[0]===d)||[0,d])[1];
+  $('mapChips').innerHTML=['',...order].map(d=>'<button type="button" class="chip'+(MAPSEL===d?' on':'')+'" data-mapd="'+esc(d)+'">'+esc(d?lab(d):'Bütün ekip')+'</button>').join('');
+  mapSvg($('map'),MAPSEL,false);
+  $('mapLeg2').classList.toggle('hidden',!MAPSEL);
+  $('mapGrid').innerHTML=MAPD.filter(x=>ds.includes(x[0])).map(([d,l])=>{const n=people.filter(p=>has(p)&&deptOf(p)===d).length,di=deptIdeal(d);return '<button type="button" class="mcard" data-mapd="'+esc(d)+'"><span class="mh"><b>'+esc(l)+'</b><span class="small mute">'+n+' kişi'+(di?' · olması gereken '+badge(code(di)):'')+'</span></span><svg class="msvg" data-md="'+esc(d)+'" role="img" aria-label="'+esc(l)+' DISC haritası"></svg></button>'}).join('');
+  document.querySelectorAll('#mapGrid svg.msvg').forEach(x=>mapSvg(x,x.dataset.md,true));
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-mapd]');if(!b||e.target.closest('.dot'))return;MAPSEL=b.dataset.mapd;drawMap();if(b.classList.contains('mcard'))$('mapBox').scrollIntoView({behavior:'smooth',block:'center'})});
 function renderGenel(){
   const done=people.filter(has),emp=done.filter(p=>p.type==='calisan'),cand=done.filter(p=>p.type==='aday'),wait=people.length-done.length;
   const fits=done.map(p=>{const q=posOf(p);return q?fit(prof(p),q.ideal):null}).filter(x=>x!==null);
