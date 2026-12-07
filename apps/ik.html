@@ -239,6 +239,8 @@ details.add summary{cursor:pointer;font-weight:600;padding:12px 0;min-height:44p
       <label class="f">Tür<select id="xType"><option value="calisan">Çalışan</option><option value="aday">Aday</option></select></label>
       <label class="f">Birim<select id="xDept"></select></label>
       <label class="f">Pozisyon<select id="xPos"></select></label>
+      <label class="f">Tutarlılık puanı (%)<input id="xCons" type="number" min="0" max="100" placeholder="raporda yazan"></label>
+      <label class="f">Yanıtlama tarihi<input id="xDate" type="date"></label>
     </div>
     <p class="small" style="margin:0 0 6px;font-weight:600">Doğal stil</p>
     <div class="g4"><label class="f">D<input id="xnD" type="number" min="0" max="100"></label><label class="f">I<input id="xnI" type="number" min="0" max="100"></label><label class="f">S<input id="xnS" type="number" min="0" max="100"></label><label class="f">C<input id="xnC" type="number" min="0" max="100"></label></div>
@@ -2209,7 +2211,7 @@ function renderRapor(){
   if(p.done&&!p.seen){savePerson(Object.assign({},p,{seen:1}),1);return}
   const R=summary(p),nm=esc(p.name),cn=R.cn,pr=cn[0],se=cn[1]||order(R.s.nat)[1],ca=R.ca;
   const comp=order(R.s.nat).filter(x=>!cn.includes(x));
-  const mb=mbti(R.s.nat),cons=consistency(p),sn=wseg(R.s.nat),sa=wseg(R.s.adp);
+  const mb=mbti(R.s.nat),cons=consistency(p)??(p.cons!=null&&p.cons!==''?cl(+p.cons):null),sn=wseg(R.s.nat),sa=wseg(R.s.adp);
   const TOT=14;let pg=1;
   const ph='<div class="ph">'+nm+'</div>',pf=()=>'<div class="pf"><span></span><span>TMS İnsan Kaynakları</span><span>'+(++pg)+' / '+TOT+'</span></div>';
   const P=(...x)=>x.map(t=>'<p>'+t+'</p>').join('');
@@ -2224,7 +2226,7 @@ function renderRapor(){
     P('DISC raporu, yanıtlandığı döneme özgü davranış eğilimlerini yansıtır. Önemli yaşam olayları ve çevresel değişiklikler davranış modelini değiştirebilir; bu nedenle raporun belirli aralıklarla yenilenmesi önerilir.')+
     '<div class="strip"><div class="col left"><div class="cell"><i class="ar" style="border-left-color:'+GC.C+'"></i><b class="t">CİDDİ</b>'+qdl('C')+'</div><div class="cell"><i class="ar" style="border-left-color:'+GC.S+'"></i><b class="t">SADIK</b>'+qdl('S')+'</div></div><div class="ctr">'+quad()+'</div><div class="col right"><div class="cell"><i class="ar" style="border-right-color:'+GC.D+'"></i><b class="t">DOMİNANT</b>'+qdl('D')+'</div><div class="cell"><i class="ar" style="border-right-color:'+GC.I+'"></i><b class="t">İZ BIRAKAN</b>'+qdl('I')+'</div></div></div>'+pf()+'</section>');
   const L3sh=Array.from({length:8},(_,i)=>(i+1)+'px '+(i+1)+'px 0 '+DARK[pr]).join(',')+',12px 16px 18px rgba(0,0,0,.3)';
-  h.push('<section class="page">'+ph+'<h2>DISC Davranış Modeli</h2>'+P(cons!==null?'Tutarlılık puanı <b>%'+cons+'</b> olarak belirlenmiştir. '+(cons>=75?'Bu yüksek skor, kişinin yanıtlarında tutarlı ve net bir yaklaşım sergilediğini gösterir; bu rapordaki sonuçlar kişinin davranış özelliklerini değerlendirmek için güvenilir bir temel sunar.':cons>=60?'Bu skor, yanıtların genel olarak tutarlı olduğunu gösterir; sonuçlar kişinin davranış eğilimleri hakkında yeterli bir fikir verir.':'Bu skor, yanıtlarda kararsızlık olduğunu gösterir; sonuçlar mülakatla birlikte dikkatli yorumlanmalıdır.'):'Bu rapordaki puanlar dış bir DISC değerlendirmesinden aktarılmıştır.')+
+  h.push('<section class="page">'+ph+'<h2>DISC Davranış Modeli</h2>'+P(cons!==null?'Tutarlılık puanı <b>%'+cons+'</b> olarak belirlenmiştir. '+(cons>=75?'Bu yüksek skor, kişinin yanıtlarında tutarlı ve net bir yaklaşım sergilediğini gösterir; bu rapordaki sonuçlar kişinin davranış özelliklerini değerlendirmek için güvenilir bir temel sunar.':cons>=60?'Bu skor, yanıtların genel olarak tutarlı olduğunu gösterir; sonuçlar kişinin davranış eğilimleri hakkında yeterli bir fikir verir.':'Bu skor, yanıtlarda kararsızlık olduğunu gösterir; sonuçlar mülakatla birlikte dikkatli yorumlanmalıdır.'):'Bu rapordaki puanlar dış bir DISC değerlendirmesinden aktarılmıştır; tutarlılık puanı girilmemiştir.')+(cons!==null&&!(p.answers&&p.answers.length)?P('<span style="font-size:12px;color:#5b6474">Puanlar ve tutarlılık puanı dış bir DISC değerlendirmesinden aktarılmıştır.</span>'):'')+
     '<div class="top3"><div class="L3" style="color:'+GC[pr]+';text-shadow:'+L3sh+'">'+pr+'</div><dl class="kv2"><dt>Yanıtlama Tarihi</dt><dd>'+trDate(p.date)+'</dd>'+(p.dur?'<dt>Tamamlama Süresi</dt><dd>'+p.dur+' dk.</dd>':'')+'<span class="gap"></span><dt>En Baskın Faktör</dt><dd>'+pr+' - '+NAME[pr]+'</dd><dt>Diğer Baskın Faktörler</dt><dd>'+(cn[1]?cn[1]+' - '+NAME[cn[1]]:'–')+'</dd><dt>Myers Briggs Faktörleri</dt><dd>'+mb+'</dd><span class="gap"></span><dt>Tamamlayıcı Faktörler</dt><dd>'+comp.map(x=>x+' - '+NAME[x]).join('<br>')+'</dd></dl></div>'+
     '<div class="gr3"><div>'+colG(R.s.nat,'Doğal Karakter')+'<div class="cap">'+nmOf(cn)+'</div></div><div>'+colG(R.s.adp,'Uyarlanabilir Karakter')+'<div class="cap">'+nmOf(ca)+'</div></div><div>'+chgG(R.s.nat,R.s.adp)+'</div></div>'+
     '<div class="stress"><div class="hd"><h3>Değişim Stresi</h3><div class="sb"><div class="lb"><span>Düşük</span><span>Yüksek</span></div><div class="bar"><i style="left:'+Math.max(3,Math.min(97,R.ch/35*100))+'%"></i></div></div></div>'+P('Değişim stresi, kişinin doğal karakterinden uyarlanabilir karakterindeki davranış modeline geçerken yaşadığı zorlanmayı gösterir. Bu kişide değişim stresi <b>'+R.chL.toLocaleLowerCase('tr')+'</b> seviyededir.',R.ch>=20?'Değişim stresi yüksek olduğunda kişi iş ortamında sergilediği davranışlardan memnun olmayabilir ve bu davranışları uzun süre koruyamayıp doğal karakterine geri dönebilir. Görev tanımı ve çalışma ortamı bu açıdan gözden geçirilmelidir.':'Değişim stresi düşük ya da orta seviyede olduğunda kişi iş ortamındaki davranışlarını zorlanmadan sürdürebilir; iş hayatındaki davranışlarını değerlendirmek için uyarlanabilir karakter esas alınabilir.')+'</div>'+pf()+'</section>');
@@ -2351,7 +2353,7 @@ $('exitOk').onclick=()=>{if($('exitPw').value.trim().toLocaleLowerCase('tr')==='
 $('xSave').onclick=()=>{
   const n=$('xName').value.trim();if(!n){$('xMsg').textContent='Ad soyad gerekli.';return}
   const g=pre=>{const o={};for(const x of L){const v=$(pre+x).value;o[x]=v===''?50:cl(+v)}return o};
-  savePerson({id:'p-'+uid(),name:n,type:$('xType').value,dept:$('xDept').value,pos:$('xPos').value,date:today(),kayit:today(),nat:g('xn'),adp:g('xa'),source:'dış rapor'});
+  savePerson({id:'p-'+uid(),name:n,type:$('xType').value,dept:$('xDept').value,pos:$('xPos').value,date:$('xDate').value||today(),kayit:today(),nat:g('xn'),adp:g('xa'),cons:$('xCons').value===''?null:cl(+$('xCons').value),source:'dış rapor'});$('xCons').value='';$('xDate').value='';
   for(const x of L){$('xn'+x).value='';$('xa'+x).value=''}$('xName').value='';$('xMsg').textContent='Kaydedildi.';
 };
 $('nSave').onclick=()=>{
