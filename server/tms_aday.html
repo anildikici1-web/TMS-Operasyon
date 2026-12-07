@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>TMS · Davranış Envanteri</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f9;color:#0f1c2a;font:16px/1.5 Arial,Helvetica,sans-serif}
+header{background:#0b2440;color:#fff;padding:12px 16px;font-weight:700}
+main{max-width:720px;margin:0 auto;padding:16px 16px 60px}
+h1{font-size:22px;margin:8px 0}h2{font-size:18px;margin:0}
+.card{background:#fff;border:1px solid #dbe3ec;border-radius:12px;padding:16px;margin:12px 0}
+.mute{color:#5b6b7b}.small{font-size:14px}
+label.f{display:grid;gap:4px;font-size:14px;font-weight:700;margin:10px 0}
+input,select{font:16px Arial;border:1px solid #c9d3dd;border-radius:10px;padding:10px 12px;width:100%;background:#fff;color:#0f1c2a}
+.btn{font:700 16px Arial;border:1px solid #c9d3dd;background:#fff;color:#0f1c2a;border-radius:10px;padding:12px 18px;cursor:pointer;min-height:46px}
+.btn.pri{background:#0b5c9e;color:#fff;border-color:#0b5c9e}.btn:disabled{opacity:.45;cursor:default}
+.kvtxt{max-height:200px;overflow:auto;font-size:13px;background:#f6f8fa;border-radius:8px;padding:10px 12px}.kvtxt p{margin:0 0 8px}
+.consent{display:flex;gap:10px;align-items:flex-start;font-size:14px;margin:10px 0}.consent input{width:22px;height:22px;flex:none;margin-top:2px}
+canvas{width:100%;height:170px;border:2px dashed #c9d3dd;border-radius:10px;background:#fff;touch-action:none;display:block}
+.prog{height:8px;background:#dbe3ec;border-radius:4px;overflow:hidden;margin:12px 0 16px}.prog i{display:block;height:100%;background:#0b5c9e}
+.qh,.opt{display:grid;grid-template-columns:minmax(0,1fr) 64px 64px;gap:8px;align-items:center}
+.qh{font-size:13px;color:#5b6b7b;font-weight:700;padding:0 12px}.qh span{text-align:center}
+.opt{padding:8px 12px;border:1px solid #dbe3ec;border-radius:12px;margin-top:8px;background:#fff}
+.pick{min-height:44px;border-radius:10px;border:2px solid #c9d3dd;background:#fff;font:700 16px Arial;cursor:pointer}
+.pick.m.on{background:#1a7f37;border-color:#1a7f37;color:#fff}.pick.l.on{background:#b42318;border-color:#b42318;color:#fff}
+.nav{display:flex;justify-content:space-between;gap:10px;margin-top:16px}
+.err{color:#b42318;font-weight:700;margin-top:8px}
+.hidden{display:none!important}
+</style></head><body>
+<header>TMS · Davranış Envanteri</header>
+<main>
+<div id="load" class="card mute">Yükleniyor…</div>
+<div id="msg" class="card hidden"></div>
+<div id="start" class="hidden">
+  <h1>DISC davranış envanteri</h1>
+  <p class="mute">28 soru, yaklaşık 10 dakika. Her soruda dört ifadeden size <b>en çok</b> ve <b>en az</b> uyanı seçin. Doğru ya da yanlış cevap yoktur; iş hayatında genellikle nasıl davrandığınızı düşünün.</p>
+  <div class="card" id="who"></div>
+  <div class="card" id="gen">
+    <label class="f">Ad soyad<input id="fName" autocomplete="name"></label>
+    <label class="f">Telefon<input id="fTel" type="tel" autocomplete="tel"></label>
+    <label class="f">E-posta<input id="fMail" type="email" autocomplete="email"></label>
+    <label class="f">Başvurduğunuz pozisyon<select id="fPos"></select></label>
+  </div>
+  <div class="card"><h2>KVKK Açık Rıza Beyanı</h2><div class="kvtxt" id="kvTxt" style="margin-top:10px"></div>
+    <label class="consent"><input type="checkbox" id="fOk"><span>Yukarıdaki aydınlatma metnini okudum; kişisel verilerimin ve DISC envanter sonuçlarımın belirtilen amaçlarla işlenmesine açık rıza veriyorum.</span></label>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0"><b>İmza</b><button class="btn" id="sigClr" type="button" style="min-height:36px;padding:6px 12px">Temizle</button></div>
+    <canvas id="sig" aria-label="İmza alanı"></canvas><div class="small mute">Parmağınızla ya da fareyle kutunun içine imzanızı atın.</div></div>
+  <div class="nav"><span></span><button class="btn pri" id="go" disabled>Teste başla</button></div>
+</div>
+<div id="q" class="hidden">
+  <div style="display:flex;justify-content:space-between;align-items:baseline"><h2 id="qNo"></h2></div>
+  <div class="prog"><i id="qBar"></i></div>
+  <div class="qh"><span style="text-align:left">İfade</span><span>En çok</span><span>En az</span></div>
+  <div id="qO"></div>
+  <div class="err" id="qErr"></div>
+  <div class="nav"><button class="btn" id="back">Geri</button><button class="btn pri" id="next" disabled>İleri</button></div>
+</div>
+</main>
+<script>
+(function(){
+var ITEMS=[
+[['C','Titiz ve dikkatliyim'],['I','Konuşkan ve sıcakkanlıyım'],['D','Kararlı ve iddialıyım'],['S','Sabırlı ve sakinim']],
+[['I','İnsanları motive ederim'],['S','Ekibe destek olurum'],['C','Kurallara uyarım'],['D','Sonuca odaklanırım']],
+[['I','Eğlenceli ortamları severim'],['D','Rekabetli ortamları severim'],['C','Düzenli ortamları severim'],['S','Huzurlu ortamları severim']],
+[['C','Karar vermeden önce veriyi incelerim'],['S','Değişime temkinli yaklaşırım'],['D','Hızlı karar veririm'],['I','Fikirlerimi coşkuyla anlatırım']],
+[['S','İyi bir dinleyiciyim'],['D','Sorumluluk almaktan çekinmem'],['I','Yeni insanlarla kolay tanışırım'],['C','Detayları kaçırmam']],
+[['S','Uyumlu ve anlayışlıyım'],['C','Analitik ve mantıklıyım'],['D','Doğrudan ve net konuşurum'],['I','İyimser ve hevesliyim']],
+[['I','İlgi odağı olmaktan hoşlanırım'],['C','İşi bir kerede doğru yapmak isterim'],['S','Alışkanlıklarımı korurum'],['D','Engelleri aşmaktan zevk alırım']],
+[['C','Kalite ve doğruluk isterim'],['D','Kontrolü elimde tutmak isterim'],['S','Güven ve istikrar isterim'],['I','Takdir görmek isterim']],
+[['I','İkna ediciyim'],['S','Sadığım'],['D','Cesurum'],['C','Planlıyım']],
+[['I','Dağınık olabilirim'],['C','Fazla eleştirel olabilirim'],['S','Hayır demekte zorlanırım'],['D','Sabırsız olabilirim']],
+[['C','Süreçleri iyileştiririm'],['D','Hedef koyar, takip ederim'],['I','Ortamı neşelendiririm'],['S','Çatışmaları yatıştırırım']],
+[['C','Standartlara bağlı kalırım'],['I','Anlık hareket ederim'],['S','Tutarlı ve istikrarlı çalışırım'],['D','Risk almaktan çekinmem']],
+[['C','Kanıt ve kaynak isterim'],['S','Başkalarının ihtiyacını önemserim'],['D','Tartışmada geri adım atmam'],['I','Herkesle iyi geçinirim']],
+[['I','Takım ruhunu canlandırırım'],['C','Hataları önlemeye çalışırım'],['D','Liderliği üstlenirim'],['S','İşi sonuna kadar götürürüm']],
+[['I','Baskı altında çok konuşurum'],['C','Baskı altında daha çok kontrol ederim'],['S','Baskı altında içime kapanırım'],['D','Baskı altında hızlanır, yönlendiririm']],
+[['D','Yeni işlere hemen atılırım'],['I','Yeni fikirler üretirim'],['S','Bildiğim yöntemle ilerlerim'],['C','Yöntemi önce araştırırım']],
+[['D','İddialıyım'],['C','Mükemmeliyetçiyim'],['I','Dışa dönüğüm'],['S','Yumuşak huyluyum']],
+[['C','Belirsizlikten hoşlanmam'],['D','Zaman kaybından hoşlanmam'],['I','Yalnız çalışmaktan hoşlanmam'],['S','Ani değişikliklerden hoşlanmam']],
+[['C','Ayrıntılı analizi severim'],['D','Zorlu görevleri severim'],['S','Yardımlaşmayı severim'],['I','Sosyal etkinlikleri severim']],
+[['C','Yazılı talimat tercih ederim'],['I','Hikâye anlatmayı severim'],['S','Sakin bir tempo tercih ederim'],['D','Bağımsız çalışırım']],
+[['D','Hızlı sonuç almak isterim'],['S','Ortamın sakin kalmasını isterim'],['I','İnsanların beni sevmesini isterim'],['C','Her şeyin doğru olmasını isterim']],
+[['I','Çevremi coşkumla etkilerim'],['D','Kararlarımı kendim veririm'],['C','Kararlarımı verilere dayandırırım'],['S','Kararlarda ekip uyumunu gözetirim']],
+[['C','Net kuralları severim'],['I','Övgüden enerji alırım'],['S','Güvendiğim insanlarla çalışmayı severim'],['D','Meydan okumayı severim']],
+[['S','Sakin ve güvenilirim'],['D','Güçlü ve etkiliyim'],['C','Sistematik ve kesinim'],['I','Canlı ve enerjiğim']],
+[['S','Rutin işlerden sıkılmam'],['C','Kontrol listesiyle çalışırım'],['D','Yetki verilmesini isterim'],['I','İletişim gerektiren işleri severim']],
+[['I','Toplantılarda fikir öne sürerim'],['D','Gerekirse kuralları sorgularım'],['C','Hata payını en aza indiririm'],['S','Ekip arkadaşlarıma yardım ederim']],
+[['C','Krizde önce nedeni analiz ederim'],['S','Krizde sakin kalıp işi sürdürürüm'],['I','Krizde ekibin moralini toplarım'],['D','Krizde kontrolü ele alırım']],
+[['S','İş tanımım net ve sabit olmalı'],['D','Hedefler zorlayıcı olmalı'],['C','Prosedürler yazılı olmalı'],['I','Çalışma ortamı keyifli olmalı']]
+];
+var KVKK=['TMS (veri sorumlusu) olarak, 6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK) kapsamında kişisel verilerinizi aşağıda açıklanan amaçlarla ve kanuna uygun şekilde işlemekteyiz.',
+'<b>İşlenen veriler:</b> Ad soyad, iletişim bilgileri, eğitim ve deneyim bilgileri, başvurulan ya da çalışılan birim ve pozisyon, DISC davranış envanteri yanıtları ve sonuçları, imza.',
+'<b>İşleme amaçları:</b> İşe alım ve yerleştirme süreçlerinin yürütülmesi, birim ve pozisyon uyumunun değerlendirilmesi, eğitim, gelişim ve kariyer planlaması, ekip çalışması ve iletişimin geliştirilmesi.',
+'<b>Saklama ve aktarım:</b> Veriler TMS İnsan Kaynakları tarafından erişimi sınırlandırılmış ortamda saklanır, amaç için gerekli süre boyunca tutulur ve süre sonunda silinir ya da anonim hâle getirilir. Yasal zorunluluklar dışında üçüncü kişilerle paylaşılmaz.',
+'<b>Haklarınız:</b> KVKK\'nın 11. maddesi uyarınca verilerinizin işlenip işlenmediğini öğrenme, bilgi talep etme, düzeltilmesini ya da silinmesini isteme ve işlemeye itiraz etme haklarına sahipsiniz. Taleplerinizi TMS İnsan Kaynakları\'na iletebilirsiniz.',
+'DISC envanteri bir davranış tercihi değerlendirmesidir; yetenek, bilgi veya sağlık durumu hakkında bilgi içermez ve tek başına karar aracı olarak kullanılmaz. Rıza vermemeniz hâlinde envanter uygulanmaz.'];
+var N=ITEMS.length,TOK=location.pathname.split('/').filter(Boolean)[1]||'',INFO=null,ans=[],i=0,t0=0,$=function(id){return document.getElementById(id)};
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function show(id){['load','msg','start','q'].forEach(function(x){$(x).classList.toggle('hidden',x!==id)});window.scrollTo(0,0)}
+function msg(h){$('msg').innerHTML=h;show('msg')}
+$('kvTxt').innerHTML=KVKK.map(function(t){return '<p>'+t+'</p>'}).join('');
+/* imza */
+var cv=$('sig'),ctx=null,dr=false,dirty=false,last=null;
+function fit(){var r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1;if(!r.width)return;cv.width=Math.round(r.width*d);cv.height=Math.round(r.height*d);ctx=cv.getContext('2d');ctx.scale(d,d);ctx.lineWidth=2.4;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#0f1b3d';dirty=false;ok()}
+function pos(e){var r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]}
+cv.addEventListener('pointerdown',function(e){if(!ctx)fit();dr=true;last=pos(e);cv.setPointerCapture(e.pointerId);e.preventDefault()});
+cv.addEventListener('pointermove',function(e){if(!dr)return;var p=pos(e);ctx.beginPath();ctx.moveTo(last[0],last[1]);ctx.lineTo(p[0],p[1]);ctx.stroke();last=p;if(!dirty){dirty=true;ok()}e.preventDefault()});
+cv.addEventListener('pointerup',function(){dr=false});cv.addEventListener('pointercancel',function(){dr=false});
+$('sigClr').onclick=fit;
+function png(){var o=document.createElement('canvas'),w=500,h=Math.round(500*cv.height/cv.width);o.width=w;o.height=h;o.getContext('2d').drawImage(cv,0,0,w,h);return o.toDataURL('image/png')}
+function ok(){$('go').disabled=!(INFO&&$('fOk').checked&&dirty&&(!INFO.genel||$('fName').value.trim().length>=3))}
+$('fOk').onchange=ok;$('fName').oninput=ok;
+/* sorular */
+function showQ(){var it=ITEMS[i],a=ans[i]||[null,null];$('qNo').textContent='Soru '+(i+1)+' / '+N;$('qBar').style.width=(i/N*100)+'%';$('qErr').textContent='';
+  $('qO').innerHTML=it.map(function(o){return '<div class="opt"><span>'+esc(o[1])+'</span><button class="pick m'+(a[0]===o[0]?' on':'')+'" data-k="'+o[0]+'" data-w="0" aria-label="En çok">✓</button><button class="pick l'+(a[1]===o[0]?' on':'')+'" data-k="'+o[0]+'" data-w="1" aria-label="En az">✕</button></div>'}).join('');
+  $('next').disabled=!(a[0]&&a[1]);$('next').textContent=i===N-1?'Bitir ve gönder':'İleri';$('back').disabled=i===0}
+$('qO').onclick=function(e){var b=e.target.closest('.pick');if(!b)return;var a=ans[i]||[null,null],w=+b.dataset.w,k=b.dataset.k;a[w]=k;if(a[1-w]===k)a[1-w]=null;ans[i]=a;showQ()};
+$('back').onclick=function(){if(i>0){i--;showQ()}};
+$('next').onclick=function(){if(i<N-1){i++;showQ();window.scrollTo(0,0);return}send()};
+var KV=null;
+$('go').onclick=function(){KV={ad:INFO.genel?$('fName').value.trim():INFO.name,imza:png(),ver:'1.0'};t0=Date.now();i=0;show('q');showQ()};
+function send(){$('next').disabled=true;$('next').textContent='Gönderiliyor…';
+  var body={answers:ans.map(function(a){return[a[0],a[1]]}),consent:true,kvkk:KV,dur:Math.max(1,Math.round((Date.now()-t0)/60000))};
+  if(INFO.genel){body.name=$('fName').value.trim();body.tel=$('fTel').value.trim();body.mail=$('fMail').value.trim();body.pos=$('fPos').value}
+  fetch('/aday/'+TOK,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(r){return r.json().then(function(j){return[r.ok,j]})}).then(function(x){
+    if(x[0])msg('<h1>Teşekkürler</h1><p>Cevaplarınız kaydedildi. Değerlendirme İnsan Kaynakları tarafından yapılacaktır. Bu sayfayı kapatabilirsiniz.</p>');
+    else{$('qErr').textContent=(x[1]&&x[1].err)||'Gönderilemedi.';$('next').disabled=false;$('next').textContent='Tekrar gönder'}
+  }).catch(function(){$('qErr').textContent='Bağlantı hatası. İnternetinizi kontrol edip tekrar gönderin; cevaplarınız bu sayfada duruyor.';$('next').disabled=false;$('next').textContent='Tekrar gönder'})}
+fetch('/aday/'+TOK+'/info').then(function(r){return r.json()}).then(function(j){
+  if(!j||j.err){msg('<p>'+esc((j&&j.err)||'Kayıt bulunamadı.')+'</p>');return}
+  if(j.done){msg('<h1>Test tamamlandı</h1><p>Bu test daha önce tamamlandı. Teşekkür ederiz.</p>');return}
+  INFO=j;$('gen').classList.toggle('hidden',!j.genel);$('who').classList.toggle('hidden',j.genel);$('who').innerHTML='<b>'+esc(j.name)+'</b>';
+  var d='';$('fPos').innerHTML='<option value="">Seçiniz</option>'+(j.pos||[]).map(function(p){var g=p.dept!==d?(d=p.dept,(d?'</optgroup>':'')+'<optgroup label="'+esc(p.dept)+'">'):'';return g+'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>'}).join('');
+  show('start');fit()}).catch(function(){msg('<p>Bağlantı kurulamadı. Lütfen tekrar deneyin.</p>')});
+addEventListener('resize',function(){if(!dirty&&!$('start').classList.contains('hidden'))fit()});
+})();
+</script></body></html>

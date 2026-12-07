@@ -181,7 +181,7 @@ let SESSION = null; // {id, name, title, role}
 const PK_RIGHTS = [['open', 'Punch açar'], ['close', 'Kapatır'], ['term', 'Termin girer'], ['noteAdd', 'Karar notu ekler'], ['noteEdit', 'Notları düzenler'], ['edit', 'Düzenler / siler'], ['qa', 'Kalite onayı'], ['da', 'Tasarım onayı'], ['dir', 'Direkt onay (kapattığı onaya düşmez)']];
 const deptKind = n => { const t = String(n || '').toLocaleLowerCase('tr'); return /kalite|quality/.test(t) ? 'kalite' : /imalat|manufactur/.test(t) ? 'imalat' : /üretim|uretim|montaj|production/.test(t) ? 'uretim' : /tasar|design/.test(t) ? 'tasarim' : 'diger'; };
 function deptDefault(n) { const k = deptKind(n), tabs = {}; const all = v => PERM_TABS.forEach(([t]) => tabs[t] = v);
-  if (k === 'kalite') { all('e'); return { tabs, pk: { open: 1, close: 1, term: 1, noteAdd: 1, noteEdit: 1, edit: 1, qa: 1, da: 0 } }; }
+  if (k === 'kalite') { all('e'); tabs.ik = 'n'; return { tabs, pk: { open: 1, close: 1, term: 1, noteAdd: 1, noteEdit: 1, edit: 1, qa: 1, da: 0 } }; }
   all('n');
   if (k === 'imalat') { tabs.imalat = 'e'; tabs.proses = 'v'; tabs.punch = 'v'; return { tabs, pk: { open: 0, close: 0, term: 0, noteAdd: 0, noteEdit: 0, edit: 0, qa: 0, da: 0 } }; }
   if (k === 'uretim') { tabs.punch = 'e'; tabs.imalat = 'v'; return { tabs, pk: { open: 1, close: 1, term: 1, noteAdd: 1, noteEdit: 0, edit: 0, qa: 0, da: 0 } }; }
@@ -191,12 +191,12 @@ const deptPerm = n => { const o = (DATA.deptPerm || {})[n]; const d = deptDefaul
 /* dir (direkt onay) birime değil kişiye verilir; yöneticide de ancak işaretlenirse */
 const pkOf = p => p.pos && posById(p.pos) ? Object.assign(p.role === 'admin' ? Object.fromEntries(PK_RIGHTS.map(([k]) => [k, 1])) : {}, p.pk || {}, { dir: p.pk && p.pk.dir ? 1 : 0 }) : Object.assign(p.role === 'admin' ? Object.fromEntries(PK_RIGHTS.map(([k]) => [k, 1])) : Object.assign({}, deptPerm(p.dept || '').pk, p.pk || {}), { dir: p.pk && p.pk.dir ? 1 : 0 });
 function applyDeptPerm(p) { if (!p || p.role === 'admin') return; const d = deptPerm(p.dept || ''), dir = p.pk && p.pk.dir; p.perm = Object.assign({}, d.tabs); p.pk = Object.assign({}, d.pk); if (dir) p.pk.dir = 1; }
-const PERM_TABS = [['test', 'Test Merkezi'], ['cz', 'CoolZone'], ['fat', 'FAT'], ['cal', 'Kalibrasyon'], ['plan', 'Planlama'], ['punch', 'Punch'], ['etiket', 'Etiket'], ['proses', 'Proses Kontrol'], ['s5', '5S'], ['mobil', 'Fotoğraf (mobil)'], ['tmm', 'Test (mobil)'], ['n2', 'Azot hesabı'], ['imalat', 'İmalat Hattı']];
+const PERM_TABS = [['test', 'Test Merkezi'], ['cz', 'CoolZone'], ['fat', 'FAT'], ['cal', 'Kalibrasyon'], ['plan', 'Planlama'], ['punch', 'Punch'], ['etiket', 'Etiket'], ['proses', 'Proses Kontrol'], ['s5', '5S'], ['mobil', 'Fotoğraf (mobil)'], ['tmm', 'Test (mobil)'], ['n2', 'Azot hesabı'], ['imalat', 'İmalat Hattı'], ['ik', 'İnsan Kaynakları']];
 const PERM_DEF = { test: 'e', fat: 'v', cal: 'v', plan: 'v', punch: 'e', etiket: 'v', s5: 'e', mobil: 'e', tmm: 'e', n2: 'e' };
 const PERM_N = { e: 'Düzenler', v: 'Görüntüler', n: 'Göremez' };
 function subCan(r, tab, S) { S = S || SESSION; if (!S) return false; if (S.role === 'admin') return true; if (S.role === 'guest') return false; tab = tab || TAB; if (tab === 'pmob') tab = 'plan'; if (tab === 'canli') tab = 'test';
   if (permOf(tab, S) !== 'e') return false; const x = (S.sub || {})[tab]; return !x || x[r] !== false; }
-function permOf(tab, S) { if (tab === 'gorev') { const r0 = (S || SESSION) ? (S || SESSION).role : 'guest'; return r0 === 'guest' ? 'n' : 'e'; } if (tab === 'pmob') tab = 'plan'; if (tab === 'canli') tab = 'test'; S = S || SESSION; const r = S ? S.role : 'guest'; if (tab === 'home') return 'e'; if (r === 'punch') return tab === 'punch' ? 'e' : 'n'; if (r === 'admin' || tab === 'ayar') return 'e'; if (r === 'guest') return tab === 'test' ? 'v' : 'n'; return ((S.perm || {})[tab]) || (tab === 'imalat' ? (S.dept && deptPerm(S.dept).tabs.imalat) || 'n' : 0) || PERM_DEF[tab] || 'v'; }
+function permOf(tab, S) { if (tab === 'ik') { S = S || SESSION; return S && S.role !== 'guest' && S.role !== 'punch' ? ((S.perm || {}).ik || 'n') : 'n'; } if (tab === 'gorev') { const r0 = (S || SESSION) ? (S || SESSION).role : 'guest'; return r0 === 'guest' ? 'n' : 'e'; } if (tab === 'pmob') tab = 'plan'; if (tab === 'canli') tab = 'test'; S = S || SESSION; const r = S ? S.role : 'guest'; if (tab === 'home') return 'e'; if (r === 'punch') return tab === 'punch' ? 'e' : 'n'; if (r === 'admin' || tab === 'ayar') return 'e'; if (r === 'guest') return tab === 'test' ? 'v' : 'n'; return ((S.perm || {})[tab]) || (tab === 'imalat' ? (S.dept && deptPerm(S.dept).tabs.imalat) || 'n' : 0) || PERM_DEF[tab] || 'v'; }
 function sessionFrom(id) {
   if (id === 'guest') return { id: 'guest', name: 'İzleyici', title: '', role: 'guest' };
   const p = DATA.people.find(x => x.id === id); return p && LOGIN_ROLES.includes(p.role) ? { id: p.id, name: p.name, title: p.title, dept: p.dept || '', role: p.role, perm: p.perm || {}, sub: p.sub || {}, pk: pkOf(p), x: p.x || {} } : null;
@@ -265,6 +265,21 @@ function orgSeed() {   // kurulum / yeniden kurulum: şirket şeması; mevcut ki
 const IM_X = { imm: { imr: 'grup', imadm: 1 }, imlz: { imr: 'lazer' }, imab: { imr: 'abkant' }, imkn: { imr: 'kaynak' } };
 /* İmalat bölümü (CNC lazer, abkant, kaynak) Üretim'den ayrı: kurulu şemaya bir kez eklenir.
    İmalat Hattı'nı yalnız İmalat düzenler, Üretim görür; Proses Kontrol'ü İmalat görür, düzenlemez. Değişenler Geçiş notlarına yazılır. */
+/* İnsan Kaynakları sekmesi: yalnız İK Müdürü kartı (bir kez); yönetici de olsa karttan verilir */
+/* İK bildirimi: QR'dan testi tamamlayan aday → İK yetkilisine bildirim + sekmede sayı (adaylar İK'da açılınca düşer) */
+let IKN = [];
+function ikBadge() { const b = $('bdg-ik'); if (b) { b.hidden = !IKN.length; b.textContent = IKN.length || ''; b.title = IKN.length + ' yeni aday testi'; } }
+async function ikPoll() { try { if (!SESSION || permOf('ik') === 'n' || !(await TMSSRV.ready())) { IKN = []; ikBadge(); return; }
+    const r = await fetch('/api/iknew', { credentials: 'same-origin' }); if (!r.ok) return; IKN = await r.json(); ikBadge();
+    let seen = []; try { seen = JSON.parse(localStorage.getItem('tms-ik-bild') || '[]'); } catch (e) {}
+    const yeni = IKN.filter(x => !seen.includes(x.id));
+    for (const x of yeni) TMSGOREV.notify('Aday testi tamamlandı', (x.name || 'Aday') + ' DISC envanterini doldurdu.', 'ik-' + x.id);
+    if (yeni.length) try { localStorage.setItem('tms-ik-bild', JSON.stringify(seen.concat(yeni.map(x => x.id)).slice(-300))); } catch (e) {}
+  } catch (e) {} }
+setInterval(ikPoll, 60000); setTimeout(ikPoll, 4000);
+function orgIk() { const P = ORGP(); if (!P || DATA.org.ikv) return null; const notes = [];
+  for (const x of P) { x.tabs = x.tabs || {}; const hr = /^human resources manager$/i.test(String(x.en || '').trim()); if (hr) { x.tabs.ik = 'e'; notes.push((x.tr || x.en) + ': İnsan Kaynakları Düzenler (DISC envanteri yalnız bu kartta).'); } else if (x.tabs.ik && x.tabs.ik !== 'n') x.tabs.ik = 'n'; }
+  DATA.org.ikv = 1; DATA.org.notes = notes.concat(DATA.org.notes || []); return notes; }
 function orgImalat() { const P = ORGP(); if (!P || DATA.org.im) return null; const notes = [];
   let at = Math.max(P.findIndex(x => x.id === 'prm'), ...P.map((x, i) => deptKind(x.dept) === 'uretim' ? i : -1)) + 1 || P.length;   // Üretim'in hemen yanına
   if (!posById('imm')) for (const [id, en, par, , tr] of ORG_PDF.filter(r => IM_X[r[0]])) { const d = deptPerm('Manufacturing');
@@ -594,7 +609,7 @@ function regChanged(src) {
 /* üst sekme → [ad, program, görünüm] */
 const TABS = [
   ['home', 'Ana sayfa', null, null], ['test', 'Test Merkezi', 'test', 'main'], ['cz', 'CoolZone', 'test', 'coolzone'], ['fat', 'FAT', 'kalite', 'fat'], ['cal', 'Kalibrasyon', 'kalite', 'cal'],
-  ['plan', 'Planlama', 'plan', ['takip', 'gantt', 'tamam', 'gaz', 'personel', 'degisim']], ['pmob', 'Plan', 'plan', ['takip', 'gantt', 'gaz']], ['punch', 'Punch', 'plan', ['eksik']], ['etiket', 'Etiket', 'plan', ['etiket']], ['proses', 'Proses Kontrol', 'proses', 'main'], ['gorev', 'Görevler', 'gorev', 'main'], ['s5', '5S', 's5', 'main'], ['mobil', 'Fotoğraf', 'foto', 'main'], ['tmm', 'Test', 'tmm', 'main'], ['canli', 'Canlı izleme', 'test', 'live'], ['imalat', 'İmalat Hattı', 'imalat', 'main'], ['n2', 'Azot hesabı', 'n2', 'main'], ['ayar', 'Ayarlar', null, null],
+  ['plan', 'Planlama', 'plan', ['takip', 'gantt', 'tamam', 'gaz', 'personel', 'degisim']], ['pmob', 'Plan', 'plan', ['takip', 'gantt', 'gaz']], ['punch', 'Punch', 'plan', ['eksik']], ['etiket', 'Etiket', 'plan', ['etiket']], ['proses', 'Proses Kontrol', 'proses', 'main'], ['gorev', 'Görevler', 'gorev', 'main'], ['s5', '5S', 's5', 'main'], ['mobil', 'Fotoğraf', 'foto', 'main'], ['tmm', 'Test', 'tmm', 'main'], ['canli', 'Canlı izleme', 'test', 'live'], ['imalat', 'İmalat Hattı', 'imalat', 'main'], ['n2', 'Azot hesabı', 'n2', 'main'], ['ik', 'İnsan Kaynakları', 'ik', 'main'], ['ayar', 'Ayarlar', null, null],
 ];
 /* Ayarlar alt bölümleri */
 const SUBS = [
@@ -643,9 +658,9 @@ function renderNav() {
   document.body.classList.toggle('cn', NAV2 && !!SESSION && !isGuest() && !isMob());
   if (!isMob() && MONLY.has(TAB)) setTimeout(() => showTab('plan'), 0);
   if (isMob() && !isGuest() && !MOB.has(TAB)) setTimeout(() => showTab('home'), 0);
-  const inP = TAB === 'punch', inU = UR.has(TAB), home = TAB === 'home', ay = TAB === 'ayar'; const bt = $('brandT'); if (bt && !document.body.classList.contains('cn')) bt.textContent = inP ? 'TMS Punch' : inU ? 'TMS Üretim' : home || ay ? 'TMS Operasyon Merkezi' : 'TMS Kalite Merkezi';
-  $('nav').innerHTML = TABS.filter(([k]) => (!isGuest() || k === 'test') && permOf(k) !== 'n' && (isGuest() || (k === 'ayar' ? true : home ? false : k === 'home' ? kmTabs().length + urTabs().length + (permOf('punch') !== 'n' ? 1 : 0) > 1 : ay ? true : inP ? k === 'punch' : inU ? UR.has(k) : k !== 'punch' && !UR.has(k)))).map(([k, n]) => `<button type="button" data-t="${k}" class="${TAB === k ? 'on' : ''} ${MOB.has(k) ? 'mob' : 'dsk'}${MONLY.has(k) ? ' mobonly' : ''}">${esc(n)}<span class="bdg" id="bdg-${k}" hidden></span></button>`).join('');
-  $('nav').querySelectorAll('button').forEach(b => b.onclick = () => showTab(b.dataset.t));
+  const inP = TAB === 'punch', inI = TAB === 'ik', inU = UR.has(TAB), home = TAB === 'home', ay = TAB === 'ayar'; const bt = $('brandT'); if (bt && !document.body.classList.contains('cn')) bt.textContent = inP ? 'TMS Punch' : inI ? 'TMS İnsan Kaynakları' : inU ? 'TMS Üretim' : home || ay ? 'TMS Operasyon Merkezi' : 'TMS Kalite Merkezi';
+  $('nav').innerHTML = TABS.filter(([k]) => (!isGuest() || k === 'test') && permOf(k) !== 'n' && (isGuest() || (k === 'ayar' ? true : home ? false : k === 'home' ? kmTabs().length + urTabs().length + (permOf('punch') !== 'n' ? 1 : 0) + (permOf('ik') !== 'n' ? 1 : 0) > 1 : ay ? true : inP ? k === 'punch' : inI ? k === 'ik' : inU ? UR.has(k) : k !== 'punch' && k !== 'ik' && !UR.has(k)))).map(([k, n]) => `<button type="button" data-t="${k}" class="${TAB === k ? 'on' : ''} ${MOB.has(k) ? 'mob' : 'dsk'}${MONLY.has(k) ? ' mobonly' : ''}">${esc(n)}<span class="bdg" id="bdg-${k}" hidden></span></button>`).join('');
+  $('nav').querySelectorAll('button').forEach(b => b.onclick = () => showTab(b.dataset.t)); ikBadge();
   updateBadges();
 }
 /* ---------- Sayfa kodları (Canias tipi): kod veya adla aranır, favorilere eklenir; kodlar Ayarlar'dan değiştirilebilir ---------- */
@@ -718,7 +733,7 @@ function wtabs() { const el = $('wtabs'); if (!el) return; const on = document.b
 /* Üretim grubu: ayrı başlık (TMS Üretim) ve ana sayfada ayrı kart */
 const UR = new Set(['imalat']);
 const urTabs = () => TABS.filter(([k]) => UR.has(k) && permOf(k) !== 'n');
-const kmTabs = () => TABS.filter(([k]) => k !== 'home' && k !== 'punch' && !UR.has(k) && permOf(k) !== 'n');
+const kmTabs = () => TABS.filter(([k]) => k !== 'home' && k !== 'punch' && k !== 'ik' && !UR.has(k) && permOf(k) !== 'n');
 function gvFill() { TMSGOREV.homeHtml().then(h => { const e = $('hmGv'); if (!e) return; e.innerHTML = h;
   e.onclick = async ev => { const t = ev.target.closest('[data-gvperm],[data-gvopen],[data-gvgo]'); if (!t) return; if (t.dataset.gvgo) { showTab(t.dataset.gvgo); return; } if (t.dataset.gvopen) { showTab('gorev'); return; }
     try { const r = await Notification.requestPermission(); if (r === 'granted') TMSGOREV.notify('Bildirimler açık', 'İşler günü gelince burada görünecek.'); } catch (x) {} gvFill(); }; }).catch(() => {}); }
@@ -726,9 +741,9 @@ TMSGOREV.on(() => { if (TAB === 'home') gvFill(); });
 function renderHomeOld() {
   const P = permOf('punch') !== 'n', K = kmTabs().filter(([k]) => !MONLY.has(k) || isMob()).length > 0, nm = SESSION ? SESSION.name.split(' ')[0] : '';
   const tile = (k, t, d, c, ic) => `<button type="button" class="hmT" data-home="${k}" style="--c:${c}"><svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ic}</svg><b>${t}</b><span>${d}</span></button>`;
-  $('pg-home').innerHTML = `<div class="hmW"><h2>Merhaba ${esc(nm)}, nereye gitmek istiyorsunuz?</h2><div id="hmGv"></div><div class="hmG">${P ? tile('punch', 'Punch', 'Punch girişi, kapatma ve proje bazında açık / kapalı punch listesi', '#c2410c', '<path d="M9 4h6v3H9z"/><path d="M7 5H5v16h14V5h-2"/><path d="M9 12h6M9 16h4"/>') : ''}${K ? tile('km', 'Kalite Merkezi', 'Test Merkezi, FAT, kalibrasyon, planlama ve diğer bölümler', '#0b5c9e', '<path d="M12 3l7 3v6c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6z"/><path d="M9 12l2 2 4-4"/>') : ''}${urTabs().length ? tile('ur', 'Üretim', 'İmalat Hattı: lazer, abkant, kaynak istasyonları, sac kapak listesi ve raporlar', '#1f7a4d', '<path d="M3 21h18"/><path d="M5 21V10l5 3V10l5 3V6l4 2v13"/><path d="M9 17h2M14 17h2"/>') : ''}</div></div>`;
+  $('pg-home').innerHTML = `<div class="hmW"><h2>Merhaba ${esc(nm)}, nereye gitmek istiyorsunuz?</h2><div id="hmGv"></div><div class="hmG">${P ? tile('punch', 'Punch', 'Punch girişi, kapatma ve proje bazında açık / kapalı punch listesi', '#c2410c', '<path d="M9 4h6v3H9z"/><path d="M7 5H5v16h14V5h-2"/><path d="M9 12h6M9 16h4"/>') : ''}${K ? tile('km', 'Kalite Merkezi', 'Test Merkezi, FAT, kalibrasyon, planlama ve diğer bölümler', '#0b5c9e', '<path d="M12 3l7 3v6c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6z"/><path d="M9 12l2 2 4-4"/>') : ''}${urTabs().length ? tile('ur', 'Üretim', 'İmalat Hattı: lazer, abkant, kaynak istasyonları, sac kapak listesi ve raporlar', '#1f7a4d', '<path d="M3 21h18"/><path d="M5 21V10l5 3V10l5 3V6l4 2v13"/><path d="M9 17h2M14 17h2"/>') : ''}${permOf('ik') !== 'n' ? tile('ik', 'İnsan Kaynakları', 'Aday ve çalışan DISC envanteri, QR ile test, pozisyon uyumu', '#7c3aed', '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 20c0-3.3 2.5-5.5 5.5-5.5s5.5 2.2 5.5 5.5"/><path d="M16 4.5a3 3 0 010 6M18 14.8c1.6.7 2.5 2.4 2.5 5.2"/>') : ''}</div></div>`;
   gvFill();
-  $('pg-home').querySelectorAll('[data-home]').forEach(b => b.onclick = () => { const h = b.dataset.home; if (h === 'punch') showTab('punch'); else if (h === 'ur') showTab(urTabs()[0][0]); else { let last = ''; try { last = sessionStorage.getItem('tms-hub-km') || ''; } catch (e) {} const L = kmTabs(); showTab(L.some(t => t[0] === last) ? last : (isMob() ? (L.find(t => MOB.has(t[0])) || L[0])[0] : L[0][0])); } });
+  $('pg-home').querySelectorAll('[data-home]').forEach(b => b.onclick = () => { const h = b.dataset.home; if (h === 'punch' || h === 'ik') showTab(h); else if (h === 'ur') showTab(urTabs()[0][0]); else { let last = ''; try { last = sessionStorage.getItem('tms-hub-km') || ''; } catch (e) {} const L = kmTabs(); showTab(L.some(t => t[0] === last) ? last : (isMob() ? (L.find(t => MOB.has(t[0])) || L[0])[0] : L[0][0])); } });
 }
 function renderHome() {
   if (!NAV2) return renderHomeOld();
@@ -870,6 +885,7 @@ function orgDesc(id) { const P = ORGP() || [], out = []; const walk = k => P.fil
 let OPAN = null, OPAN_ON = 0;
 function renderOrg(el) {
   if (SESSION.role === 'admin' && ORGP() && !DATA.org.im) { const n = orgImalat(); if (n) orgSave('İmalat bölümü şemaya eklendi · ' + n.length + ' not'); }
+  if (SESSION.role === 'admin' && ORGP() && !DATA.org.ikv) { const n = orgIk(); if (n) orgSave('İnsan Kaynakları sekmesi eklendi'); }
   const adm = SESSION.role === 'admin', P = ORGP(), y = el.scrollTop, wy = window.scrollY;
   const oc0 = document.getElementById('ocw'), osl = oc0 ? oc0.scrollLeft : 0, ost = oc0 ? oc0.scrollTop : 0;
   if (!P) { el.innerHTML = `<div class="card" style="max-width:860px"><h2 style="margin-top:0">Organizasyon ve yetkiler</h2><p>Yetkiler artık organizasyon şemasındaki <b>pozisyonlara (unvan kartlarına)</b> verilir; kişi bir pozisyona atanır, yetkisini oradan alır. Şema henüz kurulmadı.</p>

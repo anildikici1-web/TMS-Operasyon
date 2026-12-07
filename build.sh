@@ -8,5 +8,5 @@ mkdir -p dist/TMS_Kalite_Sunucu
 python3 tools/pack.py pack - dist/TMS_Kalite_Merkezi.html
 python3 -c "import time;p='dist/TMS_Kalite_Merkezi.html';s=open(p,encoding='utf-8').read();s=s.replace('<meta charset=\"utf-8\">','<meta charset=\"utf-8\"><meta name=\"tms-build\" content=\"'+time.strftime('%Y%m%d%H%M%S')+'\">',1);open(p,'w',encoding='utf-8').write(s)"
 cp dist/TMS_Kalite_Merkezi.html dist/TMS_Kalite_Sunucu/
-cp server/*.py server/KURULUM.txt server/baslat.bat server/icon-*.png dist/TMS_Kalite_Sunucu/
+cp server/*.py server/tms_aday.html server/KURULUM.txt server/baslat.bat server/icon-*.png dist/TMS_Kalite_Sunucu/
 cd dist && rm -f TMS_Kalite_Sunucu.zip && zip -qr TMS_Kalite_Sunucu.zip TMS_Kalite_Sunucu && echo ok

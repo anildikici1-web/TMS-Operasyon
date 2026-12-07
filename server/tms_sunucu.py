@@ -31,7 +31,7 @@ A = ap.parse_args()
 os.makedirs(A.data, exist_ok=True)
 DBF = os.path.join(A.data, 'tms_test.db')
 STORE_RE = re.compile(r'^[A-Za-z0-9_.:-]{1,48}$')
-NOFEED = {'tests', 'chunks', 'files', 'reports', 's5x'}      # Test Merkezi kendi okur; değişiklik akışına yazılmaz
+NOFEED = {'tests', 'chunks', 'files', 'reports', 's5x', 'ik'}   # ik: İnsan Kaynakları (DISC) – gizli; akışa ve yedek JSON'una girmez      # Test Merkezi kendi okur; değişiklik akışına yazılmaz
 MAX_BODY = 64 * 1024 * 1024
 LOCK = threading.Lock()
 
@@ -325,6 +325,69 @@ class H(BaseHTTPRequestHandler):
         n = int(self.headers.get('Content-Length') or 0)
         if n > MAX_BODY: raise ValueError('too large')
         return self.rfile.read(n)
+    def ik_ok(self, write=False):
+        """İnsan Kaynakları deposu: yalnız organizasyon şemasında kartına 'İnsan Kaynakları' yetkisi verilmiş kişiler (yönetici de olsa karttan)"""
+        w = self.who()
+        if not w or w['uid'] == 'guest': return False
+        with LOCK: d = users_doc() or {}
+        pe = next((x for x in (d.get('people') or []) if isinstance(x, dict) and x.get('id') == w['uid']), None)
+        if not pe: return False
+        po = next((x for x in ((d.get('org') or {}).get('pos') or []) if isinstance(x, dict) and x.get('id') == pe.get('pos')), None)
+        return bool(po and (po.get('tabs') or {}).get('ik') in (('e',) if write else ('e', 'v')))
+    def aday(self, p, post=False):
+        """aday DISC testi (QR): şifresiz; yalnız soruları gösterir ve cevabı kaydeder, sonucu asla göstermez"""
+        tok = p[1] if len(p) > 1 else ''
+        if not re.match(r'^[A-Za-z0-9_-]{16,64}$', tok): return self.send(404, '{"err":"Geçersiz QR kodu."}' if post or len(p) > 2 else '<!doctype html><meta charset="utf-8"><p style="font-family:Arial;padding:24px">Geçersiz QR kodu.</p>', 'application/json' if post or len(p) > 2 else 'text/html; charset=utf-8')
+        with LOCK:
+            rows = DB.execute("SELECT k,v FROM kv WHERE store='ik'").fetchall()
+        recs = {}
+        for k, v in rows:
+            try: recs[k] = json.loads(v)
+            except ValueError: pass
+        cfg = recs.get('cfg') or {}
+        gen = bool(cfg.get('gtok')) and hmac.compare_digest(str(cfg.get('gtok')), tok) and not cfg.get('goff')
+        per = None if gen else next((v for k, v in recs.items() if k.startswith('p:') and isinstance(v, dict) and v.get('tok') and hmac.compare_digest(str(v.get('tok')), tok)), None)
+        done = bool(per and (per.get('answers') or per.get('nat')))
+        if not post and len(p) == 2:
+            try: page = open(os.path.join(HERE, 'tms_aday.html'), encoding='utf-8').read()
+            except OSError: return self.send(500, 'tms_aday.html bulunamadı', 'text/plain; charset=utf-8')
+            return self.send(200, page, 'text/html; charset=utf-8')
+        if not post and len(p) == 3 and p[2] == 'info':
+            if not gen and not per: return self.send(404, json.dumps({'err': 'Bu QR koduna ait kayıt bulunamadı ya da iptal edildi.'}, ensure_ascii=False))
+            if done: return self.send(200, json.dumps({'done': True}, ensure_ascii=False))
+            pos = sorted([{'id': v.get('id') or k[2:], 'dept': v.get('dept') or '', 'name': v.get('name') or '', 'o': v.get('ord') or 999} for k, v in recs.items() if k.startswith('q:') and isinstance(v, dict)], key=lambda x: (x['o'], x['name']))
+            return self.send(200, json.dumps({'genel': gen, 'name': (per or {}).get('name', ''), 'pos': [] if per else [{'id': x['id'], 'dept': x['dept'], 'name': x['name']} for x in pos]}, ensure_ascii=False))
+        if not post: return self.send(404, 'null')
+        if not gen and not per: return self.send(404, json.dumps({'err': 'Bu QR koduna ait kayıt bulunamadı ya da iptal edildi.'}, ensure_ascii=False))
+        if done: return self.send(409, json.dumps({'err': 'Bu test daha önce tamamlandı.'}, ensure_ascii=False))
+        key = ('aday', self.ip())
+        if gen and too_many(key): return self.send(429, json.dumps({'err': 'Çok fazla deneme. Lütfen daha sonra tekrar deneyin.'}, ensure_ascii=False))
+        try: j = json.loads(self.body().decode('utf-8') or '{}')
+        except Exception: return self.send(400, '{"err":"json"}')
+        A = j.get('answers')
+        if not isinstance(A, list) or len(A) != 28 or not all(isinstance(a, list) and len(a) == 2 and a[0] in 'DISC' and a[1] in 'DISC' and len(a[0]) == 1 and len(a[1]) == 1 and a[0] != a[1] for a in A):
+            return self.send(400, json.dumps({'err': 'Cevaplar eksik.'}, ensure_ascii=False))
+        kv = j.get('kvkk') or {}; img = str(kv.get('imza') or '')
+        if not j.get('consent') or not re.match(r'^data:image/png;base64,[A-Za-z0-9+/=]+$', img) or len(img) > 400000:
+            return self.send(400, json.dumps({'err': 'KVKK onayı ve imza gerekli.'}, ensure_ascii=False))
+        now = time.localtime(); today = time.strftime('%Y-%m-%d', now)
+        if gen:
+            nm = re.sub(r'\s+', ' ', str(j.get('name') or '')).strip()[:80]
+            if len(nm) < 3: return self.send(400, json.dumps({'err': 'Ad soyad gerekli.'}, ensure_ascii=False))
+            FAILS.setdefault(key, []).append(time.time())
+            q0 = next((v for k, v in recs.items() if k.startswith('q:') and isinstance(v, dict) and (v.get('id') or k[2:]) == j.get('pos')), None)
+            pid = 'p-' + secrets.token_hex(6)
+            rec = {'id': pid, 'name': nm, 'ad': ' '.join(nm.split(' ')[:-1]) or nm, 'soyad': nm.split(' ')[-1] if ' ' in nm else '', 'type': 'aday', 'tel': str(j.get('tel') or '')[:30], 'mail': str(j.get('mail') or '')[:80],
+                   'pos': (q0 or {}).get('id', '') if q0 else '', 'dept': (q0 or {}).get('dept', ''), 'kayit': today, 'src': 'qr-genel'}
+        else:
+            rec = dict(per); pid = rec.get('id')
+        rec.update({'answers': A, 'date': today, 'dur': max(1, min(240, int(j.get('dur') or 1))), 'consent': True, 'done': 1, 'seen': 0, 'at': int(time.time() * 1000),
+                    'kvkk': {'ad': str(kv.get('ad') or rec.get('name') or '')[:80], 'tarih': today, 'saat': time.strftime('%H:%M', now), 'imza': img, 'ver': str(kv.get('ver') or '')[:8]}})
+        # kişiye özel QR tek kullanımlık: tamamlanınca 'done' ile kapanır
+        with LOCK:
+            DB.execute('INSERT OR REPLACE INTO kv (store,k,v,t) VALUES (?,?,?,?)', ('ik', 'p:' + pid, json.dumps(rec, ensure_ascii=False), time.time()))
+            DB.execute('INSERT INTO log VALUES (?,?,?,?,?)', (time.time(), self.ip(), 'aday', 'ik', pid)); DB.commit()
+        return self.send(200, '{"ok":true}')
     def okstore(self, p): return len(p) >= 3 and p[:2] == ['api', 'kv'] and STORE_RE.match(p[2]) and p[2] != 'srvcfg'   # srvcfg: yalnız sunucu ayarı, genel depodan okunmaz/yazılmaz
 
     def do_GET(self):
@@ -406,7 +469,18 @@ class H(BaseHTTPRequestHandler):
                     '<div class="c"><h2>Proses rotası</h2>' + rows + '</div>'
                     '<div class="c"><a class="b big" href="/q/' + p[1] + '/dosya">Kalite dosyası (özet + punch\'lar) PDF</a><div class="m" style="margin-top:8px;text-align:center">Güncelleme: ' + E(dt(j.get('at'))) + ' · Yalnız görüntüleme</div></div></main></body></html>')
             return self.send(200, page, 'text/html; charset=utf-8')
+        if p and p[0] == 'aday': return self.aday(p)
         if p and p[0] in ('api', '_blob') and self.gate(admin=(p == ['api', 'dump'])): return
+        if p == ['api', 'iknew']:   # İK bildirimi: QR'dan testi tamamlayan, henüz açılmamış adaylar (yalnız ad)
+            if not self.ik_ok(): return self.send(200, '[]')
+            with LOCK: rows = DB.execute("SELECT v FROM kv WHERE store='ik' AND k LIKE 'p:%'").fetchall()
+            out = []
+            for (v,) in rows:
+                try: x = json.loads(v)
+                except ValueError: continue
+                if x.get('done') and not x.get('seen'): out.append({'id': x.get('id'), 'name': x.get('name'), 'at': x.get('at')})
+            return self.send(200, json.dumps(out, ensure_ascii=False))
+        if self.okstore(p) and p[2] == 'ik' and not self.ik_ok(): return self.deny(403)
         if p == ['api', 'disk']:   # disk doluluğu (Ayarlar'da gösterilir; %20'den az boş yer kalınca uyarı)
             try:
                 t, u, fr = shutil.disk_usage(A.data)
@@ -489,6 +563,7 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         u, p, q = self.route()
         if p == ['api', 'login']: return self.login()
+        if p and p[0] == 'aday' and len(p) == 2: return self.aday(p, post=True)
         if p == ['api', 'logout']:
             tok = self.token()
             if tok:
@@ -589,6 +664,7 @@ class H(BaseHTTPRequestHandler):
         u, p, q = self.route()
         if len(p) == 4 and self.okstore(p):
             if self.gate(write=True, admin=(p[2] == 'hub' and p[3] == 'users')): return
+            if p[2] == 'ik' and not self.ik_ok(True): return self.deny(403)
             try: body = self.body().decode('utf-8')
             except ValueError: return self.send(413, '{"err":"too_large"}')
             try: jv = json.loads(body)
@@ -617,6 +693,7 @@ class H(BaseHTTPRequestHandler):
             with LOCK: DB.execute('DELETE FROM blob WHERE id=?', (p[2],)); DB.commit()
             return self.send(200, '{}')
         if self.okstore(p):
+            if p[2] == 'ik' and not self.ik_ok(True): return self.deny(403)
             with LOCK:
                 if len(p) == 4:
                     if p[2] == 'hub' and p[3] == 'users': return self.deny(403)
