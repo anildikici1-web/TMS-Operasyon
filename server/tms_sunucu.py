@@ -374,6 +374,7 @@ class H(BaseHTTPRequestHandler):
         now = time.localtime(); today = time.strftime('%Y-%m-%d', now)
         if gen:
             nm = re.sub(r'\s+', ' ', str(j.get('name') or '')).strip()[:80]
+            nm = ' '.join('-'.join((w[:1].replace('i', 'İ').replace('ı', 'I').upper() + w[1:].replace('I', 'ı').replace('İ', 'i').lower()) if w else w for w in t.split('-')) for t in nm.split(' '))   # Türkçe: her kelime büyük harfle başlar
             if len(nm) < 3: return self.send(400, json.dumps({'err': 'Ad soyad gerekli.'}, ensure_ascii=False))
             FAILS.setdefault(key, []).append(time.time())
             q0 = next((v for k, v in recs.items() if k.startswith('q:') and isinstance(v, dict) and (v.get('id') or k[2:]) == j.get('pos')), None)

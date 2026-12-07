@@ -1,0 +1,13 @@
+const { chromium } = require('playwright'); const S=process.argv[2];
+(async()=>{ const b=await chromium.launch(); const ctx=await b.newContext({viewport:{width:1400,height:1000}}); const pg=await ctx.newPage(); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('http://127.0.0.1:8099/'); await pg.waitForTimeout(1500); await pg.fill('#u','adikici'); await pg.fill('#p','1'); await pg.click('button[type=submit]'); await pg.waitForTimeout(9000);
+ await pg.evaluate(async()=>{ await fetch('/api/kv/ik/p:zz-up',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:'zz-up',name:'MEHMET ŞİMŞEK',type:'aday',answers:[]})}); await fetch('/api/kv/ik/p:zz-lo',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:'zz-lo',name:'ayşe ıŞık',type:'aday'})}); });
+ await pg.evaluate(()=>showTab('ik')); await pg.waitForTimeout(3500); const f=await (await pg.$('#f-ik')).contentFrame();
+ await f.click('nav.tabs a:has-text("Kişiler")'); await pg.waitForTimeout(500);
+ console.log(await f.locator('thead').first().innerText());
+ console.log((await f.locator('#kBody').innerText()).replace(/\t/g,' ').split('\n').filter(x=>/Mehmet|Ayşe|Anıl|Onur|MEHMET|ayşe/.test(x)).join(' || '));
+ await f.locator('tr:has-text("Onur") [data-kbir]').click(); await pg.waitForTimeout(300); await f.selectOption('#birD','Üretim'); await f.selectOption('#birP',{index:1}); await f.click('#birOk'); await pg.waitForTimeout(1200);
+ console.log('onur:', (await f.locator('tr:has-text("Onur")').innerText()).replace(/\s+/g,' ').slice(0,90));
+ await f.click('nav.tabs a:has-text("Kayıt")'); await f.click('#gQr'); await pg.waitForTimeout(500);
+ const [pp]=await Promise.all([ctx.waitForEvent('page'), f.click('#qrPr')]); await pp.waitForTimeout(500); await pp.emulateMedia({media:'print'}); await pp.pdf({path:S+'/qr.pdf',preferCSSPageSize:true});
+ console.log('ERR',E.slice(0,5)); await b.close(); })();
