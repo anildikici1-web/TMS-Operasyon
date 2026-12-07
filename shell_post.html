@@ -314,7 +314,11 @@ const TMSGOREV = (() => { let D = { org: {}, t: {}, d: {} }, ok = false, W = nul
     if (t.freq === 'once') return day === t.start; if (t.freq === 'daily') return !t.wkday || wd < 5;
     if (t.freq === 'weekly') return (t.days || []).includes(wd); if (t.freq === 'monthly') { const last = new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate(); return dt.getDate() === Math.min(+t.dom || 1, last); } return false; }
   const dKey = (t, day) => 'd_' + t.id + '_' + day;
-  function itemsFor(pid, days) { const out = []; for (const t of Object.values(D.t)) { if (t.to !== pid) continue; for (let i = days; i >= 0; i--) { const day = iso(Date.now() - i * 864e5); if (occOn(t, day)) out.push({ t, day, done: D.d[dKey(t, day)] || null, late: i > 0 }); } } return out; }
+  /* onay: "Yapıldı" bildirilen iş Kalite Kontrol Müdürü kartındaki kişilerin (ve yöneticilerin) onayına düşer */
+  const approvers = () => { const P = ORGP() || []; const ids = P.filter(x => /^quality control manager$/i.test(String(x.en || '').trim())).map(x => x.id); return ppl().filter(p => ids.includes(p.pos)).map(p => p.id); };
+  const canApprove = pid => approvers().includes(pid) || (SESSION && SESSION.id === pid && SESSION.role === 'admin');
+  const waiting = () => Object.entries(D.d).filter(([k, d]) => d && d.ok !== false && d.st === 'wait').map(([k, d]) => Object.assign({ key: k }, d)).sort((a, b) => a.at - b.at);
+  function itemsFor(pid, days) { const out = []; for (const t of Object.values(D.t)) { if (t.to !== pid) continue; for (let i = days; i >= 0; i--) { const day = iso(Date.now() - i * 864e5); if (occOn(t, day)) { const d0 = D.d[dKey(t, day)] || null, red = d0 && d0.st === 'red'; out.push({ t, day, done: red ? null : d0, red: red ? d0 : null, late: i > 0 }); } } } return out; }
   function upcoming(pid, days) { const out = []; for (const t of Object.values(D.t)) { if (t.to !== pid || t.freq === 'daily') continue; for (let i = 1; i <= days; i++) { const day = iso(Date.now() + i * 864e5); if (occOn(t, day)) { out.push({ t, day }); break; } } } return out.sort((a, b) => a.day.localeCompare(b.day)); }
   const open = pid => itemsFor(pid, 7).filter(x => !x.done && (!x.late || x.t.freq !== 'daily' || true)).filter(x => !x.late || !D.d[dKey(x.t, x.day)]);
   const pname = id => { const p = (DATA && DATA.people || []).find(x => x.id === id); return p ? p.name : '?'; };
@@ -329,7 +333,12 @@ const TMSGOREV = (() => { let D = { org: {}, t: {}, d: {} }, ok = false, W = nul
     if (!last) { lss(kL, String(Date.now())); return; }
     for (const d of Object.values(D.d)) if (subs.has(d.who) && d.at > last) { mx = Math.max(mx, d.at); const t = D.t['t_' + d.tid] || {}; await notify(pname(d.who) + ': ' + (d.ok === false ? 'YAPILAMADI' : 'Yapıldı') + ' · ' + (t.title || ''), d.note || '', 'd' + d.tid + d.day); }
     for (const t of Object.values(D.t)) if (subs.has(t.to) && t.at > last && t.by !== me) { mx = Math.max(mx, t.at); await notify('Ekibine iş atandı: ' + pname(t.to), t.title + ' · atayan ' + (t.byName || ''), 't' + t.id); }
-    if (mx > last) lss(kL, String(mx)); }
+    if (mx > last) lss(kL, String(mx));
+    const kA = 'tms-gna|' + me, la = +(lsg(kA) || 0); let ma = la;
+    if (!la) lss(kA, String(Date.now()));
+    else { if (canApprove(me)) for (const d of waiting()) if (d.at > la && d.who !== me) { ma = Math.max(ma, d.at); const t = D.t['t_' + d.tid] || {}; await notify('Onay bekliyor: ' + (t.title || ''), pname(d.who) + ' yaptı olarak bildirdi · Görevler › Onay', 'a' + d.tid + d.day); }
+      for (const d of Object.values(D.d)) if (d.who === me && d.st === 'red' && (d.rat || 0) > la) { ma = Math.max(ma, d.rat); const t = D.t['t_' + d.tid] || {}; await notify('Geri gönderildi: ' + (t.title || ''), (d.rnote || '') + ' · ' + pname(d.rby), 'r' + d.tid + d.day); }
+      if (ma > la) lss(kA, String(ma)); } }
   let tmr = null; function start() { clearInterval(tmr); tmr = setInterval(tick, 5 * 60e3); setTimeout(tick, 4000); document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); }); }
   /* 5S: kime kim atadı (eski kayıtlarda işlem geçmişinden okunur) */
   const s5By = a => { if (a.asgBy) return a.asgBy; const L = (a.log || []).slice().reverse(); const x = L.find(l => /^Atandı:|^Elle eklendi:/.test(l.t || '')); const m = x && (/\(([^)]+)\)\s*$/.exec(x.t) || /Elle eklendi:\s*(.+)$/.exec(x.t)); if (!m) return ''; const p = ppl().find(q => q.name === m[1].trim()); return p ? p.id : ''; };
@@ -344,9 +353,9 @@ const TMSGOREV = (() => { let D = { org: {}, t: {}, d: {} }, ok = false, W = nul
     const s5row = a => row(a.due ? (a.due < today ? 'Gecikti · ' : '5S · ') + dTR(a.due) : '5S · tarihsiz', a.due && a.due < today, '<span style="background:#e0e7ff;color:#1e3a8a;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700">5S</span> ' + esc((a.z || a.area || '') + ' — ' + (a.desc || '').slice(0, 140)), '', 's5');
     const gvrow = x => row(x.late ? 'Gecikti · ' + dTR(x.day) : 'Bugün' + (x.t.time ? ' ' + x.t.time : ''), x.late, esc(x.t.title), esc(x.t.byName || ''), 'gorev');
     const uprow = x => row(dTR(x.day) + (x.t.time ? ' ' + x.t.time : ''), false, esc(x.t.title) + ' <span style="color:#667;font-size:12px">(' + esc({ once: 'tek sefer', daily: 'günlük', weekly: 'haftalık', monthly: 'aylık' }[x.t.freq] || '') + ')</span>', esc(x.t.byName || ''), 'gorev');
-    const mine = O.length + M5.length;
+    const mine = O.length + M5.length, WA = canApprove(me) ? waiting().filter(d => d.who !== me) : [];
     let h = `<div style="background:#fff;border:1px solid #dbe3ec;border-radius:14px;padding:14px 16px;margin:0 0 16px;text-align:left"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:16px">Bana atanan işler</b><span style="color:#667">${mine ? mine + ' iş bekliyor' : 'bekleyen iş yok'}</span><span style="flex:1"></span>${perm ? '<button type="button" class="btn" data-gvperm="1">Bildirimlere izin ver</button>' : ''}<button type="button" class="btn" data-gvopen="1">Görevler</button></div>
-      ${O.slice(0, 10).map(gvrow).join('')}${M5.slice(0, 10).map(s5row).join('')}${U.length ? `<div style="margin-top:8px;font-weight:700;color:#445">Yaklaşan (14 gün)</div>${U.slice(0, 8).map(uprow).join('')}` : ''}</div>`;
+      ${WA.length ? row('Onay bekliyor', true, '<b>' + WA.length + ' iş</b> yapıldı olarak bildirildi, onayını bekliyor', '', 'gorev') : ''}${O.slice(0, 10).map(gvrow).join('')}${M5.slice(0, 10).map(s5row).join('')}${U.length ? `<div style="margin-top:8px;font-weight:700;color:#445">Yaklaşan (14 gün)</div>${U.slice(0, 8).map(uprow).join('')}` : ''}</div>`;
     if (team.length) {
       const by = {}; const add = (id, k, x) => { (by[id] = by[id] || { g: [], s: [], u: [] })[k].push(x); };
       const mySubs = adm ? team : subsOf(me); for (const id of mySubs) { for (const x of itemsFor(id, 7)) if (!x.done) add(id, 'g', x); for (const x of upcoming(id, 7)) add(id, 'u', x); }
@@ -358,7 +367,7 @@ const TMSGOREV = (() => { let D = { org: {}, t: {}, d: {} }, ok = false, W = nul
     }
     if (feed.length) h += `<div style="background:#fff;border:1px solid #dbe3ec;border-radius:14px;padding:10px 16px;margin:0 0 16px;text-align:left"><b>Ekibimden son bildirimler</b>${feed.map(d => { const t = D.t['t_' + d.tid] || {}; return `<div style="display:flex;gap:8px;padding:4px 0;font-size:13px"><span style="color:${d.ok === false ? '#b42318' : '#1a7f37'};font-weight:700">${d.ok === false ? 'Yapılamadı' : 'Yapıldı'}</span><span>${esc(pname(d.who))}: ${esc(t.title || '')}</span><span style="color:#667">${new Date(d.at).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}</span></div>`; }).join('')}</div>`;
     return h; }
-  return { QORG, load, data: () => D, inPos, orgIds: () => people(QORG.map(x => x[0])), posOf, subsOf, mgrsOf, occOn, dKey, itemsFor, upcoming, iso, pname, notify, tick, start, homeHtml, on: f => L.push(f), put: (k, v) => st().put(k, v), del: k => st().del(k), blobPut: b => st().blobPut(b), blobUrl: id => st().blobUrl(id) };
+  return { QORG, approvers, canApprove, waiting, load, data: () => D, inPos, orgIds: () => people(QORG.map(x => x[0])), posOf, subsOf, mgrsOf, occOn, dKey, itemsFor, upcoming, iso, pname, notify, tick, start, homeHtml, on: f => L.push(f), put: (k, v) => st().put(k, v), del: k => st().del(k), blobPut: b => st().blobPut(b), blobUrl: id => st().blobUrl(id) };
 })();
 /* ================= sürüm kontrolü: ana ekrana eklenen uygulama eski sürümde kalmasın ================= */
 const TMSVER = (() => { let v0 = null, hidAt = 0; const BUILD = ((document.querySelector('meta[name="tms-build"]') || {}).content) || '';
@@ -653,7 +662,7 @@ function frame(app) {
 }
 let booted = false;
 /** telefonda yalnız Fotoğraf, 5S ve Haftalık plan; ağır programlar yüklenmez (plan, haftalık plan verisi için arkada açılır) */
-const MOB = new Set(['home', 'pmob', 'punch', 'mobil', 's5', 'tmm', 'canli', 'n2']), MONLY = new Set(['pmob', 'tmm', 'canli', 'n2']), isMob = () => matchMedia('(max-width: 760px)').matches;
+const MOB = new Set(['home', 'pmob', 'punch', 'mobil', 's5', 'tmm', 'canli', 'n2', 'gorev']), MONLY = new Set(['pmob', 'tmm', 'canli', 'n2']), isMob = () => matchMedia('(max-width: 760px)').matches;
 function bootFrames() { if (booted) return; booted = true; if (isMob()) { frame('plan'); setTimeout(() => frame('s5'), 1500); return; } frame('test'); setTimeout(() => frame('plan'), 1200); setTimeout(() => frame('kalite'), 2600); setTimeout(() => frame('s5'), 4200); setTimeout(() => frame('foto'), 6000); }
 const isGuest = () => !SESSION || SESSION.role === 'guest';
 function renderNav() {

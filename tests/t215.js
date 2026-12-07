@@ -1,0 +1,17 @@
+const { chromium, devices } = require('playwright'); const S=process.argv[2];
+(async()=>{ const b=await chromium.launch(); const ctx=await b.newContext({...devices['Pixel 7']}); const pg=await ctx.newPage(); const E=[]; pg.on('pageerror',e=>E.push(e.message));
+ await pg.goto('http://127.0.0.1:8099/'); await pg.waitForTimeout(1500); await pg.fill('#u','adikici'); await pg.fill('#p','1'); await pg.click('button[type=submit]'); await pg.waitForTimeout(9000);
+ await pg.evaluate(async()=>{ const id='zzt'+Date.now().toString(36); await TMSGOREV.put('t_'+id,{id,to:SESSION.id,title:'Deneme görevi',freq:'once',start:TMSGOREV.iso(Date.now()),needPh:true,by:'x',byName:'Test',at:Date.now()}); await TMSGOREV.load(true); });
+ await pg.evaluate(()=>showTab('home')); await pg.waitForTimeout(1500);
+ await pg.click('[data-gvopen="1"]'); await pg.waitForTimeout(2500); console.log('tab', await pg.evaluate(()=>TAB));
+ const f=await (await pg.$('#f-gorev')).contentFrame();
+ const card=f.locator('.card:has-text("Deneme görevi")').first(); await card.locator('textarea').fill('Yapıldı, temiz.'); await card.locator('input[type=file][capture]').setInputFiles(S+'/ph.jpg'); await pg.waitForTimeout(500);
+ await card.locator('button[data-ok="1"]').click(); await pg.waitForTimeout(2000);
+ console.log('after done:', (await f.locator('.card:has-text("Deneme görevi")').first().innerText()).replace(/\n/g,' | ').slice(0,120));
+ await pg.screenshot({path:S+'/gorev_m.png'});
+ console.log('tabs', await f.locator('.tab').allInnerTexts());
+ await f.click('.tab[data-tab="onay"]'); await pg.waitForTimeout(500);
+ const oc=f.locator('.card:has-text("Deneme görevi")').first(); await oc.locator('[data-apr]').click(); await pg.waitForTimeout(1500);
+ await f.click('.tab[data-tab="bugun"]'); await pg.waitForTimeout(500);
+ console.log('after approve:', (await f.locator('.card:has-text("Deneme görevi")').first().innerText()).replace(/\n/g,' | ').slice(0,140));
+ console.log('ERR',E.slice(0,5)); await b.close(); })();

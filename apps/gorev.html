@@ -51,9 +51,9 @@ function fillImgs() { document.querySelectorAll('img[data-blob]:not([src])').for
 
 function itemCard(x, mine) { const t = x.t, d = x.done, key = t.id + '|' + x.day;
   const head = `<div class="row"><b style="font-size:15px">${esc(t.title)}</b>${x.late ? '<span class="pill bad">Gecikti · ' + dTR(x.day) + '</span>' : '<span class="pill acc">' + (x.day === G.iso(Date.now()) ? 'Bugün' : dTR(x.day)) + (t.time ? ' ' + esc(t.time) : '') + '</span>'}<span class="sp"></span><span class="tiny mute">${esc(freqTxt(t))} · atayan ${esc(t.byName || pn(t.by))}${mine ? '' : ' · ' + esc(pn(t.to))}</span></div>${t.desc ? `<div style="margin-top:4px;white-space:pre-wrap">${esc(t.desc)}</div>` : ''}`;
-  if (d) return `<div class="card">${head}<div class="row" style="margin-top:6px"><span class="pill ${d.ok === false ? 'bad' : 'ok'}">${d.ok === false ? 'Yapılamadı' : 'Yapıldı'}</span><span class="tiny mute">${esc(pn(d.who))} · ${new Date(d.at).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}</span></div>${d.note ? `<div style="margin-top:4px;white-space:pre-wrap">${esc(d.note)}</div>` : ''}${imgs(d.ph)}</div>`;
+  if (d) return `<div class="card">${head}<div class="row" style="margin-top:6px"><span class="pill ${d.ok === false ? 'bad' : d.st === 'wait' ? 'warn' : 'ok'}">${d.ok === false ? 'Yapılamadı' : d.st === 'wait' ? 'Yapıldı · onay bekliyor' : d.st === 'ok' ? 'Onaylandı' : 'Yapıldı'}</span>${d.st === 'ok' && d.aby ? `<span class="tiny mute">onaylayan ${esc(pn(d.aby))}</span>` : ''}<span class="tiny mute">${esc(pn(d.who))} · ${new Date(d.at).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}</span></div>${d.note ? `<div style="margin-top:4px;white-space:pre-wrap">${esc(d.note)}</div>` : ''}${imgs(d.ph)}</div>`;
   if (!mine) return `<div class="card">${head}<div style="margin-top:6px"><span class="pill warn">Bekliyor</span></div></div>`;
-  return `<div class="card">${head}
+  return `<div class="card">${head}${x.red ? `<div class="pill bad" style="margin-top:6px;white-space:normal">Geri gönderildi (${esc(pn(x.red.rby))}): ${esc(x.red.rnote || '')}</div>` : ''}
     <label class="f"><span>Sonuç açıklaması${t.needPh ? '' : ' / fotoğraf'}</span><textarea rows="2" data-note="${esc(key)}" placeholder="Ne yapıldı, ne bulundu?"></textarea></label>
     <div class="row"><label class="btn">📷 Fotoğraf çek<input type="file" accept="image/*" capture="environment" multiple data-ph="${esc(key)}" hidden></label><label class="btn">🖼️ Galeriden<input type="file" accept="image/*" multiple data-ph="${esc(key)}" hidden></label>${t.needPh ? '<span class="tiny mute">Fotoğraf zorunlu</span>' : ''}<span class="sp"></span><button class="badb" data-done="${esc(key)}" data-ok="0">Yapılamadı</button><button class="okb" data-done="${esc(key)}" data-ok="1">Yapıldı</button></div>
     <div class="ph" id="ph-${esc(key.replace(/[^\w-]/g, '_'))}">${(PH[key] || []).map(f => `<img src="${URL.createObjectURL(f)}" alt="yeni">`).join('')}</div></div>`; }
@@ -64,6 +64,13 @@ function vBugun() { const L = G.itemsFor(ME.id, 7).filter(x => !x.done || x.day 
     ${dn.length ? `<h2>Bugün tamamlananlar</h2>${dn.map(x => itemCard(x, true)).join('')}` : ''}
     <h2>Bana atanmış görevler (${mine.length})</h2><div class="card">${mine.map(t => `<div class="row" style="padding:4px 0;border-bottom:1px solid #eef2f6"><b>${esc(t.title)}</b><span class="sp"></span><span class="tiny mute">${esc(freqTxt(t))} · atayan ${esc(t.byName || pn(t.by))}</span></div>`).join('') || '<div class="empty">Yok</div>'}</div>`; }
 
+function vOnay() { const L = G.waiting();
+  if (!L.length) return '<div class="card empty">Onay bekleyen iş yok.</div>';
+  return `<h2>Onay bekleyenler (${L.length})</h2>` + L.map(d => { const t = D.t['t_' + d.tid] || {}, k = esc(d.key);
+    return `<div class="card"><div class="row"><b style="font-size:15px">${esc(t.title || '?')}</b><span class="pill acc">${dTR(d.day)}</span><span class="sp"></span><span class="tiny mute">${esc(pn(d.who))} · ${new Date(d.at).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })} · atayan ${esc(t.byName || pn(t.by))}</span></div>
+      ${t.desc ? `<div class="tiny mute" style="margin-top:4px">${esc(t.desc)}</div>` : ''}${d.note ? `<div style="margin-top:6px;white-space:pre-wrap">${esc(d.note)}</div>` : ''}${imgs(d.ph)}
+      <label class="f"><span>Geri gönderirsen nedeni</span><textarea rows="2" data-rnote="${k}" placeholder="Eksik olan ne?"></textarea></label>
+      <div class="row"><span class="sp"></span><button class="badb" data-red="${k}">Geri gönder</button><button class="okb" data-apr="${k}">Onayla</button></div></div>`; }).join(''); }
 let EKF = '';
 function vEkip() { const S = subs(); if (!S.length) return '<div class="card empty">Takip ettiğin personel yok. Organizasyon sekmesinden yöneticin pozisyonları tanımlamalı.</div>';
   const who = EKF ? [EKF] : S; const today = G.iso(Date.now());
@@ -110,10 +117,11 @@ function vOrg() { const pos = D.org.pos || {}, my = G.posOf(ME.id);
 
 function render() { if (!ME) return; D = G.data(); PEOPLE = (H.personnel() || []);
   const S = subs(), op = G.itemsFor(ME.id, 7).filter(x => !x.done).length;
-  const T = [['bugun', 'İşlerim' + (op ? ' (' + op + ')' : '')], ...(S.length ? [['ekip', 'Ekibim'], ['ata', 'İş ata']] : []), ['org', 'Organizasyon']]; if (!T.some(x => x[0] === TAB)) TAB = 'bugun';
+  const WA = G.canApprove(ME.id) ? G.waiting() : [];
+  const T = [['bugun', 'İşlerim' + (op ? ' (' + op + ')' : '')], ...(G.canApprove(ME.id) ? [['onay', 'Onay' + (WA.length ? ' (' + WA.length + ')' : '')]] : []), ...(S.length ? [['ekip', 'Ekibim'], ['ata', 'İş ata']] : []), ['org', 'Organizasyon']]; if (!T.some(x => x[0] === TAB)) TAB = 'bugun';
   $('app').innerHTML = `<h1>Görevler</h1><div class="sub">Kalite kontrol personeline günlük, haftalık, aylık iş atamaları; sonuçlar fotoğraf ve açıklamayla bildirilir, yöneticilere düşer.</div>
     <div class="tabs">${T.map(([k, n]) => `<button class="tab ${TAB === k ? 'on' : ''}" data-tab="${k}">${n}</button>`).join('')}</div>
-    ${TAB === 'bugun' ? vBugun() : TAB === 'ekip' ? vEkip() : TAB === 'ata' ? vAta() : vOrg()}`;
+    ${TAB === 'bugun' ? vBugun() : TAB === 'onay' ? vOnay() : TAB === 'ekip' ? vEkip() : TAB === 'ata' ? vAta() : vOrg()}`;
   if (TAB === 'ata') syncFr(); fillImgs(); }
 function syncFr() { const f = $('a-fr'); if (!f) return; const v = f.value; $('a-daysw').style.display = v === 'weekly' ? '' : 'none'; $('a-domw').style.display = v === 'monthly' ? '' : 'none'; $('a-wkw').style.display = v === 'daily' ? 'flex' : 'none'; }
 
@@ -135,8 +143,11 @@ document.addEventListener('click', async e => { const t = e.target.closest('butt
     if (!ok && !note.trim()) { toast('Yapılamadı ise nedenini yazın.'); return; }
     if (ok && !note.trim() && !(PH[key] || []).length) { toast('Sonucu fotoğraf ya da açıklamayla bildirin.'); return; }
     t.disabled = true; t.textContent = 'Kaydediliyor…';
-    try { const ph = []; for (const f of PH[key] || []) ph.push(await G.blobPut(await shrink(f))); await G.put(G.dKey(tk, day), { tid, day, who: ME.id, ok, note: note.trim(), ph, at: Date.now() }); delete PH[key]; toast(ok ? 'Yapıldı olarak bildirildi; yöneticine düştü.' : 'Yapılamadı olarak bildirildi.'); await G.load(true); render(); }
+    try { const ph = []; for (const f of PH[key] || []) ph.push(await G.blobPut(await shrink(f))); await G.put(G.dKey(tk, day), { tid, day, who: ME.id, ok, note: note.trim(), ph, at: Date.now(), st: ok ? 'wait' : '' }); delete PH[key]; toast(ok ? 'Yapıldı olarak bildirildi; Kalite Kontrol Müdürü onayına düştü.' : 'Yapılamadı olarak bildirildi.'); await G.load(true); render(); }
     catch (x) { t.disabled = false; t.textContent = ok ? 'Yapıldı' : 'Yapılamadı'; toast('Kaydedilemedi: ' + x.message); } return; }
+  if (t.dataset.apr || t.dataset.red) { const k = t.dataset.apr || t.dataset.red, d = D.d[k]; if (!d) return; const red = !!t.dataset.red, rn = ((document.querySelector(`[data-rnote="${CSS.escape(k)}"]`) || {}).value || '').trim();
+    if (red && !rn) { toast('Geri gönderme nedenini yazın.'); return; }
+    t.disabled = true; try { await G.put(k, Object.assign({}, d, red ? { st: 'red', rby: ME.id, rnote: rn, rat: Date.now() } : { st: 'ok', aby: ME.id, aat: Date.now() })); toast(red ? 'Geri gönderildi; kişiye bildirildi.' : 'Onaylandı.'); await G.load(true); render(); } catch (x) { t.disabled = false; toast('Kaydedilemedi: ' + x.message); } return; }
   if (t.dataset.act === 'cancel') { EDIT = null; render(); return; }
   if (t.dataset.act === 'save') { const ti = $('a-ti').value.trim(), fr = $('a-fr').value, st = $('a-st').value; if (!ti) { toast('İşi yazın.'); return; } if (!st) { toast('Başlangıç tarihi seçin.'); return; }
     const days = [...document.querySelectorAll('[data-day]:checked')].map(c => +c.dataset.day); if (fr === 'weekly' && !days.length) { toast('Haftalık iş için gün seçin.'); return; }
