@@ -1579,7 +1579,8 @@ function viewForm() {
       ${ro || n.pm ? `<div class="mute">${esc(deptN(n.dept))}</div>` : `<select data-note="${i}" data-k="dept">${DEPTS.map(([k, t]) => `<option value="${k}" ${n.dept === k ? 'selected' : ''}>${t}</option>`).join('')}</select> ${pmExtra('n|' + i, n)}`}
       <div>${n.pm ? pmPill(n.pm) : ro ? '' : `<button type="button" class="sm" data-notedel="${i}">Sil</button>`}</div></div>`).join('') || `<div class="mute">${L('Not yok.', 'No notes.')}</div>`}
     ${ro ? '' : `<button type="button" class="sm" data-act="noteAdd">+ ${L('Not ekle', 'Add note')}</button>`}</div>`;
-  h += `<h2>${L('Genel sonuç', 'Overall result')}</h2><div class="res">${RES.map(([k, t, e]) => `<button type="button" data-res="${k}" class="${r.res === k ? 'on' : ''}" ${ro ? 'disabled' : ''}>${esc(L(t, e))}</button>`).join('')}</div>
+  const noKabul = hasPunch(r);
+  h += `<h2>${L('Genel sonuç', 'Overall result')}</h2><div class="res">${RES.map(([k, t, e]) => `<button type="button" data-res="${k}" class="${r.res === k ? 'on' : ''}" ${ro || (k === 'kabul' && noKabul && r.res !== 'kabul') ? 'disabled' : ''} ${k === 'kabul' && noKabul ? 'title="Red ya da punch varken Kabul verilemez"' : ''}>${esc(L(t, e))}</button>`).join('')}</div>${noKabul && !ro ? '<div class="mute" style="margin-top:4px">Red verilen madde ya da punch notu olduğu için Kabul verilemez: Şartlı kabul, Eksik kabul ya da Red seçin.</div>' : ''}
     <div class="sub" style="margin-top:4px">Eksik kabul: malzeme eksik ama proses onaylandı. Seçilen her eksik malzeme bir punch olur.</div>`;
   if (r.res === 'eksik') { const sel = Object.fromEntries((r.miss || []).map(x => [x.m, x]));
     h += `<div class="card" style="margin-top:8px"><b>${L('Eksik malzemeler', 'Missing parts')}</b>${ro ? '' : `<div class="miss-l">${missList().map(m => `<label><input type="checkbox" data-miss="${esc(m)}" ${sel[m] ? 'checked' : ''} ${sel[m] && sel[m].pm ? 'disabled' : ''}>${esc(m)}</label>`).join('')}</div>`}
@@ -1618,6 +1619,8 @@ const pmPill = p => { const v = PM[p.id]; return pmPill0(p) + (v && v.status !==
 /* punch açarken Punch ekranındaki gibi termin ve fotoğraf: k = 'r|madde' · 'm|madde|j' · 'n|not' */
 const pmObj = (r, k) => { const [t, a, b] = k.split('|'); if (t === 'n') return (r.notes || [])[+a]; r.red = r.red || {}; const x = r.red[a] = r.red[a] || {}; return t === 'r' ? x : (x.more || [])[+b]; };
 const pmExtra = (k, o) => `<label class="sm" style="cursor:pointer;border:1px solid var(--line,#ccd);border-radius:6px;padding:3px 8px">📷 Fotoğraf${o && (o.ph || []).length ? ' (' + o.ph.length + ')' : ''}<input type="file" accept="image/*" capture="environment" multiple data-pph="${k}" hidden></label>`;
+/* formda red ya da punch yazıldıysa Kabul verilemez */
+const hasPunch = r => { const its = (FM[r.form] ? itemsFor(FM[r.form], r) : []); return its.some(it => r.ans[it.id] === 'red') || (r.notes || []).some(n => String(n.t || '').trim()) || Object.values(r.red || {}).some(x => (x.more || []).some(y => String(y.t || '').trim())); };
 const PM_ACTS = ['Düzeltildi', 'İptal', 'Şartlı Kabul'];
 function pmCloseDlg(id) { const v = PM[id]; if (!v || !PMST) return; const adm = isAdm(); const d = document.createElement('div');
   d.style.cssText = 'position:fixed;inset:0;background:rgba(10,20,30,.45);z-index:99;display:flex;align-items:center;justify-content:center;padding:14px';
@@ -1743,7 +1746,7 @@ document.addEventListener('click', async e => { const t = e.target.closest('butt
   if (act === 'del' && isAdm()) { if (t.dataset.sure !== '1') { t.dataset.sure = '1'; t.textContent = 'Emin misiniz?'; return; } delete R[r.id]; if (ST) ST.del('r:' + r.id); CUR = null; render(); toast('Form silindi (açılan punch\'lar duruyor).'); return; }
   if (r.status === 'done' || !canEdit()) return;
   if (t.dataset.ans) { r.ans[t.dataset.ans] = r.ans[t.dataset.ans] === t.dataset.v ? '' : t.dataset.v; saveRec(r); render(); return; }
-  if (t.dataset.res) { r.res = t.dataset.res; saveRec(r); render(); return; }
+  if (t.dataset.res) { if (t.dataset.res === 'kabul' && hasPunch(r)) { toast('Red ya da punch varken Kabul verilemez: Şartlı kabul, Eksik kabul ya da Red seçin.'); return; } r.res = t.dataset.res; saveRec(r); render(); return; }
   if (act === 'noteAdd') { r.notes = r.notes || []; r.notes.push({ t: '', dept: 'Production' }); saveRec(r); render(); const x = document.querySelectorAll('[data-note][data-k=t]'); if (x.length) x[x.length - 1].focus(); return; }
   if (t.dataset.notedel != null) { r.notes.splice(+t.dataset.notedel, 1); saveRec(r); render(); return; }
   if (t.dataset.redma) { r.red = r.red || {}; const x = r.red[t.dataset.redma] = r.red[t.dataset.redma] || {}; x.more = x.more || []; x.more.push({ t: '', dept: x.dept || 'Production' }); saveRec(r); render(); const q = document.querySelectorAll(`[data-redmt^="${CSS.escape(t.dataset.redma)}|"]`); if (q.length) q[q.length - 1].focus(); return; }
@@ -1771,7 +1774,7 @@ async function complete(r, btn) {
   if (miss.length) { r.tried = true; render(); toast(miss.length + ' madde cevaplanmadı.'); return; }
   const needT = its.filter(it => it.v && r.ans[it.id] && r.ans[it.id] !== 'na' && LIMDEF[it.id] && !(r.tools || {})[it.id]);
   if (needT.length && CAL && Object.keys(CAL).length) { toast('Ölçüm aleti seçilmedi: ' + needT.map(it => it.tr).join(', ') + '.'); return; }
-  if (r.res === 'kabul' && its.some(it => r.ans[it.id] === 'red')) { toast('Red verilen madde varken genel sonuç Kabul olamaz (punch kapanınca kendiliğinden kabule geçer). Şartlı kabul ya da Red seçin.'); return; }
+  if (r.res === 'kabul' && hasPunch(r)) { toast('Red verilen madde ya da punch notu varken genel sonuç Kabul olamaz (punch kapanınca kendiliğinden kabule geçer). Şartlı kabul, Eksik kabul ya da Red seçin.'); return; }
   if (!r.res) { toast('Genel sonucu seçin: Kabul / Şartlı kabul / Eksik kabul / Red.'); return; }
   if (r.res === 'eksik' && !(r.miss || []).length) { toast('Eksik kabulde eksik malzemeyi seçin.'); return; }
   r.notes = (r.notes || []).filter(n => String(n.t || '').trim());
