@@ -728,6 +728,7 @@ const AG_EDGES = [
   { a: 'foto', b: 'plan', w: 'Paketleme fotoğrafı → Paketleme proses tamam → Tamamlananlar', h: 'tmSet(pak); paketleme formları da onaylıysa PAK işaretlenir', s: 'ag11', n: 'Paketleme belgelenmeden cihaz tamamlanmış sayılmasın' },
 ];
 const AG_REV = [
+  ['ag13', '09.12.2026 22:50', 'Telefonda Test tek yerde', 'Telefonda Canlı izleme ve Test (telefon) ayrı menü ekranı olmaktan çıktı; QC-1 Test açılınca üstte Test · Canlı izleme · Debi ölçümü · Test arşivi düğmeleri var.', 'Test ile ilgili her şey telefonda tek yerden açılsın.', ['test', 'tmm']],
   ['ag12', '09.12.2026 22:40', 'Telefon testi: boş testler listelenmez', 'Telefondaki Test ekranında, bilgisayarda açık ama seri no / proje girilmemiş testler ("seri no yok") artık listelenmiyor.', 'Kimin hangi testi olduğu belli olmayan boş kayıtlar kafa karıştırıyordu.', ['tmm']],
   ['ag11', '09.12.2026 22:30', 'Planlama proses adımları; telefonda Test ve Proses; Fotoğraf ve punch iyileştirmeleri', 'Planlama Takip\'e Test Hazırlık\'tan önce Proses (Mekanik · Borulama · Elektrik), Sevkiyat Hazırlık\'tan sonra Paketleme proses sütunu eklendi; ilgili bütün Proses Kontrol formları (Mekanik 09.01; Borulama 09.11+09.29; Elektrik 09.32+09.33; Paketleme 09.05+09.06) onaylanınca kendiliğinden işaretlenir; Paketleme için paketleme fotoğrafı da gerekir; Sevkiyat Hazırlık + Paketleme biten cihaz Tamamlananlar\'a geçer (10.12.2026 öncesi Sevkiyat Hazırlık\'ı bitenler eskisi gibi). Telefonda Test Merkezi (hava debisi kareleri, yönetici onayı dahil; rapor / Excel alınamaz) ve Proses Kontrol açıldı. Fotoğraf\'ta yalnız testi biten cihazlar listelenir. Proses formunda red verilen maddeye birden çok punch eklenebilir.', 'Üretim proses kontrolleri planlamada görünsün ve elle tiklenmesin; sahada telefondan test ve proses takibi yapılsın.', ['plan', 'proses', 'foto', 'test', 'tmm']],
   ['ag10', '09.12.2026 21:55', 'Organizasyon: tek personel ekleme yeri', 'Pozisyon panelindeki "Bu karta kişi" düğmesi kaldırıldı; personel yalnız sol üstteki "Personel ekle" ile eklenir, sonra karta sürüklenir.', 'Aynı iş için iki ayrı yer vardı.', ['ayar']],
@@ -894,6 +895,15 @@ function railOpen(k) { const P = $('railP'); if (!P.hidden && RP === k) { P.hidd
   document.addEventListener('mousedown', e => { const P = $('railP'); if (!P.hidden && !P.contains(e.target) && !$('rail').contains(e.target)) { P.hidden = true; railRender(); } });
 })();
 let OPEN = []; try { OPEN = JSON.parse(sessionStorage.getItem('tms-open') || '[]'); } catch (e) {}
+/* telefonda Test: Canlı izleme, debi ölçümü (410i), test arşivi ve testin geneli tek yerde (üstte düğmeler) */
+let MTBA = false;
+function mtbRender() { const el = $('mtb'); if (!el) return; const on = isMob() && SBON() && ['test', 'canli', 'tmm'].includes(TAB) && mOk('test'); el.hidden = !on; if (!on) return;
+  const B = [['test', 'Test'], ['canli', 'Canlı izleme'], ['tmm', 'Debi ölçümü'], ['arsiv', 'Test arşivi']].filter(([k]) => k === 'arsiv' || permOf(k) !== 'n');
+  el.innerHTML = B.map(([k, n]) => `<button type="button" data-mtb="${k}" class="${(k === 'arsiv' ? MTBA && TAB === 'test' : !MTBA && TAB === k) ? 'on' : ''}">${n}</button>`).join('');
+  el.onclick = e => { const b = e.target.closest('[data-mtb]'); if (!b) return; const k = b.dataset.mtb; MTBA = k === 'arsiv';
+    showTab(k === 'arsiv' ? 'test' : k);
+    const go = (n, tab) => { try { const w = FR.test && FR.test.ready && FR.test.el.contentWindow; if (w && w.showTab && w.__tmsView) { w.showTab(tab); return; } } catch (x) {} if (n < 40) setTimeout(() => go(n + 1, tab), 250); };
+    if (k === 'arsiv') setTimeout(() => go(0, 'archive'), 300); else if (k === 'test') setTimeout(() => go(0, 'info'), 300); }; }
 function wtabs() { const el = $('wtabs'); if (!el) return; const cn = document.body.classList.contains('cn'), on = cn || (SBON() && !isMob());
   OPEN = OPEN.filter(id => cn ? (PAGES.find(x => x[0] === id) && pgOk(PAGES.find(x => x[0] === id))) : mOk(id) && mInfo(id));
   if (on && TAB && TAB !== 'home' && !OPEN.includes(TAB) && (cn ? PAGES.some(p => p[0] === TAB) : mInfo(TAB))) OPEN.push(TAB);
@@ -931,7 +941,7 @@ const mCss = c => { const [a, t] = MCOL[c] || MCOL.AY; return `--gc:${a};--gt:${
 const MNAME = { tmm: 'Test (telefon)', pmob: 'Haftalık plan' };
 const mInfo = k => { for (const [g, c, L] of MENU) { const i = L.indexOf(k); if (i >= 0) { const p = PAGES.find(x => x[0] === k), t = TABS.find(x => x[0] === k); return { k, g, c, code: c + '-' + (i + 1), name: MNAME[k] || (p ? p[2] : t ? t[1] : k), desc: p ? p[3] : '' }; } } return null; };
 /* menüde her ekran görünür (gizleme yok); yetkisi olmayan tıklarsa "İzin gereklidir" */
-const mVis = k => { if (isGuest()) return k === 'test'; if (!TABS.some(x => x[0] === k)) return false; return k === 'ayar' || (isMob() ? MOB.has(k) : !MONLY.has(k)); };
+const mVis = k => { if (isGuest()) return k === 'test'; if (!TABS.some(x => x[0] === k)) return false; if (isMob() && (k === 'canli' || k === 'tmm')) return false; /* telefonda Test'in altında */ return k === 'ayar' || (isMob() ? MOB.has(k) : !MONLY.has(k)); };
 const mOk = k => mVis(k) && (k === 'ayar' || permOf(k) !== 'n');
 function mOpen(k) { if (!mVis(k)) return; if (!mOk(k)) { const m = mInfo(k); toast('İzin gereklidir: ' + (m ? m.code + ' - ' + m.name : k) + '. Yetki için yöneticinize başvurun.', 'bad'); return; } document.body.classList.remove('sbo'); openPage(k); }
 const SBON = () => !!SESSION && !isGuest();
@@ -992,7 +1002,7 @@ function showTab(k, sub) {
   for (const a in FR) FR[a].el.classList.toggle('on', a === app);
   $('pg-ayar').hidden = !(k === 'ayar' && !app); if (k === 'ayar' && !app) renderAyar();
   $('pg-home').hidden = k !== 'home'; if (k === 'home') renderHome(); renderNav();
-  document.body.classList.toggle('ay', NAV2 && k === 'ayar'); wtabs();
+  document.body.classList.toggle('ay', NAV2 && k === 'ayar'); wtabs(); mtbRender();
   if (app) applyView(app);
   for (const a in FR) applyGuard(a);
   { const pg = PAGES.find(p => p[0] === k); const bt = $('brandT'); if (bt && document.body.classList.contains('cn')) bt.textContent = pg ? pgCode(pg) + ' · ' + pg[2] : 'TMS Operasyon Merkezi'; }

@@ -49,6 +49,7 @@ button{font:inherit;cursor:pointer}
 /* ---------- Ana menü (Canias tipi, solda hep açık) ---------- */
 body,button,input,select,textarea{font-family:Calibri,Carlito,"Segoe UI",Arial,sans-serif}
 .sbar{display:none}.sbm{display:none}
+.mtb{flex:0 0 auto;display:flex;gap:6px;overflow-x:auto;padding:8px 10px;background:var(--card);border-bottom:1px solid var(--line);scrollbar-width:none}.mtb[hidden]{display:none}.mtb button{flex:0 0 auto;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:18px;padding:6px 13px;font-size:14px;font-weight:600}.mtb button.on{background:#d32f2f;border-color:#d32f2f;color:#fff}
 body.sb .sbar{display:flex;flex-direction:column;position:fixed;left:0;top:46px;bottom:0;width:250px;z-index:40;background:var(--card);border-right:1px solid var(--line)}
 body.sb #app>*:not(header):not(.sbar){margin-left:250px}
 body.sb .hb nav{display:none}
@@ -87,6 +88,7 @@ body.sb .hb .who{margin-left:auto}@media (min-width:761px){body.sb .hb .brand b,
   body.sb #app>*:not(header):not(.sbar){margin-left:0}
   body.sb .sbar{width:84vw;max-width:310px;transform:translateX(-102%);transition:transform .2s;box-shadow:4px 0 24px rgba(0,0,0,.25)}
   body.sbo .sbar{transform:none}
+  .sbpn{display:none}
   body.sb .sbm{display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:8px;background:rgba(255,255,255,.1);color:#fff;font-size:20px;margin-right:-4px}
 }
 /* ---------- uygulama ---------- */
@@ -248,6 +250,7 @@ html.srvload #login,html.srvload #app{display:none!important}#boot{display:none}
   </aside>
   <div class="railP" id="railP" hidden><div class="rpH"><b id="rpT"></b><button type="button" class="wx" id="rpX" aria-label="Kapat">×</button></div><input id="rpQ" type="search" placeholder="Filtrele: kod veya ad" autocomplete="off"><div class="rpL" id="rpL"></div></div>
   <div class="wtabs" id="wtabs" hidden></div>
+  <nav class="mtb" id="mtb" hidden aria-label="Test bölümleri"></nav>
   <nav class="subnav" id="subnav" hidden aria-label="Ayarlar bölümleri"></nav>
   <main id="main">
     <section id="pg-ayar" hidden></section><section id="pg-home" hidden></section>
