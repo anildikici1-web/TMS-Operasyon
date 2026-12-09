@@ -673,6 +673,8 @@ const hubLookup = () => { try { return HUB ? HUB.lookup() : []; } catch (e) { re
 let TM_HIDE = new Set(HUB ? ['settings', 'coolzone'] : []);
 const PHONE = (() => { try { return window.parent !== window && window.parent.matchMedia('(max-width: 760px)').matches; } catch (e) { return false; } })();
 let LIVE_ONLY = false;
+/** kabuk için: süren (başlamış, bitmemiş, son 6 saatte güncellenen) test sayısı — telefonda "Canlı test var" uyarısı */
+window.__tmsRunning = async () => { try { return (await DB.all('tests')).filter(t => t && t.rec && t.rec.start && !t.rec.done && Date.now() - (t.updated || 0) < 6 * 3600e3).length; } catch (e) { return 0; } };
 window.__tmsView = v => {
   if (typeof renderTabs !== 'function' || typeof T === 'undefined' || !document.getElementById('tabs').children.length) return false;
   LIVE_ONLY = v === 'live'; document.documentElement.classList.toggle('only-live', LIVE_ONLY);
