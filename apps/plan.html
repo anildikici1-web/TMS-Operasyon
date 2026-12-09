@@ -3152,7 +3152,7 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
   window.__tmsUnits=()=>unitsAll().filter(u=>!isComplete(u)).map(u=>{ const [s,sm]=serOf(u); return {k:u.k,pr:String(u.pr).trim(),sn:String(u.sn).trim(),mo:String(u.mo||''),ser:s||'',smo:sm||''}; });
   window.__tmsPmAdd=async o=>{ if(!PMS) return {err:'Punch deposu hazır değil'}; if(!o||!o.pr||!o.text) return {err:'eksik bilgi'};
     const id='pm'+Date.now().toString(36)+Math.random().toString(36).slice(2,5), dep=o.dept||'Production';
-    const v={pr:String(o.pr).trim(),no:pkNo(o.pr),sn:String(o.sn||''),model:o.model||'',dept:dep,depts:[dep],due:{},text:String(o.text),ph:[],by:o.by||'',at:Date.now(),status:'open',fat:null,ty:'ic',fpids:[],src:'proses',ref:o.ref||'',form:o.form||''};
+    const v={pr:String(o.pr).trim(),no:pkNo(o.pr),sn:String(o.sn||''),model:o.model||'',dept:dep,depts:[dep],due:o.due?{[dep]:String(o.due)}:{},text:String(o.text),ph:Array.isArray(o.ph)?o.ph.filter(x=>typeof x==='string').slice(0,20):[],by:o.by||'',at:Date.now(),status:'open',fat:null,ty:'ic',fpids:[],src:'proses',ref:o.ref||'',form:o.form||''};
     try{ const z=pkSnsOf(v); if(z) v.sns=z; }catch(e){} PMI[id]=v; await PMS.put(id,v); render(); return {id,no:v.no}; };
   window.__tmsProsSet=(k,s)=>{ const u=unitsAll().find(x=>x.k===k); if(!u) return false; const ov=ovOf(k);
     if(s==='TH'){ ov.done=ov.done||{}; if(ov.done.TH||stepDone(u,'TH')) return true; ov.done.TH=Date.now(); saveOv(k,ov,u.pr+'/'+u.sn+': Test Hazırlık işaretlendi (09.29 Vakum ve Azot Testi formu onaylandı)'); return true; }
