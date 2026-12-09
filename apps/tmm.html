@@ -133,7 +133,8 @@ function draw() {
   const A = $('#app'), L = live(), st = SEL && STS[SEL] && Date.now() - (STS[SEL].at || 0) < 15000 ? STS[SEL] : null;
   const ae = document.activeElement; if (ae && ae.tagName === 'INPUT' && ae.id !== 'sq' && A.contains(ae)) { updLive(st); return; }
   let h = `<h1>Test</h1><div class="sub">Bilgisayarda açık olan testi seçin; ölçümü buradan başlatıp durdurun. Değerler o teste kaydedilir.</div>`;
-  const LF = SQ ? L.filter(([, v]) => [v.serial, v.project, v.device, v.customer].join(' ').toLocaleLowerCase('tr').includes(SQ.toLocaleLowerCase('tr'))) : L;
+  /* boş (seri no ve proje girilmemiş) testler listelenmez: bilgisayarda yeni açılmış, henüz cihaz seçilmemiş Test Merkezi */
+  const LF = (SQ ? L.filter(([, v]) => [v.serial, v.project, v.device, v.customer].join(' ').toLocaleLowerCase('tr').includes(SQ.toLocaleLowerCase('tr'))) : L).filter(([k, v]) => k === SEL || (v && (String(v.serial || '').trim() || String(v.project || '').trim())));
   h += `<h2>Açık testler</h2><input id="sq" placeholder="Seri no ya da proje yazın" value="${esc(SQ)}" inputmode="search" style="margin-bottom:6px">${LF.length ? LF.map(([k, v]) => `<button class="st card ${k === SEL ? 'on' : ''}" data-st="${esc(k)}"><div><b>${esc(v.serial || '(seri no yok)')}</b> · ${esc(v.project || '')}<div class="sub">${esc(v.device || '')}${v.customer ? ' · ' + esc(v.customer) : ''}</div><div class="sub">💻 ${esc(v.by || '')}</div></div><span class="sp"></span>${k === SEL ? '<span class="pill ok">seçili</span>' : ''}</button>`).join('')
     : '<div class="card sub">Açık test yok. Bilgisayarda Test Merkezi açık ve bir test seçili olmalı (sunucu adresinden açılmış olarak).</div>'}`;
   if (st) {
