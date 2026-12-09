@@ -720,6 +720,7 @@ const AG_EDGES = [
   { a: 'ayar', b: 'home', w: 'Yetkiler: hangi kart hangi sekmeyi görür / düzenler', h: 'Organizasyon şemasındaki pozisyon kartları → bütün sekmeler', s: 'ea0b546', n: 'Yetki kişiye değil pozisyona bağlı olsun', r: '1279152' },
 ];
 const AG_REV = [
+  ['ag02', '09.12.2026 21:10', 'Ana menü (Canias tipi) ve ekran kodları', 'Üstteki sekmeler yerine solda hep açık ana menü; kodlar QC-1… (Kalite Kontrol), PN-1 (Punch), PR-1 (Üretim), HR-1 (İnsan Kaynakları), AY-1 (Ayarlar); menüde arama ve ♡ favori; ana sayfada favoriler ve son açılanlar; telefonda ilk ekranda yalnız Punch ve Görevler, diğerleri ☰ menüde; yazı tipi her yerde Calibri; "Kalite Merkezi" adı "Kalite Kontrol" oldu.', 'Canias\'a alışık kullanıcılar ekranı koddan bulsun; menü saklı kalmasın; telefonda en çok kullanılan iki iş öne çıksın.', ['home', 'ayar']],
   ['ag01', '09.12.2026 20:15', 'Ayarlar › İletişim ağı', 'Sekmeler arası veri akışı çizildi; her güncelleme nasıl ve neden yapıldığıyla listelenir, son güncellemede eklenen bağlantı turuncu görünür.', 'Programın parçalarının birbirini nasıl etkilediği tek yerden görülsün; değişikliklerin izi kalsın.', ['ayar']],
   ['cafaac6', '09.12.2026 20:01', 'Telefona bildirim (Web Push)', 'Sunucu içeriksiz push gönderir, metni telefon sunucudan çeker; ek program gerekmez. Görevler, Cihaz kilosu, İK aday bildirimleri bağlandı; çıkış yapınca o cihaza bildirim gitmez.', 'Bildirimler yalnız program açıkken geliyordu; herkesin telefonuna uygulama yükletmek mümkün değil.', ['gorev', 'foto', 'ik', 'tel', 'srv']],
   ['07e580f', '09.12.2026 17:25', 'İmalat: klasör taraması', 'Önce yalnız dosya boyutu/tarihi kontrol edilir (8\'li paralel), yalnız yeni/değişen okunur; takılan dosya için süre sınırı ve 20 dk bekçi; boş kalan resim/açınım bir kez yeniden okunur; DXF POLYLINE/blok, galvaniz malzeme kodları; tarama ile istasyon onayı çakışması giderildi.', 'Her açılışta bütün klasör baştan okunuyordu, bazen tarama takılıp hiç bitmiyordu, DXF/PDF/galvaniz okunmuyordu.', ['imalat', 'klasor']],
@@ -798,7 +799,7 @@ function frame(app) {
   if (FR[app]) return FR[app];
   const el = document.createElement('iframe'); el.title = APPS[app].title; el.id = 'f-' + app; el.allow = 'camera; microphone; clipboard-write; fullscreen; local-fonts; bluetooth';
   const rec = FR[app] = { el, ready: false };
-  el.addEventListener('load', () => { try { const st = el.contentDocument.createElement('style'); st.textContent = 'html,body,*{overflow-anchor:none}'; el.contentDocument.head.appendChild(st); } catch (e) {} rec.ready = true; applyGuard(app); roleChanged(app); applyView(app); });
+  el.addEventListener('load', () => { try { const st = el.contentDocument.createElement('style'); st.textContent = 'html,body,*{overflow-anchor:none}body,button,input,select,textarea,table,h1,h2,h3,h4,div,span,label,p,td,th,b,a,li{font-family:Calibri,Carlito,"Segoe UI",Arial,sans-serif!important}code,pre,kbd,.mono{font-family:Consolas,monospace!important}'; el.contentDocument.head.appendChild(st); } catch (e) {} rec.ready = true; applyGuard(app); roleChanged(app); applyView(app); });
   $('main').appendChild(el);
   el.srcdoc = APPS[app].html.replace(/<head[^>]*>/i, m => m + ERRJS(app));
   return rec;
@@ -812,9 +813,9 @@ function renderNav() {
   document.body.classList.toggle('cn', NAV2 && !!SESSION && !isGuest() && !isMob());
   if (!isMob() && MONLY.has(TAB)) setTimeout(() => showTab('plan'), 0);
   if (isMob() && !isGuest() && !MOB.has(TAB)) setTimeout(() => showTab('home'), 0);
-  const inP = TAB === 'punch', inI = TAB === 'ik', inU = UR.has(TAB), home = TAB === 'home', ay = TAB === 'ayar'; const bt = $('brandT'); if (bt && !document.body.classList.contains('cn')) bt.textContent = inP ? 'TMS Punch' : inI ? 'TMS İnsan Kaynakları' : inU ? 'TMS Üretim' : home || ay ? 'TMS Operasyon Merkezi' : 'TMS Kalite Merkezi';
+  const inP = TAB === 'punch', inI = TAB === 'ik', inU = UR.has(TAB), home = TAB === 'home', ay = TAB === 'ayar'; const bt = $('brandT'); if (bt && !document.body.classList.contains('cn')) bt.textContent = inP ? 'TMS Punch' : inI ? 'TMS İnsan Kaynakları' : inU ? 'TMS Üretim' : home || ay ? 'TMS Operasyon Merkezi' : 'TMS Kalite Kontrol';
   $('nav').innerHTML = TABS.filter(([k]) => (!isGuest() || k === 'test') && permOf(k) !== 'n' && (isGuest() || (k === 'ayar' ? true : home ? false : k === 'home' ? kmTabs().length + urTabs().length + (permOf('punch') !== 'n' ? 1 : 0) + (permOf('ik') !== 'n' ? 1 : 0) > 1 : ay ? true : inP ? k === 'punch' : inI ? k === 'ik' : inU ? UR.has(k) : k !== 'punch' && k !== 'ik' && !UR.has(k)))).map(([k, n]) => `<button type="button" data-t="${k}" class="${TAB === k ? 'on' : ''} ${MOB.has(k) ? 'mob' : 'dsk'}${MONLY.has(k) ? ' mobonly' : ''}">${esc(n)}<span class="bdg" id="bdg-${k}" hidden></span></button>`).join('');
-  $('nav').querySelectorAll('button').forEach(b => b.onclick = () => showTab(b.dataset.t)); ikBadge();
+  $('nav').querySelectorAll('button').forEach(b => b.onclick = () => showTab(b.dataset.t)); ikBadge(); sbRender();
   updateBadges();
 }
 /* ---------- Sayfa kodları (Canias tipi): kod veya adla aranır, favorilere eklenir; kodlar Ayarlar'dan değiştirilebilir ---------- */
@@ -840,7 +841,7 @@ const ukey = k => 'tms-' + k + '-' + (SESSION ? SESSION.id : '');
 function favs() { try { return JSON.parse(localStorage.getItem(ukey('fav')) || 'null') || ['test', 'punch', 'proses', 'plan', 'cal', 'fat']; } catch (e) { return []; } }
 function favSet(L) { try { localStorage.setItem(ukey('fav'), JSON.stringify(L)); } catch (e) {} }
 function recents() { try { return JSON.parse(localStorage.getItem(ukey('rec')) || '[]'); } catch (e) { return []; } }
-function openPage(id) { const p = PAGES.find(x => x[0] === id); if (!p) return; try { const r = recents().filter(x => x !== id); r.unshift(id); localStorage.setItem(ukey('rec'), JSON.stringify(r.slice(0, 8))); } catch (e) {}
+function openPage(id) { if (!TABS.some(x => x[0] === id)) return; try { const r = recents().filter(x => x !== id); r.unshift(id); localStorage.setItem(ukey('rec'), JSON.stringify(r.slice(0, 8))); } catch (e) {}
   const q = $('pgQ'); if (q) { q.value = ''; q.blur(); } const R = $('pgR'); if (R) R.hidden = true;
   showTab(id); }
 function pgBadge(id) { const m = { test: 'bdg-test', cal: 'bdg-cal', fat: 'bdg-fat' }[id], b = m && $(m); return b && !b.hidden && b.textContent ? `<span class="bdg">${esc(b.textContent)}</span>` : ''; }
@@ -899,7 +900,36 @@ function renderHomeOld() {
   gvFill();
   $('pg-home').querySelectorAll('[data-home]').forEach(b => b.onclick = () => { const h = b.dataset.home; if (h === 'punch' || h === 'ik') showTab(h); else if (h === 'ur') showTab(urTabs()[0][0]); else { let last = ''; try { last = sessionStorage.getItem('tms-hub-km') || ''; } catch (e) {} const L = kmTabs(); showTab(L.some(t => t[0] === last) ? last : (isMob() ? (L.find(t => MOB.has(t[0])) || L[0])[0] : L[0][0])); } });
 }
+
+/* ---------- Ana menü: solda hep açık (telefonda ☰ ile açılır); kodlar QC-1, PN-1, PR-1, HR-1, AY-1 ---------- */
+const MENU = [['Kalite Kontrol', 'QC', ['test', 'cz', 'fat', 'cal', 'proses', 'mobil', 's5', 'plan', 'etiket', 'gorev', 'canli', 'n2', 'tmm', 'pmob']], ['Punch', 'PN', ['punch']], ['Üretim', 'PR', ['imalat']], ['İnsan Kaynakları', 'HR', ['ik']], ['Ayarlar', 'AY', ['ayar']]];
+const MNAME = { tmm: 'Test (telefon)', pmob: 'Haftalık plan' };
+const mInfo = k => { for (const [g, c, L] of MENU) { const i = L.indexOf(k); if (i >= 0) { const p = PAGES.find(x => x[0] === k), t = TABS.find(x => x[0] === k); return { k, g, code: c + '-' + (i + 1), name: MNAME[k] || (p ? p[2] : t ? t[1] : k), desc: p ? p[3] : '' }; } } return null; };
+const mOk = k => { if (isGuest()) return k === 'test'; if (k === 'ayar') return true; if (!TABS.some(x => x[0] === k) || permOf(k) === 'n') return false; return isMob() ? MOB.has(k) : !MONLY.has(k); };
+const SBON = () => !!SESSION && !isGuest();
+function sbRender() { const L = $('sbl'); if (!L) return; document.body.classList.toggle('sb', SBON()); if (!SBON()) return;
+  const q = ($('sbq').value || '').trim().toLocaleLowerCase('tr'), F = favs();
+  L.innerHTML = MENU.map(([g, c, ks]) => { const it = ks.filter(mOk).map(mInfo).filter(m => !q || (m.code + ' ' + m.name + ' ' + m.desc).toLocaleLowerCase('tr').includes(q));
+    return it.length ? `<h4>${esc(g)}</h4>` + it.map(m => `<div class="sbi ${TAB === m.k ? 'on' : ''}"><button type="button" class="go" data-sb="${m.k}" title="${esc(m.desc)}"><span class="cd">${esc(m.code)}</span><span>- ${esc(m.name)}</span></button>${pgBadge(m.k)}<button type="button" class="fv ${F.includes(m.k) ? 'on' : ''}" data-sbf="${m.k}" title="${F.includes(m.k) ? 'Favorilerden çıkar' : 'Favorilere ekle'}">${F.includes(m.k) ? '♥' : '♡'}</button></div>`).join('') : ''; }).join('') || '<div class="pgD" style="padding:10px">Bulunamadı.</div>'; }
+(function sbInit() { const A = $('sbar'); if (!A) return;
+  A.addEventListener('click', e => { const f = e.target.closest('[data-sbf]'); if (f) { const id = f.dataset.sbf, F = favs(); favSet(F.includes(id) ? F.filter(x => x !== id) : [...F, id]); sbRender(); if (TAB === 'home') renderHome(); return; }
+    const b = e.target.closest('[data-sb]'); if (b) { $('sbq').value = ''; document.body.classList.remove('sbo'); openPage(b.dataset.sb); } });
+  $('sbq').addEventListener('input', sbRender); $('sbq').addEventListener('keydown', e => { if (e.key === 'Enter') { const b = $('sbl').querySelector('[data-sb]'); if (b) b.click(); } });
+  $('sbm').addEventListener('click', () => { document.body.classList.toggle('sbo'); sbRender(); });
+  document.addEventListener('click', e => { if (document.body.classList.contains('sbo') && !e.target.closest('#sbar,#sbm')) document.body.classList.remove('sbo'); });
+})();
+function renderHomeSb() { const el = $('pg-home'), nm = SESSION ? SESSION.name.split(' ')[0] : '';
+  if (isMob()) { const T = [['punch', 'Punch', 'Punch aç, kapat, listele', '#c2410c'], ['gorev', 'Görevler', 'Bana atanan işler, fotoğrafla bitir', '#0b6e4f']].filter(([k]) => mOk(k));
+    el.innerHTML = `<div class="hmW"><h2 style="margin:0 0 4px">Merhaba ${esc(nm)}</h2><div id="hmGv"></div><div class="hmM">${T.map(([k, n, d, c]) => `<button type="button" data-hm="${k}" style="background:${c}"><span>${esc(mInfo(k).code)} · ${esc(n)}<small>${esc(d)}</small></span></button>`).join('')}</div><p class="pgD" style="margin-top:14px">Diğer birimler: sol üstteki ☰ ana menü.</p></div>`; }
+  else { const F = favs().filter(mOk).map(mInfo).filter(Boolean), Rc = recents().filter(k => mOk(k) && !favs().includes(k)).map(mInfo).filter(Boolean).slice(0, 6);
+    const card = (m, fav) => `<div class="fc" data-hm="${m.k}" role="button" tabindex="0"><span class="cd">${esc(m.code)} · ${esc(m.g)}</span><b>${esc(m.name)}</b><small>${esc(m.desc)}</small>${fav ? `<button type="button" class="x" data-hmx="${m.k}" title="Favorilerden çıkar">♥</button>` : ''}</div>`;
+    el.innerHTML = `<div class="hmW" style="max-width:1150px;margin:0 auto;text-align:left"><h2 style="margin:0 0 10px">Merhaba ${esc(nm)}</h2><div id="hmGv"></div>
+      <h3 style="margin:6px 0 0">Favoriler</h3>${F.length ? `<div class="hmF">${F.map(m => card(m, true)).join('')}</div>` : '<p class="pgD">Favori yok: soldaki menüde ekranın yanındaki ♡ ile ekleyin.</p>'}
+      ${Rc.length ? `<h3 style="margin:18px 0 0">Son açılanlar</h3><div class="hmF">${Rc.map(m => card(m, false)).join('')}</div>` : ''}</div>`; }
+  el.onclick = e => { const x = e.target.closest('[data-hmx]'); if (x) { e.stopPropagation(); favSet(favs().filter(k => k !== x.dataset.hmx)); renderHome(); sbRender(); return; } const b = e.target.closest('[data-hm]'); if (b) openPage(b.dataset.hm); };
+  gvFill(); }
 function renderHome() {
+  if (SBON()) return renderHomeSb();
   if (!NAV2) return renderHomeOld();
   const nm = SESSION ? SESSION.name.split(' ')[0] : '', el = $('pg-home'); const hq = el.dataset.q || '', ht = el.dataset.t || 'fav';
   const F = favs().map(id => PAGES.find(p => p[0] === id)).filter(p => p && pgOk(p)), Rc = recents().map(id => PAGES.find(p => p[0] === id)).filter(p => p && pgOk(p));
@@ -920,7 +950,7 @@ function renderHome() {
 function showTab(k, sub) {
   if (!TABS.some(t => t[0] === k) || isGuest()) k = isGuest() ? 'test' : 'home';
   if (permOf(k) === 'n') k = 'home';
-  if (!NAV2 && k === 'home' && !isGuest()) { const P = permOf('punch') !== 'n', K = kmTabs().length, U = urTabs().length, I = permOf('ik') !== 'n'; if (P && !K && !U && !I) k = 'punch'; else if (!P && K && !U && !I) k = kmTabs()[0][0]; else if (!P && !K && U && !I) k = urTabs()[0][0]; else if (!P && !K && !U && I) k = 'ik'; }
+  if (!NAV2 && !SBON() && k === 'home' && !isGuest()) { const P = permOf('punch') !== 'n', K = kmTabs().length, U = urTabs().length, I = permOf('ik') !== 'n'; if (P && !K && !U && !I) k = 'punch'; else if (!P && K && !U && !I) k = kmTabs()[0][0]; else if (!P && !K && U && !I) k = urTabs()[0][0]; else if (!P && !K && !U && I) k = 'ik'; }
   if (k !== 'home' && k !== 'punch' && k !== 'ayar' && !UR.has(k)) { try { sessionStorage.setItem('tms-hub-km', k); } catch (e) {} }
   if (permOf(k) === 'n') k = (TABS.find(t => permOf(t[0]) !== 'n') || ['ayar'])[0];
   TAB = k; if (sub) SUB = sub; try { sessionStorage.setItem('tms-hub-tab', k); sessionStorage.setItem('tms-hub-sub', SUB); } catch (e) {}
