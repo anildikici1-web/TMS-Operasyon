@@ -322,7 +322,7 @@ async function kiloPoll() { try { if (!SESSION || SESSION.role === 'guest' || !(
   } catch (e) {} }
 setInterval(kiloPoll, 60000); setTimeout(kiloPoll, 6000);
 function orgIk() { const P = ORGP(); if (!P || DATA.org.ikv >= 2) return null; const notes = [];
-  for (const x of P) { x.tabs = x.tabs || {}; const hr = /^human resources manager$/i.test(String(x.en || '').trim()); if (hr) { PERM_TABS.forEach(([k]) => x.tabs[k] = 'n'); x.tabs.ik = 'e'; x.admin = false; notes.push((x.tr || x.en) + ': yalnız İnsan Kaynakları (Düzenler); diğer bütün sekmeler Görmez. Yöneticiler İK\'yı zaten görür.'); } else if (x.tabs.ik && x.tabs.ik !== 'n') x.tabs.ik = 'n'; }
+  for (const x of P) { x.tabs = x.tabs || {}; const hr = /^human resources manager$/i.test(String(x.en || '').trim()); if (hr) { PERM_TABS.forEach(([k]) => x.tabs[k] = 'n'); x.tabs.ik = 'e'; x.admin = false; notes.push((x.tr || x.en) + ': yalnız İnsan Kaynakları (Düzenler); diğer bütün sekmelerde yetki yok. Yöneticiler İK\'yı zaten görür.'); } else if (x.tabs.ik && x.tabs.ik !== 'n') x.tabs.ik = 'n'; }
   DATA.org.ikv = 2; DATA.org.notes = notes.concat(DATA.org.notes || []); return notes; }
 function orgImalat() { const P = ORGP(); if (!P || DATA.org.im) return null; const notes = [];
   let at = Math.max(P.findIndex(x => x.id === 'prm'), ...P.map((x, i) => deptKind(x.dept) === 'uretim' ? i : -1)) + 1 || P.length;   // Üretim'in hemen yanına
@@ -334,7 +334,7 @@ function orgImalat() { const P = ORGP(); if (!P || DATA.org.im) return null; con
     if (k === 'imalat' && t.proses !== 'v') { notes.push(nm + ': Proses Kontrol ' + PN[t.proses || 'n'] + ' → Görür (İmalat görür, düzenlemez).'); t.proses = 'v'; } }
   notes.unshift('İmalat bölümü eklendi: İmalat Sorumlusu, CNC Lazer, Abkant ve Kaynak operatörü kartları. Kişileri bu kartlara sürükleyin.');
   DATA.org.im = 1; DATA.org.notes = notes.concat(DATA.org.notes || []); return notes; }
-const PN = { m: 'Yönetir', e: 'Düzenler', v: 'Görür', n: 'Görmez' };
+const PN = { m: 'Yönetir', e: 'Düzenler', v: 'Görür', n: 'Yetki yok' };   // menüde herkes her ekranı görür; "Yetki yok" olan tıklayınca "İzin gereklidir" uyarısı alır
 const TMSGOREV = (() => { let D = { org: {}, t: {}, d: {} }, ok = false, W = null; const L = [];
   const iso = d => { const x = new Date(d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
   const st = () => TMSSTORE('gorev');
@@ -724,6 +724,7 @@ const AG_EDGES = [
   { a: 'ayar', b: 'home', w: 'Yetkiler: hangi kart hangi sekmeyi görür / düzenler', h: 'Organizasyon şemasındaki pozisyon kartları → bütün sekmeler', s: 'ea0b546', n: 'Yetki kişiye değil pozisyona bağlı olsun', r: '1279152' },
 ];
 const AG_REV = [
+  ['ag08', '09.12.2026 21:45', 'Yetki seviyesi adı: Görmez → Yetki yok', 'Pozisyon kartında en düşük seviye "Yetki yok" oldu: Yetki yok / Görür / Düzenler / Yönetir. Ekran menüde herkese görünür; yetkisi olmayan açmaya çalışınca "İzin gereklidir" uyarısı alır.', 'Hiçbir ekran kimseden gizlenmesin, yalnız yetki yetmesin.', ['ayar']],
   ['ag07', '09.12.2026 21:40', 'Yetkiler: "Yönetir" seviyesi; sekmeye özel tikler kalktı; şemada sürüklerken kayma', 'Sekme yetkisine dördüncü seviye eklendi: Görmez / Görür / Düzenler / Yönetir. Yönetir = düzenler + o sekmenin kendi ayarlarını, rollerini yönetir (5S liderliği, İmalat yöneticiliği buradan). Pozisyon kartındaki 5S lider, İmalat istasyon rolü ve İmalat yöneticisi tikleri kaldırıldı; İmalat istasyonu pozisyon adından gelir (CNC Lazer / Abkant / Kaynak / Takım lideri / Grup lideri). Organizasyon şemasında kişi/pozisyon sürüklenirken kenara yaklaşınca şema sağa-sola, yukarı-aşağı kendiliğinden kayar.', 'Her yeni sekme / birim için ayrı tik eklenmesin; sekme yönetimi doğrudan ilgili pozisyona verilsin. Geniş şemada uzak karta sürüklemek zordu.', ['ayar', 'imalat', 's5']],
   ['ag06', '09.12.2026 21:20', 'Organizasyon: Kadro (kişi) alanı kaldırıldı', 'Pozisyon kartındaki Kadro (kişi) kutusu kaldırıldı; kişiler kartta + ile eklenir.', 'Gereksizdi, kişi sayısı zaten karttaki kişilerden görünüyor.', ['ayar']],
   ['ag05', '09.12.2026 21:15', 'Yetkiler: Punch\'ta çift "siler" kaldırıldı', 'Punch satırındaki genel "ekler / siler" kutuları kaldırıldı; Punch\'ta ekleme "Punch açar", silme "Düzenler / siler" hakkına bağlı.', 'Aynı yetki iki yerde soruluyordu, biri açık biri kapalıyken ne olacağı belli değildi.', ['ayar', 'plan']],
