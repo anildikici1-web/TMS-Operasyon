@@ -1617,7 +1617,7 @@ const pmPill0 = p => { const v = PM[p.id]; const st = v ? (v.status === 'closed'
 const pmPill = p => { const v = PM[p.id]; return pmPill0(p) + (v && v.status !== 'closed' && PMST && canEdit() ? ` <button type="button" class="sm" data-pmc="${esc(p.id)}">Kapat</button>` : ''); };
 /* punch açarken Punch ekranındaki gibi termin ve fotoğraf: k = 'r|madde' · 'm|madde|j' · 'n|not' */
 const pmObj = (r, k) => { const [t, a, b] = k.split('|'); if (t === 'n') return (r.notes || [])[+a]; r.red = r.red || {}; const x = r.red[a] = r.red[a] || {}; return t === 'r' ? x : (x.more || [])[+b]; };
-const pmExtra = (k, o) => `<input type="date" data-pdue="${k}" value="${esc((o && o.due) || '')}" title="Termin" style="width:150px"><label class="sm" style="cursor:pointer;border:1px solid var(--line,#ccd);border-radius:6px;padding:3px 8px">📷 Fotoğraf${o && (o.ph || []).length ? ' (' + o.ph.length + ')' : ''}<input type="file" accept="image/*" capture="environment" multiple data-pph="${k}" hidden></label>`;
+const pmExtra = (k, o) => `<label class="sm" style="cursor:pointer;border:1px solid var(--line,#ccd);border-radius:6px;padding:3px 8px">📷 Fotoğraf${o && (o.ph || []).length ? ' (' + o.ph.length + ')' : ''}<input type="file" accept="image/*" capture="environment" multiple data-pph="${k}" hidden></label>`;
 const PM_ACTS = ['Düzeltildi', 'İptal', 'Şartlı Kabul'];
 function pmCloseDlg(id) { const v = PM[id]; if (!v || !PMST) return; const adm = isAdm(); const d = document.createElement('div');
   d.style.cssText = 'position:fixed;inset:0;background:rgba(10,20,30,.45);z-index:99;display:flex;align-items:center;justify-content:center;padding:14px';
