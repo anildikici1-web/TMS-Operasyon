@@ -627,6 +627,8 @@ window.TMSHUB = {
   saveBlob(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); },
   /** Tamamlananlar FOTO / PAKETLEME FOTO işareti (fotoğraf yüklenince) */
   tmSet: (k, f) => planCall('__tmsTmSet', [k, f]),
+  /** Proses Kontrol → Planlama: MK / BR / EL / PAK adımı onaylandı */
+  prosSet: (k, st) => planCall('__tmsProsSet', [k, st]),
   /** Test Merkezi'nde seçilen ürün serisi / model planlamaya yazılır (split değilse iç ünite eşlemesi kalkar) */
   serSet: (pr, sn, ser, smo) => planCall('__tmsSerSet', [pr, sn, ser, smo]),
   /** mobil punch'ı FAT punch list'e ekler → Promise<{pid,id,no}|{err}> */
@@ -722,8 +724,11 @@ const AG_EDGES = [
   { a: 'klasor', b: 'imalat', w: 'Teknik resim PDF + DXF açınım', h: 'Tarayıcı klasörü okur; yalnız yeni / değişen dosya', s: '4732b30', n: 'Kesim ve büküm resimden hazırlansın', r: '07e580f' },
   { a: 'imalat', b: 'imalat', w: 'İstasyon onayları (lazer → abkant → kaynak)', h: 'Klasördeki _istasyon_durumu.json ile istasyonlar arası', s: '4732b30', n: 'Parça bir istasyondan diğerine izlensin' },
   { a: 'ayar', b: 'home', w: 'Yetkiler: hangi kart hangi sekmeyi görür / düzenler', h: 'Organizasyon şemasındaki pozisyon kartları → bütün sekmeler', s: 'ea0b546', n: 'Yetki kişiye değil pozisyona bağlı olsun', r: '1279152' },
+  { a: 'proses', b: 'plan', w: 'Proses adımı onaylandı (Mekanik / Borulama / Elektrik / Paketleme)', h: 'Form onaylanınca prosSet ile Planlama Takip\'te MEK / BOR / ELK / PAK işaretlenir', s: 'ag11', n: 'Elle tiklenmesin; üretim süreci planlamada görünsün' },
+  { a: 'foto', b: 'plan', w: 'Paketleme fotoğrafı → Paketleme proses tamam → Tamamlananlar', h: 'tmSet(pak); paketleme formları da onaylıysa PAK işaretlenir', s: 'ag11', n: 'Paketleme belgelenmeden cihaz tamamlanmış sayılmasın' },
 ];
 const AG_REV = [
+  ['ag11', '09.12.2026 22:30', 'Planlama proses adımları; telefonda Test ve Proses; Fotoğraf ve punch iyileştirmeleri', 'Planlama Takip\'e Test Hazırlık\'tan önce Proses (Mekanik · Borulama · Elektrik), Sevkiyat Hazırlık\'tan sonra Paketleme proses sütunu eklendi; ilgili bütün Proses Kontrol formları (Mekanik 09.01; Borulama 09.11+09.29; Elektrik 09.32+09.33; Paketleme 09.05+09.06) onaylanınca kendiliğinden işaretlenir; Paketleme için paketleme fotoğrafı da gerekir; Sevkiyat Hazırlık + Paketleme biten cihaz Tamamlananlar\'a geçer (10.12.2026 öncesi Sevkiyat Hazırlık\'ı bitenler eskisi gibi). Telefonda Test Merkezi (hava debisi kareleri, yönetici onayı dahil; rapor / Excel alınamaz) ve Proses Kontrol açıldı. Fotoğraf\'ta yalnız testi biten cihazlar listelenir. Proses formunda red verilen maddeye birden çok punch eklenebilir.', 'Üretim proses kontrolleri planlamada görünsün ve elle tiklenmesin; sahada telefondan test ve proses takibi yapılsın.', ['plan', 'proses', 'foto', 'test', 'tmm']],
   ['ag10', '09.12.2026 21:55', 'Organizasyon: tek personel ekleme yeri', 'Pozisyon panelindeki "Bu karta kişi" düğmesi kaldırıldı; personel yalnız sol üstteki "Personel ekle" ile eklenir, sonra karta sürüklenir.', 'Aynı iş için iki ayrı yer vardı.', ['ayar']],
   ['ag09', '09.12.2026 21:50', 'Organizasyon: boş kadro ve 1/2 sayacı kalktı', 'Pozisyon kartlarında eski kadro sayısından gelen "boş" yerler ve 1/2 gibi sayaçlar gösterilmiyor; kart yalnız içindeki kişileri gösterir, kişi taşınınca hemen güncellenir.', 'Kadro alanı kaldırılmıştı ama eski değer kartlarda kalıyordu.', ['ayar']],
   ['ag08', '09.12.2026 21:45', 'Yetki seviyesi adı: Görmez → Yetki yok', 'Pozisyon kartında en düşük seviye "Yetki yok" oldu: Yetki yok / Görür / Düzenler / Yönetir. Ekran menüde herkese görünür; yetkisi olmayan açmaya çalışınca "İzin gereklidir" uyarısı alır.', 'Hiçbir ekran kimseden gizlenmesin, yalnız yetki yetmesin.', ['ayar']],

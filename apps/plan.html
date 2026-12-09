@@ -129,7 +129,7 @@ td.c,th.c{text-align:center}
 .ticks{display:flex;gap:3px;flex:0 0 auto}
 .tk{display:flex;flex-direction:column;align-items:center;gap:1px;font-size:9.5px;font-weight:700;letter-spacing:.03em;color:var(--tc);cursor:pointer;width:26px;user-select:none}
 .tk input{accent-color:var(--tc);width:17px;height:17px}
-.tk.TH{--tc:var(--c-th)} .tk.T{--tc:var(--c-t)} .tk.SH{--tc:var(--c-sh)}
+.tk.TH{--tc:var(--c-th)}.tk.P{--tc:#7c3aed} .tk.T{--tc:var(--c-t)} .tk.SH{--tc:var(--c-sh)}
 .gtrack{position:relative;flex:0 0 auto}
 .gb{position:absolute;height:22px;border-radius:3px;font-size:11px;font-weight:600;color:#fff;padding:0 5px;line-height:22px;white-space:nowrap;overflow:hidden;cursor:pointer;z-index:2;font-family:var(--f-mono)}
 .gb.TH{background:var(--c-th)} .gb.T{background:var(--c-t)} .gb.SH{background:var(--c-sh)}
@@ -372,7 +372,12 @@ function unitsWait(){ if(!S.plan||!S.plan.wait) return []; const have=new Set(S.
 function pairKey(u){return u.pr+'|'+u.mo}
 function eksikFor(u,all){return Object.entries(S.eksik).map(([id,e])=>Object.assign({id},e)).filter(e=>(all||!e.closed)&&String(e.pr)===String(u.pr)&&e.mo===u.mo&&(!e.k||e.k===u.k)&&!(e.doneFor||[]).includes(u.k))}
 function stepDone(u,s){ if(u.ov.done&&u.ov.done[s]) return u.ov.done[s]; if(u.hz) return pYmd(u.hz).getTime()+17*H; if(u.tg&&(s==='TH'||s==='T')) return pYmd(u.tg).getTime()+17*H; return null; }
-function isComplete(u){ return !!stepDone(u,'SH'); }
+/* Proses adımları (Proses Kontrol formları onaylanınca kendiliğinden işaretlenir): Mekanik → Borulama → Elektrik → [Test Hazırlık → Test → Sevkiyat Hazırlık] → Paketleme */
+const PROS=[['MK','Mekanik proses','MEK'],['BR','Borulama proses','BOR'],['EL','Elektrik proses','ELK']], PROSN={MK:'Mekanik proses',BR:'Borulama proses',EL:'Elektrik proses',PAK:'Paketleme proses'};
+const PROS_T0=Date.parse('2026-12-10T00:00:00+03:00');   // bu tarihten önce Sevkiyat Hazırlık'ı biten cihaz eskisi gibi tamamlanmış sayılır
+const prosOf=u=>(u.ov&&u.ov.pros)||{};
+function isComplete(u){ const sh=stepDone(u,'SH'); if(!sh) return false; return !!prosOf(u).PAK||sh<PROS_T0||!!u.hz; }
+const ptick=(u,s,short)=>{ const v=prosOf(u)[s]; return `<label class="tk P" title="${PROSN[s]}${v?' · '+fDT(v):''} — Proses Kontrol formu onaylanınca kendiliğinden işaretlenir${s==='PAK'?' (paketleme fotoğrafı da gerekli)':''}"><input type="checkbox" data-ptick="${esc(u.k)}" data-s="${s}" ${v?'checked':''}>${short}</label>`; };
 function unitLabel(u){return `${u.pr} · KN${u.kn} · ${u.mo}`}
 function pname(id){const p=S.personel[id];return p?p.name:'?'}
 function prole(p){ let r=Array.isArray(p.dept)?p.dept[0]:p.dept; if(r==='T') r='T:run'; return ROLES.includes(r)?r:'T:run'; }
@@ -590,15 +595,15 @@ function viewTakip(){
       <td><span class="clk mono" data-u="${esc(u.k)}">${esc(c.g||'?')} ${esc(c.c)}</span> <span class="tiny mute">${esc(c.y)}</span>${durRow(c,false)?'':'<div><span class="pill p-warn">tabloda yok</span></div>'}
         <label class="tiny" style="display:flex;gap:4px;align-items:center;margin-top:3px;cursor:pointer" title="Proje + modeldeki tüm cihazlar PLC’li; PLC süreleri kullanılır"><input type="checkbox" data-plc="${esc(u.k)}" id="plc-${esc(u.k)}" ${pairOf(u).plc?'checked':''}>PLC${pairOf(u).plc&&!durRow(c,true)?' <span class="pill p-warn">PLC süresi yok</span>':''}</label></td>
       <td class="clk" data-u="${esc(u.k)}"><span class="mono">${esc(ak||'—')}</span><div class="tiny ${kg==null&&ak&&!NOGAS.has(ak)?'':'mute'}" style="${kg==null&&ak&&!NOGAS.has(ak)?'color:var(--c-bad)':''}">${kg!=null?fkg(kg):(ak&&!NOGAS.has(ak)?'kg bilinmiyor':'')}</div></td>
-      ${cells}
+      <td><div style="display:flex;gap:2px">${ptick(u,'MK','MEK')}${ptick(u,'BR','BOR')}${ptick(u,'EL','ELK')}</div></td>${cells}<td>${ptick(u,'PAK','PAK')}${prosOf(u).PAK?'':(u.ov.prosF&&u.ov.prosF.PAK?'<div class="tiny mute">foto bekliyor</div>':'')}</td>
       <td>${kaliteCell(u)}</td>
       <td class="mono">${fYmdTR(u.sv)}${window.__tmsDateEd?window.__tmsDateEd(u,'sv'):''}${r.late?`<div><span class="pill p-bad">+${fh(r.lateH)}</span></div><div class="tiny" style="color:var(--c-bad)">tahm. ${fDY(r.estSv)}</div>`:'<div><span class="pill p-ok">zamanında</span></div>'}</td>
       <td>${ek?`<span class="pill p-warn">${ek} eksik</span>`:''}${window.__tmsPmPill?window.__tmsPmPill(u):''}${window.__tmsPunchPill?window.__tmsPunchPill(u):''}${window.__tmsXgPill?window.__tmsXgPill(u):''}${r.ekDelay>0.05?`<div class="tiny" style="color:var(--c-bad)">+${fh(r.ekDelay)}</div>`:''}</td>
       <td>${etMini(u)}</td><td><textarea data-note="${esc(u.k)}" rows="2" style="width:170px;font-size:12px" placeholder="Not" aria-label="Not">${esc(u.ov.note||'')}</textarea></td></tr>`; }).join('');
   return `${capBanner()}<div class="bar"><input id="g-q" type="search" placeholder="Proje, model, seri, müşteri ara" value="${esc(UI.q)}" style="width:240px"><select id="g-flt" aria-label="Filtre">${fltOpts()}</select>${window.__tmsSortSel?window.__tmsSortSel():''}<div class="sp"></div>
     <div class="legend"><span><i style="background:var(--row-ver)"></i>Kaliteye verildi</span><span><i style="background:var(--row-test)"></i>Test hazırlık / test</span><span><i style="background:var(--row-sk)"></i>Sevkiyat hazırlık</span></div></div>
-  <p class="help">Sevkiyat Hazırlık işaretlenen cihaz Tamamlananlar’a geçer. Süre kutusu aynı proje + modeldeki tüm cihazları değiştirir (turuncu çerçeve); italik “oto” otomatik atamadır.</p>
-  <div class="frame" style="max-height:calc(100vh - 320px)"><table><thead><tr><th>Proje · Model</th><th>Seri</th><th>Grup · Kap.</th><th>Akışkan</th><th>${DEPT.TH}</th><th>${DEPT.T}</th><th>${DEPT.SH}</th><th data-srth="kh" class="srth">Kaliteye veriliş${window.__tmsSortMark?window.__tmsSortMark('kh'):''}</th><th data-srth="sv" class="srth">Sevk${window.__tmsSortMark?window.__tmsSortMark('sv'):''}</th><th>Eksik</th><th>Etiket</th><th>Not</th></tr></thead><tbody>${body||'<tr><td colspan="12" class="mute">Kayıt yok</td></tr>'}</tbody></table></div>`;
+  <p class="help">Sevkiyat Hazırlık ve Paketleme proses işaretlenen cihaz Tamamlananlar’a geçer. Proses (MEK / BOR / ELK / PAK) Proses Kontrol formları onaylanınca kendiliğinden işaretlenir; PAK için paketleme fotoğrafı da gerekir. Süre kutusu aynı proje + modeldeki tüm cihazları değiştirir (turuncu çerçeve); italik “oto” otomatik atamadır.</p>
+  <div class="frame" style="max-height:calc(100vh - 320px)"><table><thead><tr><th>Proje · Model</th><th>Seri</th><th>Grup · Kap.</th><th>Akışkan</th><th title="Mekanik · Borulama · Elektrik proses">Proses</th><th>${DEPT.TH}</th><th>${DEPT.T}</th><th>${DEPT.SH}</th><th>Paketleme proses</th><th data-srth="kh" class="srth">Kaliteye veriliş${window.__tmsSortMark?window.__tmsSortMark('kh'):''}</th><th data-srth="sv" class="srth">Sevk${window.__tmsSortMark?window.__tmsSortMark('sv'):''}</th><th>Eksik</th><th>Etiket</th><th>Not</th></tr></thead><tbody>${body||'<tr><td colspan="14" class="mute">Kayıt yok</td></tr>'}</tbody></table></div>`;
 }
 
 /* ============ GANTT ============ */
@@ -1296,6 +1301,7 @@ document.addEventListener('change',async e=>{
   const t=e.target, d=t.dataset;
   if(d.tick&&d.s==='SH'&&t.checked){ const u0=unitsAll().find(x=>x.k===d.tick); if(u0&&!stepDone(u0,'TH')){ t.checked=false; toast('Test hazırlığı (TH) onaylanmadan son kontrol onaylanamaz. Önce TH’yi işaretleyin.'); return; } if(u0&&!stepDone(u0,'T')&&!confirm('Test (T) henüz onaylanmadı.\n\nYine de son kontrolü onaylamak istiyor musunuz?')){ t.checked=false; return; } }
   if(d.tick&&d.s==='SH'&&t.checked){ const u=unitsAll().find(x=>x.k===d.tick); const eks=eksikFor(u); if(eks.length){ t.checked=false; UI.askDone={k:d.tick,eks:eks.map(e=>e.id)}; renderAsk(); return; } }
+  if(d.ptick){ const u=unitsAll().find(x=>x.k===d.ptick); if(!u) return; const ov=ovOf(d.ptick); ov.pros=Object.assign({},ov.pros); if(t.checked) ov.pros[d.s]=Date.now(); else delete ov.pros[d.s]; saveOv(d.ptick,ov,u.pr+'/'+u.sn+': '+PROSN[d.s]+(t.checked?' elle işaretlendi':' işareti kaldırıldı')); return; }
   if(d.tick){ const ov=ovOf(d.tick); ov.done=ov.done||{}; if(t.checked){ ov.done[d.s]=Date.now(); if(d.s==='SH'){ for(const s of ['TH','T']) if(!ov.done[s]&&!stepDone(Object.assign({},S.plan.rows.find(r=>r.k===d.tick),{ov:{}}),s)) ov.done[s]=Date.now(); } } else delete ov.done[d.s];
     const u=S.plan.rows.find(r=>r.k===d.tick); saveOv(d.tick,ov,t.checked?(d.s==='SH'?`${u.pr}/${u.sn} tamamlandı, Tamamlananlar’a taşındı.`:DEPT[d.s]+' tamamlandı.'):'İşaret kaldırıldı.'); if(t.checked&&d.s==='SH'&&UI.drawer===d.tick) UI.drawer=null; renderDrawer(true); return; }
   if(t.id==='g-group'){ UI.group=t.value; saveUI(); render(); return; }
@@ -3148,7 +3154,10 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
     const id='pm'+Date.now().toString(36)+Math.random().toString(36).slice(2,5), dep=o.dept||'Production';
     const v={pr:String(o.pr).trim(),no:pkNo(o.pr),sn:String(o.sn||''),model:o.model||'',dept:dep,depts:[dep],due:{},text:String(o.text),ph:[],by:o.by||'',at:Date.now(),status:'open',fat:null,ty:'ic',fpids:[],src:'proses',ref:o.ref||'',form:o.form||''};
     try{ const z=pkSnsOf(v); if(z) v.sns=z; }catch(e){} PMI[id]=v; await PMS.put(id,v); render(); return {id,no:v.no}; };
-  window.__tmsTmSet=(k,f)=>{ const u=unitsAll().find(x=>x.k===k); if(!u) return false; const ov=ovOf(k); ov.tm=Object.assign(tmOf({ov}),ov.tm||{}); if(ov.tm[f]) return true; ov.tm[f]=true; saveOv(k,ov,u.pr+'/'+u.sn+': '+(f==='pak'?'paketleme fotoğrafı':'fotoğraf')+' yüklendi'); return true; };
+  window.__tmsProsSet=(k,s)=>{ const u=unitsAll().find(x=>x.k===k); if(!u||!PROSN[s]) return false; const ov=ovOf(k); ov.pros=Object.assign({},ov.pros);
+    if(s==='PAK'){ if(ov.pros.PAK||(ov.prosF&&ov.prosF.PAK&&!tmOf(u).pak)) return true; ov.prosF=Object.assign({},ov.prosF,{PAK:1}); if(!tmOf(u).pak){ saveOv(k,ov,u.pr+'/'+u.sn+': paketleme formları onaylandı, paketleme fotoğrafı bekleniyor'); return true; } }
+    if(ov.pros[s]) return true; ov.pros[s]=Date.now(); saveOv(k,ov,u.pr+'/'+u.sn+': '+PROSN[s]+' onaylandı (Proses Kontrol)'+(s==='PAK'&&stepDone(u,'SH')?' · Tamamlananlar\'a geçti':'')); return true; };
+  window.__tmsTmSet=(k,f)=>{ const u=unitsAll().find(x=>x.k===k); if(!u) return false; const ov=ovOf(k); ov.tm=Object.assign(tmOf({ov}),ov.tm||{}); if(f==='pak'&&ov.prosF&&ov.prosF.PAK&&!(ov.pros||{}).PAK){ ov.pros=Object.assign({},ov.pros,{PAK:Date.now()}); } if(ov.tm[f]&&!(f==='pak'&&ov.pros&&ov.pros.PAK&&ov.prosF&&ov.prosF.PAK)) return true; ov.tm[f]=true; saveOv(k,ov,u.pr+'/'+u.sn+': '+(f==='pak'?'paketleme fotoğrafı':'fotoğraf')+' yüklendi'); return true; };
   window.__tmsSerHtml=u=>{ const [sr,sm]=serOf(u), p=pairOf(u), M=SER[sr];
     return `<label class="fld"><span>Ürün serisi${p.ser?'':' (otomatik)'}</span><select data-pser="${esc(u.k)}" id="cl-ser"><option value="">—</option>${SER_L.map(k=>`<option ${sr===k?'selected':''}>${k}</option>`).join('')}</select></label>
       <label class="fld"><span>Model</span>${Array.isArray(M)?`<select data-psmo="${esc(u.k)}" id="cl-smo"><option value="">—</option>${M.map(m=>`<option ${sm===m?'selected':''}>${m}</option>`).join('')}</select>`:M===false?'<span class="tiny mute" style="padding:6px 0">Bu seride model yok</span>':`<input data-psmo="${esc(u.k)}" id="cl-smo" value="${esc(sm)}" placeholder="Model adı">`}</label>`+(()=>{ const r=katOf(u); return r?`<div style="grid-column:1/-1;margin-top:4px">${H.katHtml(r)}</div>`:'<div class="tiny mute" style="grid-column:1/-1">Katalogda eşleşen model bulunamadı.</div>'; })(); };

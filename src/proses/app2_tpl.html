@@ -1600,6 +1600,14 @@ function effRes(r) { if (r.status !== 'done') return { k: 'open', t: 'Devam ediy
   if (r.res === 'sartli' && L0.length) return { k: 'kabul', t: 'Kabul (punch\'lar kapandı)', c: 'ok' }; return { k: r.res, t: RESN[r.res] ? RESN[r.res][1] : r.res, c: RESC[r.res] || '' }; }
 /* cihaz rotası: modelden; ATEX ise ATEX çeklistleri; formu olmayan adım görünmez */
 const ROUTE = ['mek', 'bor', 'pano', 'elk', 'atx', 'atxe', 'atxp', 'vak', 'dwe', 'yag', 'son', 'pak'];
+/* Planlama'ya proses adımı: ilgili bütün formlar (cihazın rotasında olanlar) onaylanınca (Red dışında) MK / BR / EL / PAK işaretlenir */
+const PGRP = { MK: ['mek'], BR: ['bor', 'vak'], EL: ['pano', 'elk'], PAK: ['son', 'pak'] }, PSENT = new Set();
+function prosSync() { try { if (!HUB || !HUB.prosSet) return; const by = {};
+  for (const r of Object.values(R)) { if (!r || r.status !== 'done' || r.res === 'red' || !r.k) continue; (by[r.k] = by[r.k] || new Set()).add(r.form); }
+  for (const [k, done] of Object.entries(by)) { const u = (UNITS || []).find(x => x.k === k); if (!u) continue; const route = routeOf(u).map(f => f.id);
+    for (const [st, ids] of Object.entries(PGRP)) { const need = ids.filter(id => route.includes(id)); if (!need.length || !need.every(id => done.has(id))) continue;
+      const key = k + '|' + st; if (PSENT.has(key)) continue; PSENT.add(key); Promise.resolve(HUB.prosSet(k, st)).then(ok => { if (!ok) PSENT.delete(key); }).catch(() => PSENT.delete(key)); } } } catch (e) { console.warn('prosSync', e); } }
+setTimeout(prosSync, 8000); setInterval(prosSync, 60000);
 function routeOf(u) { const m = modelOf(u) || u.mx || '', ut = utOf(u), ax = atexOf(u.mo).atex, out = [];
   const ids = [...ROUTE, ...FORMS.map(f => f.id).filter(id => !ROUTE.includes(id))];
   for (const id of ids) { const f = FM[id]; if (!f) continue; if (f.c === 'atex' && !ax) continue; if (!m || !itemsFor(f, { model: m, ut, atex: ax }).length) continue; out.push(f); }
@@ -1741,7 +1749,7 @@ async function complete(r, btn) {
       const p = await HUB.pmAdd(Object.assign({}, base, { text: `[${f.code} ${f.tr}${r.ut === 'ic' ? ' – iç ünite' : ''}] Madde ${i + 1} red: ${it.tr} — ${y.t.trim()}`, dept: y.dept || 'Production' })); if (!p || p.err) throw new Error((p && p.err) || 'punch açılamadı'); y.pm = p; saveRec(r); }
     if (r.res === 'eksik') for (const x of r.miss || []) if (!x.pm) { const p = await HUB.pmAdd(Object.assign({}, base, { text: `Eksik malzeme: ${x.m}${x.q ? ' (' + x.q + ' adet)' : ''}${x.n ? ' – ' + x.n : ''} [${f.code} eksik kabul]`, dept: 'Purchasing' })); if (!p || p.err) throw new Error((p && p.err) || 'punch açılamadı'); x.pm = p; saveRec(r); }
   } catch (x) { btn.disabled = false; toast('Punch açılamadı: ' + x.message); render(); return; }
-  r.status = 'done'; r.end = Date.now(); r.endBy = ME().name || ''; r.qs = its.map(it => it.id); delete r.tried; saveRec(r); render();
+  r.status = 'done'; r.end = Date.now(); r.endBy = ME().name || ''; r.qs = its.map(it => it.id); delete r.tried; saveRec(r); render(); setTimeout(prosSync, 500);
   const n = pmLinks(r).length;
   toast('Form tamamlandı (' + hm(r.end) + ')' + (n ? ' · ' + n + ' punch açıldı' : ''));
   if (OV) setTimeout(ovClose, 900);
