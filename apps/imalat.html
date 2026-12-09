@@ -1376,9 +1376,11 @@ const PDFJS="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
 const drw = {images:[], text:"", names:[], dxf:null};
 let pdfReady=null, sampleFn=null, maxImg=5, readCtl=null;
 function loadScript(src){ return new Promise((res,rej)=>{ const s=document.createElement("script"); s.src=src; s.onload=res; s.onerror=()=>rej(new Error("PDF kütüphanesi yüklenemedi (internet bağlantısını kontrol edin).")); document.head.appendChild(s); }); }
+// Ağ klasöründe takılan dosya / kütüphane bütün taramayı kilitlemesin: her adım süre sınırlı
+const withTO=(pr,ms,msg)=>Promise.race([pr,new Promise((_,rej)=>setTimeout(()=>rej(new Error(msg)),ms))]);
 function ensurePdf(){
-  if(!pdfReady) pdfReady=(async()=>{ await loadScript(PDFJS+"pdf.min.js"); await loadScript(PDFJS+"pdf.worker.min.js");
-    window.pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+"pdf.worker.min.js"; return window.pdfjsLib; })();
+  if(!pdfReady) pdfReady=withTO((async()=>{ await loadScript(PDFJS+"pdf.min.js"); await loadScript(PDFJS+"pdf.worker.min.js");
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+"pdf.worker.min.js"; return window.pdfjsLib; })(),45000,"PDF kütüphanesi 45 sn'de yüklenemedi (internet bağlantısını kontrol edin).");
   pdfReady.catch(()=>{ pdfReady=null; });
   return pdfReady;
 }
@@ -1414,13 +1416,18 @@ async function renderImage(file){
   return {blobs:t.blobs, thumb:t.thumb, text:"", pages:1};
 }
 // DXF: kesim geometrisi (çizgi, daire, yay, polyline) + düz ölçü + simetri için nokta kümesi
-function parseDxf(text){
-  const ln=text.split(/\r?\n/); let inEnt=false, ent=null, lastX=null;
+function parseDxf(text){ return parseDxf0(text,false)||parseDxf0(text,true); }
+// blk=true: çizim ENTITIES'te değil blok içinde ise (yalnız INSERT var) BLOCKS bölümündeki çizgiler okunur
+function parseDxf0(text, blk){
+  const ln=text.split(/\r?\n/); let inEnt=false, ent=null, lastX=null, poly=null;
   let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
   const ents=[], feat=[];
   const add=(x,y)=>{ if(isFinite(x)&&isFinite(y)){ x0=Math.min(x0,x); x1=Math.max(x1,x); y0=Math.min(y0,y); y1=Math.max(y1,y); } };
   const flush=()=>{ if(!ent) return; const e=ent; ent=null;
-    if(/^(TEXT|MTEXT|DIMENSION|ATTRIB|ATTDEF|LEADER|HATCH|POINT|INSERT)$/.test(e.type)) return;
+    if(e.type==="POLYLINE"){ poly={type:"LWPOLYLINE",pts:[],r:null,bulge:[],closed:e.closed}; return; }
+    if(e.type==="VERTEX"){ if(poly&&e.pts.length){ poly.pts.push(e.pts[0]); poly.bulge[poly.pts.length-1]=e.vb||0; } return; }
+    if(e.type==="SEQEND"){ if(poly){ const q=poly; poly=null; ent=q; flush(); } return; }
+    if(/^(TEXT|MTEXT|DIMENSION|ATTRIB|ATTDEF|LEADER|HATCH|POINT|INSERT|BLOCK|ENDBLK|VIEWPORT)$/.test(e.type)) return;
     if(e.type==="CIRCLE" && e.r!=null && e.pts.length){ const [cx,cy]=e.pts[0]; add(cx-e.r,cy-e.r); add(cx+e.r,cy+e.r); ents.push({t:"C",c:[cx,cy],r:e.r}); feat.push([cx,cy]); return; }
     if(e.type==="ARC" && e.r!=null && e.pts.length){ const [cx,cy]=e.pts[0], a0=(e.a0||0)*D2R; let a1=(e.a1||0)*D2R; if(a1<=a0) a1+=2*Math.PI;
       const pts=[]; for(let k=0;k<=16;k++){ const a=a0+(a1-a0)*k/16; pts.push([cx+e.r*Math.cos(a), cy+e.r*Math.sin(a)]); }
@@ -1437,7 +1444,7 @@ function parseDxf(text){
   for(let i=0;i+1<ln.length;i+=2){
     const code=ln[i].trim(), val=ln[i+1].trim();
     if(code==="0"){ if(inEnt) flush(); if(val==="ENDSEC") inEnt=false; else if(inEnt) ent={type:val,pts:[],r:null,bulge:[],closed:false}; continue; }
-    if(code==="2" && val==="ENTITIES"){ inEnt=true; continue; }
+    if(code==="2" && (blk?val==="BLOCKS":val==="ENTITIES")){ inEnt=true; continue; }
     if(!inEnt||!ent) continue;
     if(code==="10"||code==="11"){ lastX=parseFloat(val); }
     else if((code==="20"||code==="21") && lastX!=null){ ent.pts.push([lastX,parseFloat(val)]); lastX=null; }
@@ -1445,7 +1452,8 @@ function parseDxf(text){
     else if(code==="50") ent.a0=parseFloat(val);
     else if(code==="51") ent.a1=parseFloat(val);
     else if(code==="42" && ent.type==="LWPOLYLINE") ent.bulge[ent.pts.length-1]=parseFloat(val);
-    else if(code==="70" && ent.type==="LWPOLYLINE") ent.closed=(parseInt(val,10)&1)===1;
+    else if(code==="42" && ent.type==="VERTEX") ent.vb=parseFloat(val);
+    else if(code==="70" && (ent.type==="LWPOLYLINE"||ent.type==="POLYLINE")) ent.closed=(parseInt(val,10)&1)===1;
   }
   if(!isFinite(x0)) return null;
   return {w:x1-x0, h:y1-y0, minX:x0, minY:y0, maxX:x1, maxY:y1, ents, feat};
@@ -1858,7 +1866,7 @@ if(IMH){ const L={get:IDB.get.bind(IDB), put:IDB.put.bind(IDB), all:IDB.all.bind
     return Object.keys(C).filter(k=>k.startsWith("p:")).map(k=>Object.assign({},loc.get(C[k].id)||{},C[k])); };
   IDB.del=async(st,k)=>{ if(!shared(st,k)) return L.del(st,k); const C=await IMH.load(); delete C[key(st,k)]; await L.del(st,k).catch(()=>{}); await IMH.ST.del(key(st,k)); };
 }
-let PARTS=[], projSel=null, partSel=null, activePart=null, syncing=false, NAV=[], navKey=null;
+let PARTS=[], projSel=null, partSel=null, activePart=null, syncing=false, syncT0=0, NAV=[], navKey=null;
 // Parça detayında ← → tuşlarıyla gezinme (yazı alanındayken ve pencere açıkken çalışmaz)
 document.addEventListener("keydown",e=>{ if(!navKey||!partSel||$("projView").hidden) return; const t=e.target;
   if(t&&(/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)||t.isContentEditable)) return; if(document.querySelector("dialog[open]")) return; navKey(e); });
@@ -1882,12 +1890,14 @@ function nearBelow(items, label, pred, maxDx, maxDy){
   return best;
 }
 const PROFILE_DIM=/\d+(?:[.,]\d+)?\s*[X×*]\s*\d+(?:[.,]\d+)?\s*[X×*]\s*\d+(?:[.,]\d+)?/i;   // 20 X 20 X 1,5 → profil ölçüsü
+const FIX_VER=1;      // okunamamış kayıtları (resim / açınım / malzeme boş) bir kez yeniden dener
 const PARSE_VER=4;   // 3: K'lı çizimlerdeki parça listesi (bom); 4: PDF'in tüm sayfaları   // okuma kuralı değişince eski kayıtlar bir kez yeniden okunur
 function parseTitle(items){
   const num=s=>/^\d+([.,]\d+)?$/.test(s);
   const th=nearBelow(items,/^Thickness$|^Kal[ıi]nl[ıi]k$/i,num,90,45);
   // Malzeme: "Galvanize Çelik", "AISI 316L" veya profil ölçüsü "20 X 20 X 1,5MM(GALVANİZ)"
-  const mt=nearBelow(items,/^Material$|^Malzeme$/i,s=>(/[A-Za-zÇĞİÖŞÜçğıöşü]{3,}/.test(s)||PROFILE_DIM.test(s))&&!/Weight|Scale|Date|Thickness|Material|^mm$/i.test(s.trim()),150,45);
+  // Galvaniz kodları da malzeme sayılır: DX51D+Z275, DC01, "GALV.", "GALVANİZLİ"
+  const mt=nearBelow(items,/^(Material|Malzeme)(\s*(Cinsi|Type|Grade))?\s*:?$/i,s=>(/[A-Za-zÇĞİÖŞÜçğıöşü]{3,}/.test(s)||PROFILE_DIM.test(s)||/\b(DX|DC|DD|DP|S)\d{2,3}[A-Z]*\b|\+Z\s?\d{2,3}|GALV/i.test(s))&&!/Weight|Scale|Date|Thickness|Material|Malzeme|^mm$/i.test(s.trim()),150,45);
   const wt=nearBelow(items,/^Weight$/i,num,60,30);
   const dt=nearBelow(items,/^Date$/i,s=>/\d{1,2}\.\d{1,2}\.\d{4}/.test(s),70,30);
   const ds=nearBelow(items,/^Designed By$/i,s=>/^[A-ZÇĞİÖŞÜ.]{1,6}$/.test(s),60,30);
@@ -1948,7 +1958,7 @@ async function walkDir(dir, path, out, depth){
       // Arşivdeki proje / iş klasörüne hiç girilmez
       if((ARAYA_RE.test(np[0]) ? np.length===2 : np.length===1) && isArch(projOfPath(np))) continue;
       if(depth<6) await walkDir(h, np, out, depth+1); }
-    else if(/\.(pdf|dxf)$/i.test(name)) out.push({path, name, h});
+    else if(/\.(pdf|dxf)$/i.test(name)){ out.push({path, name, h}); if(out.length%200===0) setBar("info",`Klasör listeleniyor… ${out.length} dosya`); }
     else if(/SAC\s*KAPAK.*\.xls[xm]?$/i.test(name) && !/^~\$/.test(name)) out.push({path, name, h, xls:true});
   }
 }
@@ -2071,15 +2081,15 @@ async function pickFolder(){
   catch(e){ if(e && e.name!=="AbortError") setBar("bad","Klasör seçilemedi: "+(e.message||e)); }
 }
 async function scanFolder(manual){
-  if(!fsOK || syncing) return; const h=await kvGet("dir");
+  if(!fsOK) return; if(syncing){ if(Date.now()-syncT0<20*60e3) return; syncing=false; } const h=await kvGet("dir");
   if(!h){ if(manual) pickFolder(); else setBar("warn","Proje klasörü bağlı değil. Sağ üstteki 📁 Klasör düğmesiyle PROJELER klasörünü seçin."); return; }
   let perm="denied"; try{ perm=await h.queryPermission({mode:"read"}); if(manual){ const w=await h.queryPermission({mode:"readwrite"}); if(w!=="granted"){ const r=await h.requestPermission({mode:"readwrite"}); if(r==="granted") perm="granted"; } } if(perm!=="granted" && manual) perm=await h.requestPermission({mode:"read"}); }catch(e){}
   if(perm!=="granted"){ failSync("Klasöre erişim izni gerekiyor. Sağ üstteki 📁 Klasör düğmesine basıp izin verin (çıkan pencerede “Her ziyarette izin ver” seçerseniz bir daha sormaz).");
     $("folderBtn").classList.add("needperm"); $("folderInfo").textContent="⚠ Klasör izni gerekiyor — 📁 Klasör düğmesine basın"; return; }
   $("folderBtn").classList.remove("needperm");
-  syncing=true; setBar("info","Klasör taranıyor…");
+  syncing=true; syncT0=Date.now(); setBar("info","Klasör taranıyor…");
   try{
-    const all=[]; await walkDir(h, [], all, 0);
+    const all=[]; await withTO(walkDir(h, [], all, 0),10*60e3,"Klasör 10 dakikada listelenemedi (ağ bağlantısı yavaş ya da kopuk)");
     const files=all.filter(f=>!f.xls);
     // Sac kapak listeleri (proje başına en yenisi)
     const seenX=new Set();
@@ -2092,20 +2102,35 @@ async function scanFolder(manual){
     const groups=new Map();
     files.forEach(f=>{ const project=projOfPath(f.path), stem=f.name.replace(/\.(pdf|dxf)$/i,""), id=(project+"/"+stem).toLowerCase();
       const g=groups.get(id)||{id, project, stem, pdf:null, dxf:null, sub:subOfPath(f.path)}; if(/\.pdf$/i.test(f.name)) g.pdf=f; else g.dxf=f; groups.set(id,g); });
-    const old=new Map((await IDB.all("parts")).map(p=>[p.id,p])); let added=0, updated=0, n=0;
-    for(const g of groups.values()){
-      n++; if(n%5===0) setBar("info",`Klasör taranıyor… ${n}/${groups.size}`);
-      // Arşivdeki proje / iş: dosyaları okunmaz, eski kaydı olduğu gibi kalır
-      if(isArch(g.project)){ old.delete(g.id); continue; }
-      const pf=g.pdf?await g.pdf.h.getFile():null, df=g.dxf?await g.dxf.h.getFile():null;
-      const sig=(pf?pf.size+":"+pf.lastModified:"")+"|"+(df?df.size+":"+df.lastModified:"");
-      const ex=old.get(g.id);
-      if(ex && ex.sig===sig && ex.pv===PARSE_VER){ if(ex.missing){ ex.missing=false; await IDB.put("parts",ex); } old.delete(g.id); continue; }
-      const rec=Object.assign({profiles:[], done:null}, ex||{}, {id:g.id, project:g.project, stem:g.stem, sub:g.sub, pdfName:g.pdf?g.pdf.name:"", dxfName:g.dxf?g.dxf.name:"", sig, pv:PARSE_VER, missing:false, scanned:Date.now()});
-      if(pf){ try{ const r=await readPdfFile(pf); rec.img=r.img; rec.imgs=r.imgs&&r.imgs.length>1?r.imgs.slice(1):[]; rec.pages=r.pages||1; rec.title=r.title; rec.dims=r.dims; rec.bom=r.bom||[]; rec.pdfErr=""; }catch(e){ rec.pdfErr=String(e.message||e); } }
-      if(df){ try{ rec.dxf=await readDxfFile(df); rec.dxfErr=rec.dxf?"":"DXF'te çizim bulunamadı"; }catch(e){ rec.dxfErr=String(e.message||e); } }
+    const old=new Map((await IDB.all("parts")).map(p=>[p.id,p])); let added=0, updated=0, n=0, errs=0, lastErr="";
+    // 1) Yalnız dosya bilgisi (boyut + tarih), 8'er paralel: değişmeyen parça hiç okunmaz
+    const G=[...groups.values()].filter(g=>{ if(isArch(g.project)){ old.delete(g.id); return false; } return true; }), todo=[];
+    const stat=async f=>f?await withTO(f.h.getFile(),20000,f.name+" 20 sn'de açılamadı"):null;
+    for(let k=0;k<G.length;k+=8){ await Promise.all(G.slice(k,k+8).map(async g=>{
+      try{ g.pf=await stat(g.pdf); g.df=await stat(g.dxf); }catch(e){ errs++; lastErr=String(e.message||e); old.delete(g.id); return; }
+      g.sig=(g.pf?g.pf.size+":"+g.pf.lastModified:"")+"|"+(g.df?g.df.size+":"+g.df.lastModified:"");
+      const ex=old.get(g.id); old.delete(g.id); g.ex=ex;
+      // daha önce okunamamış (resmi / açınımı boş kalmış) kayıtlar bir kez daha okunur
+      const broken=ex && (ex.fixV||0)<FIX_VER && ((g.pf && !ex.img && !ex.pdfErr) || (g.df && !ex.dxf) || (g.pf && !(ex.title&&ex.title.material)));
+      if(ex && ex.sig===g.sig && ex.pv===PARSE_VER && !broken){ if(ex.missing){ ex.missing=false; await IDB.put("parts",ex); } return; }
+      todo.push(g); }));
+      setBar("info",`Klasör kontrol ediliyor… ${Math.min(k+8,G.length)}/${G.length}${todo.length?` · ${todo.length} yeni/değişen`:""}`); }
+    // 2) Yeni / değişen parçalar okunur (her dosya süre sınırlı; biri takılırsa diğerlerine geçilir)
+    for(const g of todo){
+      n++; setBar("info",`Yeni / değişen parçalar okunuyor… ${n}/${todo.length}: ${g.stem}`);
+      const ex=g.ex, pf=g.pf, df=g.df, sig=g.sig;
+      const rec=Object.assign({profiles:[], done:null}, ex||{}, {id:g.id, project:g.project, stem:g.stem, sub:g.sub, pdfName:g.pdf?g.pdf.name:"", dxfName:g.dxf?g.dxf.name:"", sig, pv:PARSE_VER, fixV:FIX_VER, missing:false, scanned:Date.now()});
+      if(pf){ try{ const r=await withTO(readPdfFile(pf),90000,"PDF 90 sn'de okunamadı"); rec.img=r.img; rec.imgs=r.imgs&&r.imgs.length>1?r.imgs.slice(1):[]; rec.pages=r.pages||1; rec.title=r.title; rec.dims=r.dims; rec.bom=r.bom||[]; rec.pdfErr=""; }catch(e){ rec.pdfErr=String(e.message||e); errs++; lastErr=g.stem+": "+rec.pdfErr; } }
+      else { rec.img=null; rec.imgs=[]; rec.pdfErr=""; }
+      if(df){ try{ rec.dxf=await withTO(readDxfFile(df),45000,"DXF 45 sn'de okunamadı"); rec.dxfErr=rec.dxf?"":"DXF'te çizim bulunamadı"; }catch(e){ rec.dxf=null; rec.dxfErr=String(e.message||e); errs++; lastErr=g.stem+": "+rec.dxfErr; } }
+      else { rec.dxf=null; rec.dxfErr=""; }
+      if(/sn'de/.test((rec.pdfErr||"")+(rec.dxfErr||""))) rec.pv=0;   // süre aşımı: bir sonraki taramada yeniden denenir
       const t=rec.title&&rec.title.thickness, m=t?matFor(rec.title.material,t):null; rec.matId=m?m.id:null;
-      await IDB.put("parts",rec); old.delete(g.id); ex?updated++:added++;
+      // tarama sırasında istasyonda onay verilmiş olabilir: güncel kaydın durum alanları korunur, yalnız dosyadan okunanlar yazılır
+      const cur=await IDB.get("parts",g.id).catch(()=>null), SCN=["project","stem","sub","pdfName","dxfName","sig","pv","fixV","missing","scanned","img","imgs","pages","title","dims","bom","pdfErr","dxf","dxfErr","matId"];
+      const out=cur?Object.assign(cur, Object.fromEntries(SCN.map(k=>[k,rec[k]]))):rec;
+      await IDB.put("parts",out); const mem=PARTS.find(x=>x.id===g.id); if(mem) SCN.forEach(k=>{ mem[k]=out[k]; });
+      ex?updated++:added++;
     }
     for(const p of old.values()){
       if(isArch(p.project)) continue; // arşiv taranmadı: kayıtlar olduğu gibi kalır
@@ -2113,7 +2138,7 @@ async function scanFolder(manual){
       if(isAraya(p.project) && !p.project.includes("/") && !(p.st&&Object.keys(p.st).length)){ try{ await IDB.del("parts",p.id); }catch(e){} continue; }
       if(!p.missing){ p.missing=true; await IDB.put("parts",p); } }
     await kvSet("lastSync", nowStr()); await kvSet("lastError", null);
-    setBar("ok",`Klasör güncellendi (${nowStr()}): ${groups.size} parça · ${added} yeni · ${updated} değişen.`);
+    setBar(errs?"warn":"ok",`Klasör güncellendi (${nowStr()}): ${groups.size} parça · ${added} yeni · ${updated} değişen${errs?` · ${errs} dosya okunamadı (son: ${lastErr})`:""}.`);
     setTimeout(()=>{ const b=$("syncBar"); if(b.classList.contains("ok")) setBar(); }, 8000);
   }catch(e){ failSync("Klasör güncellenemedi: "+(e.message||e)); }
   finally{ syncing=false; await loadParts(); updateFolderInfo(); refreshStatus(); }
@@ -2245,7 +2270,8 @@ async function syncProject(project){
   for(const p of local){
     const fe=file.parts[p.stem], le=localEntry(p), m=mergeEntry(fe,le);
     if(!fe || !sameE(fe,m)){ file.parts[p.stem]=m; fileCh=true; }
-    if(!sameE(le,m)){ p.st={}; STEPS.forEach(k=>{ if(m[k]) p.st[k]=m[k]; }); p.profiles=m.profiles; p.profT=m.profT; p.qty=m.qty; p.qtyT=m.qtyT; p.route=m.route; p.routeT=m.routeT; p.routeBy=m.routeBy; p.qlog=m.qlog; p.rw=m.rw; p.prog=m.prog; p.host=m.host; p.hostT=m.hostT; p.hostBy=m.hostBy; await IDB.put("parts",p); localCh=true; }
+    if(!sameE(le,m)){ const cur=await IDB.get("parts",p.id).catch(()=>null); if(cur) ["sig","pv","fixV","img","imgs","pages","title","dims","bom","pdfErr","dxf","dxfErr","matId","pdfName","dxfName","missing"].forEach(k=>{ if(k in cur) p[k]=cur[k]; });
+      p.st={}; STEPS.forEach(k=>{ if(m[k]) p.st[k]=m[k]; }); p.profiles=m.profiles; p.profT=m.profT; p.qty=m.qty; p.qtyT=m.qtyT; p.route=m.route; p.routeT=m.routeT; p.routeBy=m.routeBy; p.qlog=m.qlog; p.rw=m.rw; p.prog=m.prog; p.host=m.host; p.hostT=m.hostT; p.hostBy=m.hostBy; await IDB.put("parts",p); localCh=true; }
   }
   // Lazer plaka kayıtları (kg) — satır kimliğine göre birleştir
   const mp=mergePlates(file.plates, PLATES[project]);
