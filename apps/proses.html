@@ -396,8 +396,8 @@ function viewMain() {
   if (TAB === 'ana') return h + viewAna();
   const f = FM[TAB];
   h += `<div class="card"><b>${esc(L(f.tr, f.en))}</b> <span class="mute">${f.code}</span>
-    <div class="find" style="margin-top:10px"><input id="sq" inputmode="numeric" placeholder="Seri no" value="${esc(SQ)}" list="snl" autocomplete="off"><datalist id="snl">${UNITS.slice(0, 400).map(u => `<option value="${esc(u.sn)}">${esc(u.pr)} · ${esc(u.mo)}</option>`).join('')}</datalist><button type="button" class="pri" data-act="find">Cihazı bul</button></div>`;
-  if (SQ && FOUND === null) h += `<div class="sub" style="margin-top:8px">${UNITS.length ? 'Bu seri numarası planlamada (açık cihazlarda) bulunamadı.' : 'Planlama listesi yükleniyor…'}</div>`;
+    <div class="find" style="margin-top:10px"><input id="sq" placeholder="Seri no, proje kodu ya da model" value="${esc(SQ)}" list="snl" autocomplete="off"><datalist id="snl">${UNITS.slice(0, 400).map(u => `<option value="${esc(u.sn)}">${esc(u.pr)} · ${esc(u.mo)}</option>`).join('')}</datalist><button type="button" class="pri" data-act="find">Cihazı bul</button></div>`;
+  if (SQ && FOUND === null) h += hitList(SQ, 'pksn') || `<div class="sub" style="margin-top:8px">${UNITS.length ? 'Bu seri no / proje / model planlamada (açık cihazlarda) bulunamadı.' : 'Planlama listesi yükleniyor…'}</div>`;
   if (FOUND) { const u = FOUND, m = modelOf(u), rs = recsOf(u.k, f.id);
     h += `<div class="dev"><span class="pill acc">${esc(u.pr)}</span><b>${esc(u.sn)}</b><span>${esc(u.mo)}</span>${m ? `<span class="pill">${m}</span>` : '<span class="pill warn">model eşleşmedi</span>'}</div>
       ${m ? '' : `<div class="bar"><label>Model (matris sütunu) <select data-act="model">${['', ...PK_MODELS.filter(x => x !== 'IC')].map(x => `<option value="${x}">${x === 'FANCOIL' ? 'Fancoil' : x || '— seçin —'}</option>`).join('')}</select></label></div>`}
@@ -422,8 +422,8 @@ function dosyaOf(u) { const steps = routeOf(u).map(f => { const r = recsOf(u.k, 
   const okAll = steps.length && steps.every(s => s.e.k === 'kabul' || s.e.k === 'eksik'), red = steps.some(s => s.e.k === 'red');
   return { steps, pms, po, ready: okAll && !po, red }; }
 function viewDosya() { const u = unitOfSn(DQ); let h = `<div class="card"><b>Cihaz dosyası</b> <span class="mute">seri no ile bütün proses rotası, punch'lar ve kalite dosyası PDF'i</span>
-    <div class="find" style="margin-top:10px"><input id="dq" inputmode="numeric" placeholder="Seri no" value="${esc(DQ)}" list="snl2" autocomplete="off"><datalist id="snl2">${UNITS.slice(0, 400).map(x => `<option value="${esc(x.sn)}">${esc(x.pr)} · ${esc(x.mo)}</option>`).join('')}</datalist><button type="button" class="pri" data-act="dfind">Aç</button></div></div>`;
-  if (!DQ) return h; if (!u) return h + '<div class="sub" style="margin-top:8px">Bu seri no için cihaz ya da kayıt bulunamadı.</div>';
+    <div class="find" style="margin-top:10px"><input id="dq" placeholder="Seri no, proje kodu ya da model" value="${esc(DQ)}" list="snl2" autocomplete="off"><datalist id="snl2">${UNITS.slice(0, 400).map(x => `<option value="${esc(x.sn)}">${esc(x.pr)} · ${esc(x.mo)}</option>`).join('')}</datalist><button type="button" class="pri" data-act="dfind">Aç</button></div></div>`;
+  if (!DQ) return h; if (!u) return h + (hitList(DQ, 'pkdq') || '<div class="sub" style="margin-top:8px">Bu seri no / proje / model için cihaz ya da kayıt bulunamadı.</div>');
   const D = dosyaOf(u), ax = atexOf(u.mo);
   h += `<div class="card hdr" style="margin-top:12px"><div><span>Proje no</span><b>${esc(u.pr)}</b></div><div><span>Cihaz modeli</span><b>${esc(u.mo)}</b>${ax.atex ? ` <span class="pill acc">ATEX${ax.zone ? ' · Zone ' + esc(ax.zone) : ''}</span>` : ''}</div><div><span>Seri no</span><b>${esc(u.sn)}</b></div><div><span>Ünite</span><b>${esc(UT[utOf(u)][0])}</b></div>
     <div><span>Durum</span><b>${D.ready ? '<span class="pill ok">Sevke uygun</span>' : D.red ? '<span class="pill bad">Red var</span>' : `<span class="pill warn">${D.steps.filter(s => s.e.k === 'kabul' || s.e.k === 'eksik').length} / ${D.steps.length} adım tamam${D.po ? ' · ' + D.po + ' açık punch' : ''}</span>`}</b></div>
@@ -1864,7 +1864,31 @@ function routeOf(u) { const m = modelOf(u) || u.mx || '', ut = utOf(u), ax = ate
   const ids = [...ROUTE, ...FORMS.map(f => f.id).filter(id => !ROUTE.includes(id))];
   for (const id of ids) { const f = FM[id]; if (!f) continue; if (f.c === 'atex' && !ax) continue; if (!m || !itemsFor(f, { model: m, ut, atex: ax }).length) continue; out.push(f); }
   return out; }
-const pmPill = p => { const v = PM[p.id]; const st = v ? (v.status === 'closed' ? 'ok' : 'warn') : ''; return `<span class="pill ${st}">${esc(p.no || 'punch')}${v && v.status === 'closed' ? ' ✓' : ''}</span>`; };
+const pmPill0 = p => { const v = PM[p.id]; const st = v ? (v.status === 'closed' ? 'ok' : 'warn') : ''; return `<span class="pill ${st}">${esc(p.no || 'punch')}${v && v.status === 'closed' ? ' ✓' : ''}</span>`; };
+/* proses formundaki punch: formun içinde Punch ekranındaki düzenle kapatılır (aksiyon kararı, açıklama, sonra fotoğrafı) */
+const pmPill = p => { const v = PM[p.id]; return pmPill0(p) + (v && v.status !== 'closed' && PMST && canEdit() ? ` <button type="button" class="sm" data-pmc="${esc(p.id)}">Kapat</button>` : ''); };
+const PM_ACTS = ['Düzeltildi', 'İptal', 'Şartlı Kabul'];
+function pmCloseDlg(id) { const v = PM[id]; if (!v || !PMST) return; const adm = isAdm(); const d = document.createElement('div');
+  d.style.cssText = 'position:fixed;inset:0;background:rgba(10,20,30,.45);z-index:99;display:flex;align-items:center;justify-content:center;padding:14px';
+  d.innerHTML = `<div class="card" style="max-width:460px;width:100%;margin:0"><b>Punch kapat · ${esc(v.no || '')}</b><div class="mute" style="margin:4px 0 10px">${esc(v.text || '')}</div>
+    <label style="display:block;margin-bottom:8px">Aksiyon kararı *<select id="pmcA" style="width:100%"><option value="">Seçin…</option>${PM_ACTS.map(a => `<option>${a}</option>`).join('')}</select></label>
+    <label style="display:block;margin-bottom:8px">Açıklama<textarea id="pmcN" rows="2" style="width:100%" placeholder="İptal ve Şartlı Kabul için zorunlu"></textarea></label>
+    <label style="display:block;margin-bottom:8px">Sonra fotoğrafı ${adm ? '' : '*'}<input id="pmcF" type="file" accept="image/*" multiple capture="environment"></label>
+    ${adm ? '<label style="display:block;margin-bottom:8px"><input type="checkbox" id="pmcNF"> fotoğrafsız kapat (yönetici)</label>' : ''}
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" data-x="0">Vazgeç</button><button type="button" class="pri" data-x="1">Kapat</button></div></div>`;
+  document.body.appendChild(d);
+  d.addEventListener('click', async e => { const b = e.target.closest('[data-x]'); if (e.target === d || (b && b.dataset.x === '0')) { d.remove(); return; } if (!b) return;
+    const act = d.querySelector('#pmcA').value, note = d.querySelector('#pmcN').value.trim(), fs = [...d.querySelector('#pmcF').files], nf = adm && d.querySelector('#pmcNF') && d.querySelector('#pmcNF').checked;
+    if (!act) { toast('Aksiyon kararını seçin.'); return; } if ((act === 'İptal' || act === 'Şartlı Kabul') && !note) { toast(act + ' için açıklama zorunlu.'); return; }
+    if (!fs.length && !nf && !(v.phAfter || []).length) { toast(adm ? 'Sonra fotoğrafı ekleyin ya da "fotoğrafsız kapat"ı işaretleyin.' : 'Sonra fotoğrafı ekleyin.'); return; }
+    b.disabled = true; b.textContent = 'Kaydediliyor…';
+    try { const na = []; for (const f of fs) na.push(await PMST.blobPut(await shrinkPh(f)));
+      const cur = Object.assign({}, PM[id] || v), by = ME().name || '';
+      const nv = Object.assign(cur, { phAfter: [...(cur.phAfter || []), ...na], status: 'closed', closedAt: Date.now(), closedBy: by, action: act, closeNote: note, photoLater: false, noPhotoBy: nf && !na.length && !(cur.phAfter || []).length ? by : '' });
+      if (Array.isArray(nv.sns)) nv.sns = nv.sns.map(z => Object.assign({}, z, { open: false }));
+      await PMST.put(id, nv); PM[id] = nv; d.remove(); render(); toast('Punch kapatıldı: ' + (v.no || '')); setTimeout(prosSync, 500);
+    } catch (x) { b.disabled = false; b.textContent = 'Kapat'; toast('Kapatılamadı: ' + x.message); } }); }
+async function shrinkPh(f) { try { const bm = await createImageBitmap(f); const k = Math.min(1, 1600 / Math.max(bm.width, bm.height)); const c = document.createElement('canvas'); c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k); c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height); return await new Promise(r => c.toBlob(r, 'image/jpeg', .85)); } catch (e) { return f; } }
 
 /* ---------- Ayarlar › Proses Kontrol ayarları ---------- */
 const cfgOf = code => Object.assign({ doc: (TPL[code] || {}).doc || code, rev: (TPL[code] || {}).rev || (code === 'FG-O-09.29' ? '0' : ''), date: (TPL[code] || {}).date || '' }, CFG[code] || {});
@@ -1922,7 +1946,10 @@ document.addEventListener('change', e => { const t = e.target;
   if (t.dataset.note != null && t.dataset.k === 'dept') { CUR.notes[+t.dataset.note].dept = t.value; saveRec(CUR); }
   if (t.dataset.miss) { const m = t.dataset.miss; CUR.miss = CUR.miss || []; if (t.checked) CUR.miss.push({ m, q: '', n: '' }); else CUR.miss = CUR.miss.filter(x => x.m !== m || x.pm); saveRec(CUR); render(); } });
 let svT = 0; function saveLater() { clearTimeout(svT); svT = setTimeout(() => CUR && saveRec(CUR), 500); }
-function findSn() { const v = ($('sq') || {}).value || SQ; SQ = String(v).trim(); UTSEL = ''; FOUND = UNITS.find(u => u.sn === SQ) || UNITS.find(u => u.sn.endsWith(SQ) && SQ.length >= 4) || null; render(); }
+/* arama: seri no, proje kodu ya da model adı */
+const unitHits = q => { q = String(q || '').trim().toLocaleLowerCase('tr'); if (q.length < 2) return []; return UNITS.filter(u => [u.sn, u.pr, u.mo].join(' ').toLocaleLowerCase('tr').includes(q)).slice(0, 40); };
+const hitList = (q, act) => { const H = unitHits(q); return H.length ? `<div class="sub" style="margin-top:8px">${H.length} cihaz bulundu, seçin:</div><div style="display:flex;flex-direction:column;gap:4px;margin-top:6px">${H.map(u => `<button type="button" data-${act}="${esc(u.sn)}" style="text-align:left"><b>${esc(u.sn)}</b> · ${esc(u.pr)} · ${esc(u.mo)}</button>`).join('')}</div>` : ''; };
+function findSn() { const v = ($('sq') || {}).value || SQ; SQ = String(v).trim(); UTSEL = ''; FOUND = UNITS.find(u => u.sn === SQ) || UNITS.find(u => u.sn.endsWith(SQ) && SQ.length >= 4) || null; if (!FOUND) { const H = unitHits(SQ); if (H.length === 1) { FOUND = H[0]; SQ = H[0].sn; } } render(); }
 let sigFor = '';
 $('sigIn').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f || !sigFor || !ST) return;
   try { const b = await shrinkSig(f); const id = await ST.blobPut(b); SIG = Object.assign({}, SIG, { [sigFor]: id }); put('sig', SIG); render(); sigThumbs(); toast(sigFor + ' imzası kaydedildi.'); } catch (x) { toast('İmza kaydedilemedi: ' + x.message); } };
@@ -1933,6 +1960,9 @@ document.addEventListener('click', async e => { const t = e.target.closest('butt
   if (t.dataset.proj) { OPENP[t.dataset.proj] = !OPENP[t.dataset.proj]; render(); return; }
   if (t.dataset.lang) { LANG = t.dataset.lang; try { localStorage.setItem('tms-pk-lang', LANG); } catch (x) {} render(); return; }
   if (t.dataset.ut) { UTSEL = t.dataset.ut; render(); return; }
+  if (t.dataset.pksn) { SQ = t.dataset.pksn; FOUND = UNITS.find(u => u.sn === SQ) || null; UTSEL = ''; render(); return; }
+  if (t.dataset.pkdq) { DQ = t.dataset.pkdq; render(); return; }
+  if (t.dataset.pmc) { pmCloseDlg(t.dataset.pmc); return; }
   if (t.dataset.act === 'dfind') { const x = $('dq'); DQ = x ? x.value.trim() : DQ; render(); return; }
   if (t.dataset.act === 'dcreate') { const u = unitOfSn(DQ); if (!u) return; FOUND = u; createRec(t.dataset.fid); return; }
   if (t.dataset.act === 'dqr') { const u = unitOfSn(DQ); if (u) qrPrint(u, t); return; }

@@ -385,7 +385,9 @@ function kGroups(pr) { const G = {}; const add = (mo, pt, sn, cu) => { mo = kMo(
   for (const u of units().filter(x => String(x.pr) === String(pr))) { const ind = u.ind || []; add(u.model, KIND_RE.test(String(u.model || '').trim()) ? 'ic' : ind.length ? 'dis' : 'u', u.sn, u.customer); for (const m of ind) add(m.mo || m.full, 'ic', m.sn, u.customer); }
   for (const r of Object.values(KW)) if (String(r.pr) === String(pr) && !G[r.key]) G[r.key] = { key: r.key, pr, mo: r.model, pt: r.part, sn: new Set(r.sn || []), cu: r.customer || '' };
   const o = { dis: 0, u: 1, ic: 2 }; return Object.values(G).sort((a, b) => a.mo.localeCompare(b.mo, 'tr') || o[a.pt] - o[b.pt]); }
-function kProjects() { const P = {}; for (const u of units()) { const p = P[u.pr] = P[u.pr] || { pr: u.pr, cu: u.customer || '', n: 0, done: true }; p.n++; if (!(u.done || u.hist)) p.done = false; } return Object.values(P); }
+/* cihaz kilosu listesi: Test Hazırlık'a gelmiş (başlamış / bitmiş) cihazlar; arama yazılınca planlamadaki bütün cihazlar */
+const kReached = u => u.src === 'plandone' || u.done || (u.tc && u.tc[0] != null) || (u.ops || []).some(o => o && o[0] === 'TH' && (o[3] || (o[1] && o[1] <= Date.now())));
+function kProjects() { const P = {}; for (const u of units().filter(x => KQ.trim() || kReached(x))) { const p = P[u.pr] = P[u.pr] || { pr: u.pr, cu: u.customer || '', n: 0, done: true }; p.n++; if (!(u.done || u.hist)) p.done = false; } return Object.values(P); }
 const kDone = g => { const r = KW[g.key]; return !!(r && (r.ph || []).length && isFinite(kNum(r.kg))); };
 function kNav() { return `<div class="seg2" style="margin:0 0 10px"><button type="button" data-kf="nav" data-k="foto" class="${VIEW === 'foto' ? 'on' : ''}">📷 Ürün fotoğrafları</button><button type="button" data-kf="nav" data-k="kilo" class="${VIEW === 'kilo' ? 'on' : ''}">⚖ Cihaz kilosu</button></div>`; }
 function viewKilo() { kCal(); let h = `<h1>Cihaz kilosu</h1><div class="sub">Projeyi seçin; her model için dış ünite ve iç üniteyi ayrı tartın, tartı ekranının fotoğrafını çekip kiloyu yazın.</div>`;
@@ -404,7 +406,7 @@ function viewKilo() { kCal(); let h = `<h1>Cihaz kilosu</h1><div class="sub">Pro
           <label class="sub">Tartı (TMS no)${KCAL == null ? ' · liste yükleniyor…' : ''}<input type="search" inputmode="numeric" list="kdl" data-kf="sc" data-k="${esc(g.key)}" value="${esc(sc ? sc.tms : '')}" placeholder="ör. 240"></label></div></div>`; }).join('') || `<div class="sub" style="margin-top:10px">${G.length ? (KF === 'ok' ? 'Henüz tartılan yok.' : 'Hepsi tartıldı ✓') : 'Bu projede cihaz yok.'}</div>`;
     h += `<datalist id="kdl">${SC.map(d => `<option value="${esc(d.tmsNo)}">${esc(d.name || '')}${d.serial ? ' · ' + esc(d.serial) : ''}</option>`).join('')}</datalist>`;
     return wrapSide(h); }
-  h += `<input id="kq" type="search" placeholder="Proje no veya müşteri ara" value="${esc(KQ)}" style="margin-top:12px">`;
+  h += `<input id="kq" type="search" placeholder="Proje, seri no, model ara (bütün cihazlar)" value="${esc(KQ)}" style="margin-top:12px">`;
   const q = norm(KQ).trim(); let L = kProjects().filter(p => !q || norm(p.pr + ' ' + p.cu).includes(q)).map(p => { const G = kGroups(p.pr); return Object.assign(p, { g: G.length, d: G.filter(kDone).length }); })
     .sort((a, b) => (a.done - b.done) || ((a.d === a.g) - (b.d === b.g)) || String(b.pr).localeCompare(String(a.pr), 'tr', { numeric: true }));
   const pOk = p => p.g && p.d === p.g, nO = L.filter(pOk).length;

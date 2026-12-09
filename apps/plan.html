@@ -12,7 +12,7 @@
   --ot:#fff1cc; --ot-h:#f2b632; --lunch:#eef1f4; --hol:#f3e9ec; --wknd:#f0f2f5; --today:#d9480f;
   --row-ver:#fff6b3; --row-test:#ffd9a8; --row-sk:#c9efd0; --row-done:#e2f5e6;
   --f-disp:Arial,"Helvetica Neue",sans-serif; --f-body:Arial,"Helvetica Neue",sans-serif; --f-mono:Arial,"Helvetica Neue",sans-serif;
-  --lab:300px;
+  --lab:440px;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#11161c; --panel:#192029; --panel2:#1f2831; --line:#374553; --line2:#283340; --ink:#e3e9ee; --mute:#93a1af;
@@ -679,7 +679,7 @@ function viewGantt(){
       bars+=markers(r,G,BT+4);
       const l1=unitLabel(u), l2=`${u.sn} · sevk ${fYmdTR(u.sv).slice(0,5)}${u.ov&&u.ov.svM?' (elle)':''}${r.late?` · +${fh(r.lateH)}`:''}${eksikFor(u).length?` · ${eksikFor(u).length} eksik`:''}`;
       labW=Math.max(labW,textW(l1,7.3),textW(l2,7.2));
-      rows+=`<div class="grow" style="height:${RH}px;--pc:${pcolor(u)}"><div class="glab" style="box-shadow:inset 6px 0 0 var(--pc);background:color-mix(in srgb,var(--pc) 13%,var(--panel));padding-left:14px"><div class="gtx" data-u="${esc(u.k)}" title="${esc(l1+' · '+u.mu)}"><b>${esc(l1)}</b><span style="${r.late?'color:var(--c-bad)':''}">${esc(l2)}</span></div><div class="ticks">${STEPS.map(s=>tick(u,s,r)).join('')}</div></div><div class="gtrack" style="width:${G.W}px;height:${RH}px;background:color-mix(in srgb,var(--pc) 5%,transparent)">${bars}</div></div>`; }
+      rows+=`<div class="grow" style="height:${RH}px;--pc:${pcolor(u)}"><div class="glab" style="box-shadow:inset 6px 0 0 var(--pc);background:color-mix(in srgb,var(--pc) 13%,var(--panel));padding-left:14px"><div class="gtx" data-u="${esc(u.k)}" title="${esc(l1+' · '+u.mu)}"><b>${esc(l1)}</b><span style="${r.late?'color:var(--c-bad)':''}">${esc(l2)}</span></div><div class="ticks">${ptick(u,'MK','MEK')}${ptick(u,'BR','BOR')}${ptick(u,'EL','ELK')}${STEPS.map(s=>tick(u,s,r)).join('')}${ptick(u,'PAK','PAK')}</div></div><div class="gtrack" style="width:${G.W}px;height:${RH}px;background:color-mix(in srgb,var(--pc) 5%,transparent)">${bars}</div></div>`; }
     labW+=104;
   } else {
     const groups=new Map(); const LD=loadOf(R);
@@ -724,7 +724,7 @@ function viewGantt(){
     <div class="gbg" style="left:var(--lab);width:${G.W}px">${gBg(G)}</div>
     ${rows}
   </div></div>
-  <p class="help">Satırdaki TH / T / SH kutucukları adımı tamamlar; SH işaretlenince cihaz Tamamlananlar’a geçer. Çubuğa veya cihaz adına tıklayınca cihaz kartı açılır.</p>`;
+  <p class="help">Satırdaki MEK / BOR / ELK / TH / T / SH / PAK kutucukları adımı tamamlar (proses adımları Proses Kontrol formu onaylanınca kendiliğinden işaretlenir); SH ve PAK işaretlenince cihaz Tamamlananlar’a geçer. Çubuğa veya cihaz adına tıklayınca cihaz kartı açılır.</p>`;
 }
 
 /* ============ ETİKETLER ============ */
