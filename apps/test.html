@@ -4808,9 +4808,75 @@ function updateElec() {
 }
 
 /* ---------------- Hava debisi (Testo 410i) ---------------- */
-const newPoint = () => ({ id: uid(), name: (_('Ölçüm noktası ', 'Measuring point ')) + (T.air.points.length + 1), target: '', shape: 'rect', w: null, h: null, d: null, k: 1, rd: [] });
+/*@TRAV@*/
+/* ---- TRAV: kanal kesitinde ölçüm noktaları (ASHRAE Handbook Fundamentals 2005 Bölüm 14 Şekil 7; ISO 3966:2020 11.1–11.2) ----
+   Dikdörtgen: log-Tchebycheff, her kenarda 5 / 6 / 7 hat (kenar < 750 mm / 750–900 mm / > 900 mm), en az 25 nokta.
+   Dairesel: log-linear, çap başına 6 (yarıçapta 3) veya 10 (yarıçapta 5) nokta, 2 dik ya da 3 çap.
+   Debi: noktaların aritmetik ortalaması × kesit alanı. Nokta belirsizliği: Tip A = okumaların std sapması,
+   Tip B = 410i doğruluğu (0,2 m/s + %2 okuma) / √3, U = 2·√(A²+B²); ortalama hız: U = √ΣU_i² / N. (tools/trav.js — test.html ve tmm.html'de aynı) */
+const TRAV = (() => {
+  const LOGT = { 5: [0.074, 0.288, 0.500, 0.712, 0.926], 6: [0.061, 0.235, 0.437, 0.563, 0.765, 0.939], 7: [0.053, 0.203, 0.366, 0.500, 0.634, 0.797, 0.947] };
+  const LOGL = { 6: [0.032, 0.135, 0.321, 0.679, 0.865, 0.968], 10: [0.019, 0.077, 0.153, 0.217, 0.361, 0.639, 0.783, 0.847, 0.923, 0.981] };
+  const nLines = mm => mm > 900 ? 7 : mm >= 750 ? 6 : 5;
+  const ROWS = 'ABCDEFG';
+  /** p: {shape, w, h, d (mm), dia, ppd} → [{n, x, y, k}] x,y 0..1 (sol üstten), sıra: yılan gibi (probu en az gezdiren) */
+  function grid(p) {
+    if (p.shape === 'round') { if (!(p.d > 0)) return [];
+      const ppd = LOGL[p.ppd] ? p.ppd : 6, nd = p.dia === 3 ? 3 : 2, out = [];
+      for (let k = 0; k < nd; k++) { const a = Math.PI * k / nd, pos = k % 2 ? LOGL[ppd].slice().reverse() : LOGL[ppd];
+        pos.forEach((y, j) => { const r = y - 0.5, x0 = 0.5 + r * Math.cos(a), y0 = 0.5 - r * Math.sin(a), L = Math.hypot(x0 - 0.5, y0 - 0.5) || 1; out.push({ n: 'D' + (k + 1) + '-' + (k % 2 ? ppd - j : j + 1), x: x0, y: y0, k, wall: [0.5 + 0.5 * (x0 - 0.5) / L, 0.5 + 0.5 * (y0 - 0.5) / L] }); }); }
+      return out; }
+    if (!(p.w > 0 && p.h > 0)) return [];
+    const X = LOGT[nLines(p.w)], Y = LOGT[nLines(p.h)], out = [];
+    Y.forEach((y, r) => { const cols = r % 2 ? X.map((x, c) => [x, c]).reverse() : X.map((x, c) => [x, c]); cols.forEach(([x, c]) => out.push({ n: ROWS[r] + (c + 1), x, y, k: c, wall: [x, 0] })); });
+    return out;
+  }
+  const sd = a => { if (a.length < 2) return 0; const m = a.reduce((x, y) => x + y, 0) / a.length; return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / (a.length - 1)); };
+  const acc = v => 0.2 + 0.02 * Math.abs(v);    // testo 410i hız doğruluğu
+  /** p.rd [{v, pt}] → nokta istatistikleri ve ortalama hız */
+  function calc(p, G) {
+    G = G || grid(p); const nPer = p.nPer > 0 ? p.nPer : 10;
+    const P = G.map(g => { const v = (p.rd || []).filter(x => x.pt === g.n && isFinite(x.v)).map(x => +x.v); const m = v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+      const A = sd(v), B = m != null ? acc(m) / Math.sqrt(3) : null, u = B != null ? Math.sqrt(A * A + B * B) : null;
+      return Object.assign({}, g, { v, c: v.length, m, A, B, U: u != null ? 2 * u : null, done: v.length >= nPer }); });
+    const M = P.filter(x => x.m != null), N = M.length, avg = N ? M.reduce((a, b) => a + b.m, 0) / N : null, U = N ? Math.sqrt(M.reduce((a, b) => a + b.U * b.U, 0)) / N : null;
+    return { P, N, total: G.length, nPer, avg, U, complete: N === G.length && P.every(x => x.done), next: (P.find(x => !x.done) || {}).n || null };
+  }
+  /** kesit + noktalar + 410i (animasyonlu) SVG; R = calc sonucu, cur = ölçülen nokta, W genişlik px */
+  function svg(p, R, cur, W) {
+    W = W || 420; const rnd = p.shape === 'round', ar = rnd ? 1 : Math.max(0.3, Math.min(2.5, p.h / p.w)), pad = 34, iw = W - 2 * pad, ih = rnd ? iw : Math.min(iw * ar, 520), H = ih + 2 * pad + 18;
+    const X = x => pad + x * iw, Y = y => pad + y * ih, c = R.P.find(x => x.n === cur) || null;
+    let s = `<svg class="trav" viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px;display:block;font-family:Arial,Helvetica,sans-serif" role="img" aria-label="Kanal kesiti ve ölçüm noktaları">`;
+    s += rnd ? `<circle cx="${X(.5)}" cy="${Y(.5)}" r="${iw / 2}" fill="#eaf2fb" stroke="#33465a" stroke-width="3"/>` : `<rect x="${pad}" y="${pad}" width="${iw}" height="${ih}" fill="#eaf2fb" stroke="#33465a" stroke-width="3"/>`;
+    if (rnd) { const nd = p.dia === 3 ? 3 : 2; for (let k = 0; k < nd; k++) { const a = Math.PI * k / nd; s += `<line x1="${X(.5 - .5 * Math.cos(a))}" y1="${Y(.5 + .5 * Math.sin(a))}" x2="${X(.5 + .5 * Math.cos(a))}" y2="${Y(.5 - .5 * Math.sin(a))}" stroke="#9fb4c8" stroke-dasharray="4 4"/>`; } }
+    else { [...new Set(R.P.map(q => q.x))].forEach(x => s += `<line x1="${X(x)}" y1="${pad}" x2="${X(x)}" y2="${pad + ih}" stroke="#9fb4c8" stroke-dasharray="4 4"/><rect x="${X(x) - 4}" y="${pad - 6}" width="8" height="6" fill="#33465a"/>`);
+      [...new Set(R.P.map(q => q.y))].forEach(y => s += `<line x1="${pad}" y1="${Y(y)}" x2="${pad + iw}" y2="${Y(y)}" stroke="#c9d6e3" stroke-dasharray="2 5"/>`); }
+    if (c) { const wx = X(c.wall[0]), wy = Y(c.wall[1]), px = X(c.x), py = Y(c.y), dx = px - wx, dy = py - wy, L = Math.hypot(dx, dy) || 1, ex = wx - dx / L * 26, ey = wy - dy / L * 26;
+      s += `<g class="probe" style="transition:transform .9s ease"><line x1="${ex}" y1="${ey}" x2="${px}" y2="${py}" stroke="#555" stroke-width="4" stroke-linecap="round"><animate attributeName="x1" from="${ex - dx / L * 40}" to="${ex}" dur=".9s" fill="freeze"/><animate attributeName="y1" from="${ey - dy / L * 40}" to="${ey}" dur=".9s" fill="freeze"/></line>
+        <rect x="${ex - 9}" y="${ey - 9}" width="18" height="18" rx="4" fill="#f28c00" stroke="#7a4a00"/>
+</g>`; }
+    for (const q of R.P) { const on = q.n === cur, col = q.done ? '#1a8f5c' : q.c ? '#c98500' : '#ffffff';
+      s += `<g data-tp="${q.n}" style="cursor:pointer"><circle cx="${X(q.x)}" cy="${Y(q.y)}" r="${on ? 11 : 9}" fill="${col}" stroke="${on ? '#c8372d' : '#33465a'}" stroke-width="${on ? 3 : 1.5}">${on ? '<animate attributeName="r" values="9;13;9" dur="1.2s" repeatCount="indefinite"/>' : ''}</circle>
+        <text x="${X(q.x)}" y="${Y(q.y) - 13}" text-anchor="middle" font-size="10" font-weight="700" fill="#17202a" style="paint-order:stroke;stroke:#eaf2fb;stroke-width:3px">${q.n}</text>${q.c ? `<text x="${X(q.x)}" y="${Y(q.y) + 3.5}" text-anchor="middle" font-size="8.5" font-weight="700" fill="${q.done ? '#fff' : '#17202a'}">${q.c}</text>` : ''}</g>`; }
+    if (c) { const px = X(c.x), py = Y(c.y);
+      s += `<g transform="translate(${px} ${py})"><circle r="9" fill="none" stroke="#f28c00" stroke-width="3"/><g><line x1="-7" y1="0" x2="7" y2="0" stroke="#7a4a00" stroke-width="2"/><line x1="0" y1="-7" x2="0" y2="7" stroke="#7a4a00" stroke-width="2"/><animateTransform attributeName="transform" type="rotate" from="0" to="360" dur=".6s" repeatCount="indefinite"/></g></g>`; }
+    s += `<text x="${W / 2}" y="${H - 6}" text-anchor="middle" font-size="11" fill="#5d6b78">${rnd ? 'Ø ' + p.d + ' mm · ' + (p.dia === 3 ? 3 : 2) + ' çap × ' + (LOGL[p.ppd] ? p.ppd : 6) + ' nokta (log-linear)' : p.w + ' × ' + p.h + ' mm · ' + R.total + ' nokta (log-Tchebycheff)'}</text>`;
+    return s + '</svg>';
+  }
+  /** yalnız sayıları/renkleri günceller (animasyon baştan başlamasın) */
+  function patch(el, R) { for (const q of R.P) { const g = el.querySelector(`g[data-tp="${q.n}"]`); if (!g) continue; const ci = g.querySelector('circle'); ci.setAttribute('fill', q.done ? '#1a8f5c' : q.c ? '#c98500' : '#ffffff');
+      let t = g.querySelectorAll('text')[1]; if (q.c) { if (!t) { t = document.createElementNS('http://www.w3.org/2000/svg', 'text'); t.setAttribute('text-anchor', 'middle'); t.setAttribute('font-size', '8.5'); t.setAttribute('font-weight', '700'); t.setAttribute('x', ci.getAttribute('cx')); t.setAttribute('y', +ci.getAttribute('cy') + 3.5); g.appendChild(t); } t.textContent = q.c; t.setAttribute('fill', q.done ? '#fff' : '#17202a'); } else if (t) t.remove(); } }
+  return { grid, calc, svg, patch, LOGT, LOGL, nLines, acc };
+})();
+/*@/TRAV@*/
+const newPoint = () => ({ id: uid(), name: (_('Ölçüm noktası ', 'Measuring point ')) + (T.air.points.length + 1), target: '', shape: 'rect', w: null, h: null, d: null, k: 1, rd: [], tm: 'std', nPer: 10, dia: 2, ppd: 6, cur: '' });
+const isStd = p => p.tm === 'std';
+function travR(p) { return TRAV.calc(p); }
+function travCur(p, R) { R = R || travR(p); if (!p.cur || !R.P.some(x => x.n === p.cur)) p.cur = R.next || (R.P[0] && R.P[0].n) || ''; return p.cur; }
 function pointArea(p) { if (p.shape === 'round') return isNum(p.d) && p.d > 0 ? Math.PI * p.d * p.d / 4 / 1e6 : null; return (isNum(p.w) && isNum(p.h) && p.w > 0 && p.h > 0) ? p.w * p.h / 1e6 : null; }
 function pointCalc(p) {
+  if (isStd(p)) { const R = travR(p), A = pointArea(p), k = isNum(p.k) && p.k > 0 ? p.k : 1, ms = R.P.filter(x => x.m != null).map(x => x.m);
+    return { n: p.rd.length, A, avg: R.avg, min: ms.length ? Math.min(...ms) : null, max: ms.length ? Math.max(...ms) : null, flow: R.avg != null && A ? R.avg * k * A * 3600 : null, k, R, Uv: R.U, Uf: R.U != null && A ? R.U * k * A * 3600 : null }; }
   const v = p.rd.map(x => x.v).filter(isNum), A = pointArea(p), k = isNum(p.k) && p.k > 0 ? p.k : 1;
   const avg = v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
   return { n: v.length, A, avg, min: v.length ? Math.min(...v) : null, max: v.length ? Math.max(...v) : null, flow: (avg != null && A) ? avg * k * A * 3600 : null, k };
@@ -4841,6 +4907,9 @@ RENDER.airflow = () => {
         <label class="l">${_('Kesit', 'Section')}</label><select data-b="${base}.shape" data-re="airflow"><option value="rect">${_('Dikdörtgen', 'Rectangular')}</option><option value="round">${_('Dairesel', 'Round')}</option></select>
         ${p.shape === 'round' ? `<label class="l">${_('Çap', 'Diameter')}</label><div class="inl">${numIn(base + '.d', 'len')}${uLab('len')}</div>`
           : `<label class="l">${_('Genişlik × yükseklik', 'Width × height')}</label><div class="inl">${numIn(base + '.w', 'len')} × ${numIn(base + '.h', 'len')}${uLab('len')}</div>`}
+        <label class="l">${_('Ölçüm yöntemi', 'Method')}</label><select data-b="${base}.tm" data-re="airflow"><option value="std">${_('Standart noktalar (ASHRAE / ISO 3966)', 'Standard points (ASHRAE / ISO 3966)')}</option><option value="free">${_('Serbest gezdirme', 'Free traverse')}</option></select>
+        ${isStd(p) ? `<label class="l">${_('Nokta başına okuma', 'Readings per point')}</label><div class="inl"><input class="num" data-b="${base}.nPer" data-t="int" data-re="airflow"><span class="u">${_('410i saniyede bir okur', '410i reads once a second')}</span></div>` : ''}
+        ${isStd(p) && p.shape === 'round' ? `<label class="l">${_('Çap / nokta', 'Diameters / points')}</label><div class="inl"><select data-b="${base}.dia" data-t="int" data-re="airflow"><option value="2">${_('2 dik çap', '2 perpendicular')}</option><option value="3">${_('3 çap', '3 diameters')}</option></select><select data-b="${base}.ppd" data-t="int" data-re="airflow"><option value="6">${_('çapta 6 nokta', '6 per diameter')}</option><option value="10">${_('çapta 10 nokta', '10 per diameter')}</option></select></div>` : ''}
         <label class="l">${_('Düzeltme katsayısı', 'Correction factor')}</label><div class="inl"><input class="num" data-b="${base}.k" data-t="num"><span class="u">${_('menfez/ızgara için (ops.), varsayılan 1', 'for grilles (opt.), default 1')}</span></div>
         <label class="l">${_('410i ölçümü', '410i measurement')}</label><div class="inl"><button class="${airActive === p.id ? 'primary' : ''}" data-meas="${p.id}">${airActive === p.id ? _('■ Ölçümü durdur', '■ Stop measuring') : _('▶ 410i ile ölç', '▶ Measure with 410i')}</button>
           <span class="u">${_('Probu kesitte gezdirin; her saniye okuma eklenir, ortalama ve debi canlı hesaplanır.', 'Traverse the probe across the section; a reading is added every second and the average and flow update live.')}</span></div>
@@ -4848,29 +4917,52 @@ RENDER.airflow = () => {
           <button class="small" data-add="${p.id}">${_('Ekle', 'Add')}</button></div>
         <div class="h">${_('Birden fazla değeri boşluk veya ; ile ayırarak yapıştırabilirsiniz.', 'You can paste several values separated by spaces or ;')}</div>
       </div><div>
-        <div class="rd" data-rd="${p.id}"></div>
+        ${isStd(p) ? `<div data-tsvg="${p.id}"></div><div class="u" data-tprog="${p.id}" style="margin:6px 0"></div>` : `<div class="rd" data-rd="${p.id}"></div>`}
         <div class="flow-res" data-res="${p.id}"></div>
-      </div></div></div>`;
+      </div></div>${isStd(p) ? `<div data-ttab="${p.id}" style="margin-top:10px;overflow-x:auto"></div><div class="u" style="margin-top:4px">${_('Noktalar ASHRAE Handbook Fundamentals (Bölüm 14, Şekil 7) ve ISO 3966:2020 log-Tchebycheff (dikdörtgen) / log-linear (dairesel) kuralıyla yerleştirilir; debi, noktaların aritmetik ortalaması × kesit alanıdır. U (k=2): Tip A okumaların std sapması, Tip B 410i doğruluğu (0,2 m/s + %2) / √3. Bir noktaya tıklayarak o noktayı (yeniden) ölçebilirsiniz.', 'Points are placed by the ASHRAE Handbook Fundamentals (Ch. 14, Fig. 7) and ISO 3966:2020 log-Tchebycheff (rectangular) / log-linear (round) rules; flow = arithmetic mean of the points × section area. U (k=2): Type A std. deviation of readings, Type B 410i accuracy (0.2 m/s + 2 %) / √3. Click a point to (re)measure it.')}</div>` : ''}</div>`;
   });
   $('tab-airflow').innerHTML = h;
   bindInputs($('tab-airflow'), () => { applyTargets(); updateAirflow(); });
   $('addPt').onclick = () => { T.air.points.push(newPoint()); touch(); RENDER.airflow(); };
   $('airRep').onclick = () => openAirReport();
   $$('[data-del]', $('tab-airflow')).forEach(b => b.onclick = () => { if (!confirm(_('Ölçüm noktası silinsin mi?', 'Delete measuring point?'))) return; T.air.points = T.air.points.filter(p => p.id !== b.dataset.del); touch(); RENDER.airflow(); });
-  const addVals = (pid, txt) => { const p = T.air.points.find(x => x.id === pid); const vals = String(txt).split(/[\s;]+/).map(s => parseIn(s, 'v')).filter(v => v != null && v >= 0); vals.forEach(v => p.rd.push({ t: Date.now(), v, src: 'man' })); if (vals.length) { applyTargets(); touch(); updateAirflow(); } return vals.length; };
+  const addVals = (pid, txt) => { const p = T.air.points.find(x => x.id === pid); const vals = String(txt).split(/[\s;]+/).map(s => parseIn(s, 'v')).filter(v => v != null && v >= 0); vals.forEach(v => { const o = { t: Date.now(), v, src: 'man' }; if (isStd(p)) o.pt = travCur(p); p.rd.push(o); if (isStd(p)) { const R = travR(p), q = R.P.find(x => x.n === o.pt); if (q && q.done && R.next) p.cur = R.next; } }); if (vals.length) { applyTargets(); touch(); updateAirflow(); } return vals.length; };
   $$('[data-addv]').forEach(inp => inp.addEventListener('keydown', e => { if (e.key === 'Enter') { if (addVals(inp.dataset.addv, inp.value)) inp.value = ''; } }));
   $$('[data-add]').forEach(b => b.onclick = () => { const inp = document.querySelector(`[data-addv="${b.dataset.add}"]`); if (addVals(b.dataset.add, inp.value)) inp.value = ''; inp.focus(); });
   $$('[data-meas]').forEach(b => b.onclick = () => {
     if (airActive === b.dataset.meas) { airActive = null; touch(); RENDER.airflow(); return; }
+    { const p0 = T.air.points.find(x => x.id === b.dataset.meas); if (p0 && isStd(p0) && travR(p0).complete) { toast(_('Bütün noktalar ölçüldü. Yeniden ölçmek için bir noktayı seçip "Bu noktayı sıfırla"ya basın.', 'All points measured. To re-measure, select a point and press "Reset this point".')); return; } }
     if (!liveVelocity()) { toast(_('410i canlı verisi yok. Probun Smart App\'e bağlı ve programın tablete bağlı olduğundan emin olun.', 'No live 410i data. Make sure the probe is connected to Smart App and the program to the tablet.'), 'bad'); return; }
     airActive = b.dataset.meas; RENDER.airflow();
   });
   updateAirflow();
 };
+/** standart nokta ölçümü: kesit animasyonu, ilerleme, Excel gibi okuma tablosu, sonuç */
+function travUpdate(p, lv) {
+  const sv = document.querySelector(`[data-tsvg="${p.id}"]`), pr = document.querySelector(`[data-tprog="${p.id}"]`), tb = document.querySelector(`[data-ttab="${p.id}"]`), res = document.querySelector(`[data-res="${p.id}"]`); if (!sv) return;
+  const R = travR(p), cur = travCur(p, R), c = pointCalc(p), sig = [p.shape, p.w, p.h, p.d, p.dia, p.ppd, p.nPer, cur, airActive === p.id].join('|');
+  if (!R.P.length) { sv.innerHTML = `<div class="empty">${_('Kesit ölçülerini girin; ölçüm noktaları standarda göre çizilir.', 'Enter the section size; measuring points are drawn per the standard.')}</div>`; sv.dataset.sig = ''; }
+  else if (sv.dataset.sig !== sig) { sv.dataset.sig = sig; sv.innerHTML = TRAV.svg(p, R, cur, 440); sv.querySelectorAll('g[data-tp]').forEach(g => g.onclick = () => { p.cur = g.dataset.tp; touch(); updateAirflow(); }); }
+  else TRAV.patch(sv, R);
+  const q = R.P.find(x => x.n === cur);
+  if (pr) pr.innerHTML = R.P.length ? (R.complete ? `<b class="ok">✓ ${_('Bütün noktalar ölçüldü', 'All points measured')} (${R.total})</b>` : `<b>${esc(cur)}</b> ${_('noktası', 'point')}: ${q ? q.c : 0} / ${R.nPer} ${_('okuma', 'readings')} · ${_('tamamlanan nokta', 'points done')} ${R.P.filter(x => x.done).length} / ${R.total}${airActive === p.id ? ' · <b class="rej">● ' + _('ölçülüyor', 'measuring') + '</b>' : ''}`) + ` <button class="small" data-tclr="${p.id}">${_('Bu noktayı sıfırla', 'Reset this point')}</button>` : '';
+  if (tb && R.P.length) { const mx = Math.max(R.nPer, ...R.P.map(x => x.c)), sigT = R.P.map(x => x.c).join(',') + cur;
+    if (tb.dataset.sig !== sigT) { tb.dataset.sig = sigT;
+      tb.innerHTML = `<table class="grid small" style="min-width:${Math.max(600, R.P.length * 62)}px"><thead><tr><th>#</th>${R.P.map(x => `<th class="num" data-tph="${x.n}" style="cursor:pointer;${x.n === cur ? 'background:#fde8e6;color:#b3261e' : ''}">${x.n}</th>`).join('')}</tr></thead><tbody>`
+        + Array.from({ length: mx }, (_u, i) => `<tr><td class="u">${i + 1}</td>${R.P.map(x => `<td class="num">${x.v[i] != null ? fmt(x.v[i], 2) : ''}</td>`).join('')}</tr>`).join('')
+        + `<tr><th>${_('Ortalama', 'Mean')}</th>${R.P.map(x => `<td class="num"><b>${x.m != null ? fmt(x.m, 2) : ''}</b></td>`).join('')}</tr><tr><th>${_('Std sapma', 'Std dev')}</th>${R.P.map(x => `<td class="num">${x.c > 1 ? fmt(x.A, 3) : ''}</td>`).join('')}</tr><tr><th>U (k=2)</th>${R.P.map(x => `<td class="num">${x.U != null ? '±' + fmt(x.U, 2) : ''}</td>`).join('')}</tr></tbody></table>`;
+      tb.querySelectorAll('[data-tph]').forEach(th => th.onclick = () => { p.cur = th.dataset.tph; touch(); updateAirflow(); }); } }
+  document.querySelectorAll(`[data-tclr="${p.id}"]`).forEach(b => b.onclick = () => { p.rd = p.rd.filter(x => x.pt !== p.cur); applyTargets(); touch(); updateAirflow(); });
+  if (res) res.innerHTML = `<div class="kpi"><span class="lab">${_('Alan', 'Area')}</span><span class="val">${c.A ? fmt(c.A, 4) : '—'}<small>m²</small></span></div>
+    <div class="kpi"><span class="lab">${_('Ortalama hız', 'Average velocity')} (${R.N}/${R.total} ${_('nokta', 'pts')})</span><span class="val">${c.avg != null ? fmt(c.avg, 2) : '—'}<small>m/s</small></span><span class="sub">${c.Uv != null ? '± ' + fmt(c.Uv, 2) + ' m/s (k=2)' : ''}</span></div>
+    <div class="kpi cool big"><span class="lab">${_('Hava debisi', 'Air flow')}${R.complete || !R.N ? '' : ' · ' + _('eksik nokta var', 'incomplete')}</span><span class="val">${c.flow != null ? fmt(c.flow, 0) : '—'}<small>m³/h</small></span><span class="sub">${c.Uf != null && c.flow ? '± ' + fmt(c.Uf, 0) + ' m³/h (%' + fmt(c.Uf / c.flow * 100, 1) + ', k=2)' : ''}</span></div>
+    <div class="kpi"><span class="lab">${_('410i canlı', '410i live')}</span><span class="val">${lv ? fmt(lv.v, 2) : '—'}<small>m/s</small></span></div>`;
+}
 function updateAirflow() {
   const lv = liveVelocity(); if ($('v410')) $('v410').textContent = lv ? fu(lv.v, 'v') : _('bağlı değil', 'not connected');
   if (curTab !== 'airflow') return;
   for (const p of T.air.points) {
+    if (isStd(p)) { travUpdate(p, lv); continue; }
     const rd = document.querySelector(`[data-rd="${p.id}"]`), res = document.querySelector(`[data-res="${p.id}"]`); if (!rd) continue;
     const rdh = p.rd.length ? (p.rd.length > 40 ? `<span class="u">… ${p.rd.length - 40} ${_('okuma daha', 'more readings')}</span>` : '') + p.rd.map((x, k) => ({ x, k })).slice(-40).map(({ x, k }) => `<span class="r" title="${hms(x.t)}${x.src === '410i' ? ' · 410i' : ''}">${k + 1}. ${esc(fv(x.v, 'v'))}<button data-rm="${p.id}:${k}" aria-label="sil">×</button></span>`).join('') + ` <button class="small ghost" data-clr="${p.id}">${_('Tümünü temizle', 'Clear all')}</button>` : `<span class="u">${_('Henüz okuma yok', 'No readings yet')}</span>`;
     if (rd.dataset.h !== rdh) { rd.dataset.h = rdh; rd.innerHTML = rdh; }
@@ -6007,7 +6099,13 @@ function openAirReport() {
         b += `<h2>${esc(p.name)}</h2><table class="kv"><tr><th>${_('Kesit', 'Section')}</th><td>${p.shape === 'round' ? _('Dairesel', 'Round') + ' Ø ' + fu(p.d, 'len') : _('Dikdörtgen', 'Rectangular') + ' ' + fv(p.w, 'len') + ' × ' + fu(p.h, 'len')}</td><th>${_('Alan', 'Area')}</th><td>${fmt(c.A, 4)} m²</td></tr>
           <tr><th>${_('Okuma sayısı', 'Readings')}</th><td>${c.n}</td><th>${_('Düzeltme katsayısı', 'Correction factor')}</th><td>${fmt(c.k, 2)}</td></tr>
           <tr><th>${_('Ortalama hız', 'Average velocity')}</th><td><b>${fu(c.avg, 'v')}</b> (min ${fv(c.min, 'v')} · ${_('maks', 'max')} ${fv(c.max, 'v')})</td><th>${_('Hava debisi', 'Air flow')}</th><td><b>${fu(c.flow, 'Va')}</b>${c.flow != null ? ' · ' + fmt(c.flow, 0) + ' m³/h · ' + fmt(c.flow * 0.588578, 0) + ' CFM' : ''}</td></tr></table>`;
-        b += barChart(p.rd.map(x => toU(x.v, 'v')), unitOf('v'));
+        if (isStd(p) && c.R && c.R.P.length) { const R = c.R;
+          b += `<table class="kv"><tr><th>${_('Yöntem', 'Method')}</th><td colspan="3">${p.shape === 'round' ? _('ISO 3966 / ASHRAE log-linear', 'ISO 3966 / ASHRAE log-linear') + ' · ' + (p.dia === 3 ? 3 : 2) + ' ' + _('çap', 'diameters') + ' × ' + (p.ppd === 10 ? 10 : 6) : _('ISO 3966 / ASHRAE log-Tchebycheff', 'ISO 3966 / ASHRAE log-Tchebycheff')} · ${R.total} ${_('nokta', 'points')} · ${_('nokta başına', 'per point')} ${R.nPer} ${_('okuma', 'readings')}</td></tr>
+            <tr><th>${_('Ortalama hız', 'Average velocity')}</th><td><b>${fmt(c.avg, 2)} ± ${fmt(c.Uv, 2)} m/s</b> (k=2)</td><th>${_('Hava debisi', 'Air flow')}</th><td><b>${fmt(c.flow, 0)} ± ${fmt(c.Uf, 0)} m³/h</b> (%${fmt(c.Uf / c.flow * 100, 1)}, k=2)${R.complete ? '' : ' · <b class="rej">' + _('eksik nokta', 'incomplete') + '</b>'}</td></tr></table>`;
+          b += `<div style="max-width:420px;margin:8px 0">${TRAV.svg(p, R, '', 420)}</div>`;
+          b += `<table class="t small"><thead><tr><th>${_('Nokta', 'Point')}</th><th>x/W</th><th>y/H</th><th class="n">${_('Okuma', 'Readings')}</th><th class="n">${_('Ortalama', 'Mean')} (m/s)</th><th class="n">${_('Std sapma', 'Std dev')}</th><th class="n">Tip B</th><th class="n">U (k=2)</th></tr></thead><tbody>${R.P.map(x => `<tr><td>${x.n}</td><td>${fmt(x.x, 3)}</td><td>${fmt(x.y, 3)}</td><td class="n">${x.c}</td><td class="n">${x.m != null ? fmt(x.m, 2) : '—'}</td><td class="n">${x.c > 1 ? fmt(x.A, 3) : '—'}</td><td class="n">${x.B != null ? fmt(x.B, 3) : '—'}</td><td class="n">${x.U != null ? '±' + fmt(x.U, 2) : '—'}</td></tr>`).join('')}</tbody></table>`;
+          b += `<div class="rf">${_('Noktalar: ASHRAE Handbook Fundamentals Bölüm 14 Şekil 7, ISO 3966:2020 (11.1 log-linear, 11.2 log-Chebyshev). Ortalama hız = noktaların aritmetik ortalaması; nokta U = 2·√(s² + (a/√3)²), a = 0,2 m/s + %2 okuma (testo 410i); ortalama hızın U = √ΣU² / N. Kesit ölçü belirsizliği dahil değildir.', 'Points: ASHRAE Handbook Fundamentals Ch. 14 Fig. 7, ISO 3966:2020 (11.1 log-linear, 11.2 log-Chebyshev). Average velocity = arithmetic mean of the points; point U = 2·√(s² + (a/√3)²), a = 0.2 m/s + 2 % of reading (testo 410i); U of the average = √ΣU² / N. Uncertainty of the section dimensions is not included.')}</div>`;
+        } else b += barChart(p.rd.map(x => toU(x.v, 'v')), unitOf('v'));
         b += `<table class="t small"><thead><tr><th>#</th><th>${_('Saat', 'Time')}</th><th class="n">${_('Hız', 'Velocity')} (${esc(unitOf('v'))})</th><th>${_('Kaynak', 'Source')}</th></tr></thead><tbody>${p.rd.map((x, k) => `<tr><td>${k + 1}</td><td>${dt(x.t)}</td><td class="n">${fv(x.v, 'v')}</td><td>${x.src === '410i' ? 'Testo 410i' : _('elle', 'manual')}</td></tr>`).join('')}</tbody></table>`;
       }
       b += `<div class="rf">${_('Debi = ortalama hava hızı × kesit alanı × düzeltme katsayısı × 3600. Ölçüm cihazı: Testo 410i.', 'Flow = average air velocity × section area × correction factor × 3600. Instrument: Testo 410i.')}</div>` + signBlock() + `<div class="foot">${esc(COMPANY)} · ${esc(L(APP_NAME))}</div>`;
@@ -6516,7 +6614,14 @@ function onSample() {
   if (!airActive) return;
   const p = T.air.points.find(x => x.id === airActive), lv = liveVelocity();
   if (!p) { airActive = null; return; }
-  if (lv) { p.rd.push({ t: Date.now(), v: lv.v, src: '410i' }); applyTargets(); touch(); }
+  if (!lv) return;
+  if (isStd(p)) { const R0 = travR(p), cur = travCur(p, R0); if (!cur) { airActive = null; return; }
+    p.rd.push({ t: Date.now(), v: lv.v, src: '410i', pt: cur });
+    const R = travR(p), q = R.P.find(x => x.n === cur);
+    if (q && q.done) { if (R.next) { p.cur = R.next; toast(_('✓ ' + cur + ' tamam → ' + R.next + ' noktasına geçin', '✓ ' + cur + ' done → move to ' + R.next)); }
+      else { airActive = null; toast(_('✓ Bütün noktalar ölçüldü', '✓ All points measured'), 'ok'); if (curTab === 'airflow') setTimeout(() => RENDER.airflow(), 50); try { saveTestNow(); } catch (e) {} } }
+    applyTargets(); touch(); return; }
+  p.rd.push({ t: Date.now(), v: lv.v, src: '410i' }); applyTargets(); touch();
 }
 function onTick(calcs) {
   updateRecInfo();
@@ -6690,7 +6795,9 @@ function tmPublish(force) {
   if (!TMH || !T || (typeof WATCH !== 'undefined' && WATCH) || Date.now() - tmWatchAt > 30000) return;
   if (!force && Date.now() - tmPubAt < 2500) return;
   const lv = liveVelocity();
-  const pts = (T.air.points || []).map(p => { const c = pointCalc(p); return { id: p.id, name: p.name || '', n: c.n, avg: c.avg, flow: c.flow, A: c.A, active: airActive === p.id }; });
+  const pts = (T.air.points || []).map(p => { const c = pointCalc(p), o = { id: p.id, name: p.name || '', n: c.n, avg: c.avg, flow: c.flow, A: c.A, active: airActive === p.id };
+    if (isStd(p)) { const R = c.R; Object.assign(o, { tm: 'std', shape: p.shape, w: p.w, h: p.h, d: p.d, dia: p.dia, ppd: p.ppd, nPer: R.nPer, cur: travCur(p, R), Uv: c.Uv, Uf: c.Uf, complete: R.complete, pts: R.P.map(x => [x.n, x.c, x.m != null ? +x.m.toFixed(2) : null, x.U != null ? +x.U.toFixed(2) : null]) }); }
+    return o; });
   const v = { by: (ME() && ME().name) || '', testId: T.id, serial: T.info.serial || '', project: T.info.project || '', device: T.info.deviceName || T.info.modelText || T.info.model || '', customer: T.info.customer || '',
     v410: lv ? lv.v : null, vu: 'm/s', fu: 'm³/h', air: pts };
   const h = JSON.stringify(v); if (!force && h === tmLast && Date.now() - tmPubAt < 8000) return;
@@ -6709,10 +6816,12 @@ async function tmCmd(k, c) {
   try {
     if (!T || T.id !== c.testId) { ok = false; msg = _('Bilgisayarda başka bir test açık', 'Another test is open on the PC'); }
     else if (testLocked(T)) { ok = false; msg = _('Test kilitli', 'Test is locked'); }
-    else if (c.act === 'start') { const p = T.air.points.find(x => x.id === c.pid); if (!p) { ok = false; msg = _('Ölçüm noktası yok', 'No such point'); } else if (!liveVelocity()) { ok = false; msg = _('410i canlı verisi yok', 'No live 410i data'); } else { airActive = p.id; msg = (p.name || '') + ': ' + _('ölçüm başladı', 'measuring'); } }
+    else if (c.act === 'start') { const p = T.air.points.find(x => x.id === c.pid); if (!p) { ok = false; msg = _('Ölçüm noktası yok', 'No such point'); } else if (isStd(p) && travR(p).complete) { ok = false; msg = _('Bütün noktalar ölçüldü; önce bir noktayı sıfırlayın', 'All points measured; reset a point first'); } else if (!liveVelocity()) { ok = false; msg = _('410i canlı verisi yok', 'No live 410i data'); } else { airActive = p.id; msg = (p.name || '') + ': ' + _('ölçüm başladı', 'measuring'); } }
     else if (c.act === 'stop') { airActive = null; touch(); msg = _('Ölçüm durdu', 'Stopped'); }
-    else if (c.act === 'clear') { const p = T.air.points.find(x => x.id === c.pid); if (p) { p.rd = []; applyTargets(); touch(); msg = _('Okumalar silindi', 'Readings cleared'); } }
-    else if (c.act === 'addpt') { const p = newPoint(); Object.assign(p, { name: c.data.name || p.name, shape: c.data.shape || 'rect' }); if (c.data.w) p.w = +c.data.w; if (c.data.h) p.h = +c.data.h; if (c.data.d) p.d = +c.data.d; T.air.points.push(p); touch(); msg = _('Ölçüm noktası eklendi', 'Point added'); }
+    else if (c.act === 'clear') { const p = T.air.points.find(x => x.id === c.pid); if (p) { p.rd = []; p.cur = ''; applyTargets(); touch(); msg = _('Okumalar silindi', 'Readings cleared'); } }
+    else if (c.act === 'setpt') { const p = T.air.points.find(x => x.id === c.pid); if (p) { p.cur = c.pt; touch(); msg = c.pt + ': ' + _('seçildi', 'selected'); } }
+    else if (c.act === 'clrpt') { const p = T.air.points.find(x => x.id === c.pid); if (p) { p.rd = p.rd.filter(x => x.pt !== c.pt); p.cur = c.pt; applyTargets(); touch(); msg = c.pt + ': ' + _('okumalar silindi', 'readings cleared'); } }
+    else if (c.act === 'addpt') { const p = newPoint(); Object.assign(p, { name: c.data.name || p.name, shape: c.data.shape || 'rect' }); if (c.data.nPer) p.nPer = +c.data.nPer; if (c.data.dia) p.dia = +c.data.dia; if (c.data.w) p.w = +c.data.w; if (c.data.h) p.h = +c.data.h; if (c.data.d) p.d = +c.data.d; T.air.points.push(p); touch(); msg = _('Ölçüm noktası eklendi', 'Point added'); }
     else { ok = false; msg = '?'; }
     if (ok && c.act !== 'start') await saveTestNow();
     if (typeof RENDER[curTab] === 'function' && curTab === 'airflow') RENDER[curTab]();

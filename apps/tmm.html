@@ -35,6 +35,67 @@ button:disabled{opacity:.5}
 <script>
 'use strict';
 const HUB = (() => { try { return parent !== window && parent.TMSHUB ? parent.TMSHUB : null; } catch (e) { return null; } })();
+/*@TRAV@*/
+/* ---- TRAV: kanal kesitinde ölçüm noktaları (ASHRAE Handbook Fundamentals 2005 Bölüm 14 Şekil 7; ISO 3966:2020 11.1–11.2) ----
+   Dikdörtgen: log-Tchebycheff, her kenarda 5 / 6 / 7 hat (kenar < 750 mm / 750–900 mm / > 900 mm), en az 25 nokta.
+   Dairesel: log-linear, çap başına 6 (yarıçapta 3) veya 10 (yarıçapta 5) nokta, 2 dik ya da 3 çap.
+   Debi: noktaların aritmetik ortalaması × kesit alanı. Nokta belirsizliği: Tip A = okumaların std sapması,
+   Tip B = 410i doğruluğu (0,2 m/s + %2 okuma) / √3, U = 2·√(A²+B²); ortalama hız: U = √ΣU_i² / N. (tools/trav.js — test.html ve tmm.html'de aynı) */
+const TRAV = (() => {
+  const LOGT = { 5: [0.074, 0.288, 0.500, 0.712, 0.926], 6: [0.061, 0.235, 0.437, 0.563, 0.765, 0.939], 7: [0.053, 0.203, 0.366, 0.500, 0.634, 0.797, 0.947] };
+  const LOGL = { 6: [0.032, 0.135, 0.321, 0.679, 0.865, 0.968], 10: [0.019, 0.077, 0.153, 0.217, 0.361, 0.639, 0.783, 0.847, 0.923, 0.981] };
+  const nLines = mm => mm > 900 ? 7 : mm >= 750 ? 6 : 5;
+  const ROWS = 'ABCDEFG';
+  /** p: {shape, w, h, d (mm), dia, ppd} → [{n, x, y, k}] x,y 0..1 (sol üstten), sıra: yılan gibi (probu en az gezdiren) */
+  function grid(p) {
+    if (p.shape === 'round') { if (!(p.d > 0)) return [];
+      const ppd = LOGL[p.ppd] ? p.ppd : 6, nd = p.dia === 3 ? 3 : 2, out = [];
+      for (let k = 0; k < nd; k++) { const a = Math.PI * k / nd, pos = k % 2 ? LOGL[ppd].slice().reverse() : LOGL[ppd];
+        pos.forEach((y, j) => { const r = y - 0.5, x0 = 0.5 + r * Math.cos(a), y0 = 0.5 - r * Math.sin(a), L = Math.hypot(x0 - 0.5, y0 - 0.5) || 1; out.push({ n: 'D' + (k + 1) + '-' + (k % 2 ? ppd - j : j + 1), x: x0, y: y0, k, wall: [0.5 + 0.5 * (x0 - 0.5) / L, 0.5 + 0.5 * (y0 - 0.5) / L] }); }); }
+      return out; }
+    if (!(p.w > 0 && p.h > 0)) return [];
+    const X = LOGT[nLines(p.w)], Y = LOGT[nLines(p.h)], out = [];
+    Y.forEach((y, r) => { const cols = r % 2 ? X.map((x, c) => [x, c]).reverse() : X.map((x, c) => [x, c]); cols.forEach(([x, c]) => out.push({ n: ROWS[r] + (c + 1), x, y, k: c, wall: [x, 0] })); });
+    return out;
+  }
+  const sd = a => { if (a.length < 2) return 0; const m = a.reduce((x, y) => x + y, 0) / a.length; return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / (a.length - 1)); };
+  const acc = v => 0.2 + 0.02 * Math.abs(v);    // testo 410i hız doğruluğu
+  /** p.rd [{v, pt}] → nokta istatistikleri ve ortalama hız */
+  function calc(p, G) {
+    G = G || grid(p); const nPer = p.nPer > 0 ? p.nPer : 10;
+    const P = G.map(g => { const v = (p.rd || []).filter(x => x.pt === g.n && isFinite(x.v)).map(x => +x.v); const m = v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+      const A = sd(v), B = m != null ? acc(m) / Math.sqrt(3) : null, u = B != null ? Math.sqrt(A * A + B * B) : null;
+      return Object.assign({}, g, { v, c: v.length, m, A, B, U: u != null ? 2 * u : null, done: v.length >= nPer }); });
+    const M = P.filter(x => x.m != null), N = M.length, avg = N ? M.reduce((a, b) => a + b.m, 0) / N : null, U = N ? Math.sqrt(M.reduce((a, b) => a + b.U * b.U, 0)) / N : null;
+    return { P, N, total: G.length, nPer, avg, U, complete: N === G.length && P.every(x => x.done), next: (P.find(x => !x.done) || {}).n || null };
+  }
+  /** kesit + noktalar + 410i (animasyonlu) SVG; R = calc sonucu, cur = ölçülen nokta, W genişlik px */
+  function svg(p, R, cur, W) {
+    W = W || 420; const rnd = p.shape === 'round', ar = rnd ? 1 : Math.max(0.3, Math.min(2.5, p.h / p.w)), pad = 34, iw = W - 2 * pad, ih = rnd ? iw : Math.min(iw * ar, 520), H = ih + 2 * pad + 18;
+    const X = x => pad + x * iw, Y = y => pad + y * ih, c = R.P.find(x => x.n === cur) || null;
+    let s = `<svg class="trav" viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px;display:block;font-family:Arial,Helvetica,sans-serif" role="img" aria-label="Kanal kesiti ve ölçüm noktaları">`;
+    s += rnd ? `<circle cx="${X(.5)}" cy="${Y(.5)}" r="${iw / 2}" fill="#eaf2fb" stroke="#33465a" stroke-width="3"/>` : `<rect x="${pad}" y="${pad}" width="${iw}" height="${ih}" fill="#eaf2fb" stroke="#33465a" stroke-width="3"/>`;
+    if (rnd) { const nd = p.dia === 3 ? 3 : 2; for (let k = 0; k < nd; k++) { const a = Math.PI * k / nd; s += `<line x1="${X(.5 - .5 * Math.cos(a))}" y1="${Y(.5 + .5 * Math.sin(a))}" x2="${X(.5 + .5 * Math.cos(a))}" y2="${Y(.5 - .5 * Math.sin(a))}" stroke="#9fb4c8" stroke-dasharray="4 4"/>`; } }
+    else { [...new Set(R.P.map(q => q.x))].forEach(x => s += `<line x1="${X(x)}" y1="${pad}" x2="${X(x)}" y2="${pad + ih}" stroke="#9fb4c8" stroke-dasharray="4 4"/><rect x="${X(x) - 4}" y="${pad - 6}" width="8" height="6" fill="#33465a"/>`);
+      [...new Set(R.P.map(q => q.y))].forEach(y => s += `<line x1="${pad}" y1="${Y(y)}" x2="${pad + iw}" y2="${Y(y)}" stroke="#c9d6e3" stroke-dasharray="2 5"/>`); }
+    if (c) { const wx = X(c.wall[0]), wy = Y(c.wall[1]), px = X(c.x), py = Y(c.y), dx = px - wx, dy = py - wy, L = Math.hypot(dx, dy) || 1, ex = wx - dx / L * 26, ey = wy - dy / L * 26;
+      s += `<g class="probe" style="transition:transform .9s ease"><line x1="${ex}" y1="${ey}" x2="${px}" y2="${py}" stroke="#555" stroke-width="4" stroke-linecap="round"><animate attributeName="x1" from="${ex - dx / L * 40}" to="${ex}" dur=".9s" fill="freeze"/><animate attributeName="y1" from="${ey - dy / L * 40}" to="${ey}" dur=".9s" fill="freeze"/></line>
+        <rect x="${ex - 9}" y="${ey - 9}" width="18" height="18" rx="4" fill="#f28c00" stroke="#7a4a00"/>
+</g>`; }
+    for (const q of R.P) { const on = q.n === cur, col = q.done ? '#1a8f5c' : q.c ? '#c98500' : '#ffffff';
+      s += `<g data-tp="${q.n}" style="cursor:pointer"><circle cx="${X(q.x)}" cy="${Y(q.y)}" r="${on ? 11 : 9}" fill="${col}" stroke="${on ? '#c8372d' : '#33465a'}" stroke-width="${on ? 3 : 1.5}">${on ? '<animate attributeName="r" values="9;13;9" dur="1.2s" repeatCount="indefinite"/>' : ''}</circle>
+        <text x="${X(q.x)}" y="${Y(q.y) - 13}" text-anchor="middle" font-size="10" font-weight="700" fill="#17202a" style="paint-order:stroke;stroke:#eaf2fb;stroke-width:3px">${q.n}</text>${q.c ? `<text x="${X(q.x)}" y="${Y(q.y) + 3.5}" text-anchor="middle" font-size="8.5" font-weight="700" fill="${q.done ? '#fff' : '#17202a'}">${q.c}</text>` : ''}</g>`; }
+    if (c) { const px = X(c.x), py = Y(c.y);
+      s += `<g transform="translate(${px} ${py})"><circle r="9" fill="none" stroke="#f28c00" stroke-width="3"/><g><line x1="-7" y1="0" x2="7" y2="0" stroke="#7a4a00" stroke-width="2"/><line x1="0" y1="-7" x2="0" y2="7" stroke="#7a4a00" stroke-width="2"/><animateTransform attributeName="transform" type="rotate" from="0" to="360" dur=".6s" repeatCount="indefinite"/></g></g>`; }
+    s += `<text x="${W / 2}" y="${H - 6}" text-anchor="middle" font-size="11" fill="#5d6b78">${rnd ? 'Ø ' + p.d + ' mm · ' + (p.dia === 3 ? 3 : 2) + ' çap × ' + (LOGL[p.ppd] ? p.ppd : 6) + ' nokta (log-linear)' : p.w + ' × ' + p.h + ' mm · ' + R.total + ' nokta (log-Tchebycheff)'}</text>`;
+    return s + '</svg>';
+  }
+  /** yalnız sayıları/renkleri günceller (animasyon baştan başlamasın) */
+  function patch(el, R) { for (const q of R.P) { const g = el.querySelector(`g[data-tp="${q.n}"]`); if (!g) continue; const ci = g.querySelector('circle'); ci.setAttribute('fill', q.done ? '#1a8f5c' : q.c ? '#c98500' : '#ffffff');
+      let t = g.querySelectorAll('text')[1]; if (q.c) { if (!t) { t = document.createElementNS('http://www.w3.org/2000/svg', 'text'); t.setAttribute('text-anchor', 'middle'); t.setAttribute('font-size', '8.5'); t.setAttribute('font-weight', '700'); t.setAttribute('x', ci.getAttribute('cx')); t.setAttribute('y', +ci.getAttribute('cy') + 3.5); g.appendChild(t); } t.textContent = q.c; t.setAttribute('fill', q.done ? '#fff' : '#17202a'); } else if (t) t.remove(); } }
+  return { grid, calc, svg, patch, LOGT, LOGL, nLines, acc };
+})();
+/*@/TRAV@*/
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const f = (v, d = 1) => v == null || !isFinite(v) ? '–' : (+v).toFixed(d).replace('.', ',');
@@ -42,7 +103,7 @@ const toast = m => HUB ? HUB.toast(m) : console.log(m);
 const me = () => (HUB && HUB.user()) || { name: '' };
 const mem = () => { const o = {}; return { async all() { return o; }, async put(k, v) { o[k] = v; }, async del(k) { delete o[k]; }, watch() {} }; };
 const LV = HUB ? HUB.store('tmlive') : mem(), CM = HUB ? HUB.store('tmcmd') : mem();
-let STS = {}, SEL = null, TAB = 'air', PEND = {};
+let STS = {}, SEL = null, TAB = 'air', PEND = {}, SQ = '';
 try { SEL = localStorage.getItem('tms-tmm-sel'); TAB = localStorage.getItem('tms-tmm-tab') || 'air'; } catch (e) {}
 const ATM = 14.696, corr = (p, t, t0) => (p + ATM) * (t0 + 273.15) / (t + 273.15) - ATM, LIM = 1;
 function n2Eval(x) { const p0 = +x.p0, t0 = +x.t0, p1 = +x.p1, t1 = +x.t1; if (![p0, t0, p1, t1].every(v => isFinite(v) && String(v) !== '')) return null;
@@ -70,9 +131,10 @@ async function send(act, extra) { const st = STS[SEL]; if (!st) return toast('Te
 let lastH = '';
 function draw() {
   const A = $('#app'), L = live(), st = SEL && STS[SEL] && Date.now() - (STS[SEL].at || 0) < 15000 ? STS[SEL] : null;
-  const ae = document.activeElement; if (ae && ae.tagName === 'INPUT' && A.contains(ae)) { updLive(st); return; }
+  const ae = document.activeElement; if (ae && ae.tagName === 'INPUT' && ae.id !== 'sq' && A.contains(ae)) { updLive(st); return; }
   let h = `<h1>Test</h1><div class="sub">Bilgisayarda açık olan testi seçin; ölçümü buradan başlatıp durdurun. Değerler o teste kaydedilir.</div>`;
-  h += `<h2>Açık testler</h2>${L.length ? L.map(([k, v]) => `<button class="st card ${k === SEL ? 'on' : ''}" data-st="${esc(k)}"><div><b>${esc(v.serial || '(seri no yok)')}</b> · ${esc(v.project || '')}<div class="sub">${esc(v.device || '')}${v.customer ? ' · ' + esc(v.customer) : ''}</div><div class="sub">💻 ${esc(v.by || '')}</div></div><span class="sp"></span>${k === SEL ? '<span class="pill ok">seçili</span>' : ''}</button>`).join('')
+  const LF = SQ ? L.filter(([, v]) => [v.serial, v.project, v.device, v.customer].join(' ').toLocaleLowerCase('tr').includes(SQ.toLocaleLowerCase('tr'))) : L;
+  h += `<h2>Açık testler</h2><input id="sq" placeholder="Seri no ya da proje yazın" value="${esc(SQ)}" inputmode="search" style="margin-bottom:6px">${LF.length ? LF.map(([k, v]) => `<button class="st card ${k === SEL ? 'on' : ''}" data-st="${esc(k)}"><div><b>${esc(v.serial || '(seri no yok)')}</b> · ${esc(v.project || '')}<div class="sub">${esc(v.device || '')}${v.customer ? ' · ' + esc(v.customer) : ''}</div><div class="sub">💻 ${esc(v.by || '')}</div></div><span class="sp"></span>${k === SEL ? '<span class="pill ok">seçili</span>' : ''}</button>`).join('')
     : '<div class="card sub">Açık test yok. Bilgisayarda Test Merkezi açık ve bir test seçili olmalı (sunucu adresinden açılmış olarak).</div>'}`;
   if (st) {
     h += `<h2>Hava debisi</h2>`;
@@ -80,12 +142,17 @@ function draw() {
       const act = (st.air || []).find(p => p.active);
       h += `<div class="card"><div class="row"><span class="sub">410i canlı hız</span><span class="sp"></span><span class="pill ${st.v410 != null ? 'ok' : 'bad'}">${st.v410 != null ? 'bağlı' : '410i verisi yok'}</span></div><div class="big" id="v410">${f(st.v410, 2)} <small style="font-size:16px">${esc(st.vu || 'm/s')}</small></div>
         ${act ? `<div class="row" style="margin-top:6px"><span class="pill bad">● ${esc(act.name)} ölçülüyor</span><span class="sp"></span><button class="stop" data-c="stop">■ Durdur</button></div>` : ''}</div>`;
-      h += (st.air || []).map(p => `<div class="pt ${p.active ? 'act' : ''}"><div class="row"><b>${esc(p.name || 'Ölçüm noktası')}</b><span class="sp"></span>${p.active ? `<button class="stop" data-c="stop">■ Durdur</button>` : `<button class="pri" data-c="start" data-pid="${esc(p.id)}" ${act || st.v410 == null ? 'disabled' : ''}>▶ Ölç</button>`}</div>
+      h += (st.air || []).map(p => p.tm === 'std' ? `<div class="pt ${p.active ? 'act' : ''}"><div class="row"><b>${esc(p.name || 'Ölçüm noktası')}</b><span class="sp"></span>${p.active ? `<button class="stop" data-c="stop">■ Durdur</button>` : (p.complete ? '<span class="pill ok">✓ Tamamlandı</span>' : `<button class="pri" data-c="start" data-pid="${esc(p.id)}" ${act || st.v410 == null ? 'disabled' : ''}>▶ Ölç</button>`)}</div>
+        <div data-tsv="${esc(p.id)}" style="margin-top:6px"></div><div class="sub" data-tpr="${esc(p.id)}" style="margin:4px 0"></div>
+        <div class="kv" data-tkv="${esc(p.id)}"></div><div data-ttb="${esc(p.id)}"></div>
+        <div class="row" style="margin-top:6px"><button data-c="clrpt" data-pid="${esc(p.id)}" data-pt="" style="font-size:13px">Bu noktayı sıfırla</button>${!p.active ? `<button data-c="clear" data-pid="${esc(p.id)}" style="font-size:13px">Bütün okumaları sil</button>` : ''}</div>${!p.A ? '<div class="sub">Kesit ölçüsü girilmemiş: debi hesaplanmaz.</div>' : ''}</div>` : `<div class="pt ${p.active ? 'act' : ''}"><div class="row"><b>${esc(p.name || 'Ölçüm noktası')}</b><span class="sp"></span>${p.active ? `<button class="stop" data-c="stop">■ Durdur</button>` : `<button class="pri" data-c="start" data-pid="${esc(p.id)}" ${act || st.v410 == null ? 'disabled' : ''}>▶ Ölç</button>`}</div>
         <div class="kv"><div><span>Okuma</span><b>${p.n}</b></div><div><span>Ort. hız</span><b>${f(p.avg, 2)}</b></div><div><span>Debi (${esc(st.fu || 'm³/h')})</span><b>${f(p.flow, 0)}</b></div></div>
         ${p.n && !p.active ? `<button data-c="clear" data-pid="${esc(p.id)}" style="font-size:13px">Okumaları sil</button>` : ''}${!p.A ? '<div class="sub">Kesit ölçüsü girilmemiş: debi hesaplanmaz.</div>' : ''}</div>`).join('') || '<div class="card sub">Bu testte ölçüm noktası yok. Aşağıdan ekleyin.</div>';
       h += `<div class="card"><b>Yeni ölçüm noktası</b><label class="lbl">Ad</label><input id="npn" placeholder="ör. Evaporatör çıkış menfezi">
         <div class="g2"><div><label class="lbl">Genişlik (mm)</label><input id="npw" inputmode="decimal"></div><div><label class="lbl">Yükseklik (mm)</label><input id="nph" inputmode="decimal"></div></div>
-        <div class="sub">Dairesel kesit için yalnız genişliğe çapı yazın ve yüksekliği boş bırakın.</div><button class="pri" id="npadd" style="margin-top:8px;width:100%">Ekle</button></div>`;
+        <div class="sub">Dairesel kesit için yalnız genişliğe çapı yazın ve yüksekliği boş bırakın. Ölçüm noktaları ASHRAE / ISO 3966'ya göre otomatik çizilir.</div>
+        <div class="g2"><div><label class="lbl">Nokta başına okuma</label><input id="npn2" inputmode="numeric" value="10"></div><div><label class="lbl">Dairesel: çap sayısı</label><select id="npd"><option value="2">2 dik çap</option><option value="3">3 çap</option></select></div></div>
+        <button class="pri" id="npadd" style="margin-top:8px;width:100%">Ekle</button></div>`;
     } else {
       const e = n2Eval(N2);
       h += `<div class="card"><b>Üretimin dolum değerleri</b><div class="g2"><div><label class="lbl">Basınç (psi)</label><input data-n2="p0" inputmode="decimal" value="${esc(N2.p0)}"></div><div><label class="lbl">Sıcaklık (°C)</label><input data-n2="t0" inputmode="decimal" value="${esc(N2.t0)}"></div></div>
@@ -96,6 +163,25 @@ function draw() {
     }
   } else if (SEL && L.length) h += '<div class="card sub">Seçili test artık açık değil; listeden seçin.</div>';
   if (h !== lastH) { lastH = h; A.innerHTML = h; bind(); }
+  if (st) for (const p of (st.air || [])) if (p.tm === 'std') updStd(p, st);
+}
+/* standart nokta ölçümü: kesit animasyonu (yalnız nokta/ölçüm değişince yeniden çizilir), ilerleme, tablo */
+function updStd(p, st) {
+  const sv = document.querySelector(`[data-tsv="${CSS.escape(p.id)}"]`); if (!sv) return;
+  const G = TRAV.grid(p), byN = {}; for (const x of (p.pts || [])) byN[x[0]] = x;
+  const P = G.map(g => { const x = byN[g.n] || [g.n, 0, null, null]; return Object.assign({}, g, { c: x[1], m: x[2], U: x[3], v: [], done: x[1] >= p.nPer }); });
+  const R = { P, total: P.length, nPer: p.nPer, complete: p.complete }, cur = p.cur, W = Math.min(430, (sv.clientWidth || 340));
+  const sig = [p.shape, p.w, p.h, p.d, p.dia, p.ppd, cur, p.active, W].join('|');
+  if (!P.length) { sv.innerHTML = '<div class="sub">Kesit ölçüsü yok.</div>'; sv.dataset.sig = ''; }
+  else if (sv.dataset.sig !== sig) { sv.dataset.sig = sig; sv.innerHTML = TRAV.svg(p, R, cur, W); sv.querySelectorAll('g[data-tp]').forEach(g => g.onclick = () => send('setpt', { pid: p.id, pt: g.dataset.tp })); }
+  else TRAV.patch(sv, R);
+  const q = P.find(x => x.n === cur), done = P.filter(x => x.done).length;
+  document.querySelector(`[data-tpr="${CSS.escape(p.id)}"]`).innerHTML = p.complete ? '<b style="color:var(--ok)">✓ Bütün noktalar ölçüldü</b>' : `<b style="font-size:17px">${esc(cur)}</b> noktasına probu yerleştirin: <b>${q ? q.c : 0} / ${p.nPer}</b> okuma · tamamlanan ${done} / ${P.length}`;
+  document.querySelector(`[data-tkv="${CSS.escape(p.id)}"]`).innerHTML = `<div><span>Ort. hız (m/s)</span><b>${f(p.avg, 2)}</b><span>${p.Uv != null ? '± ' + f(p.Uv, 2) : ''}</span></div><div><span>Debi (m³/h)</span><b>${f(p.flow, 0)}</b><span>${p.Uf != null && p.flow ? '± ' + f(p.Uf, 0) + ' (%' + f(p.Uf / p.flow * 100, 1) + ')' : ''}</span></div><div><span>410i</span><b>${f(st.v410, 2)}</b><span>m/s</span></div>`;
+  const tb = document.querySelector(`[data-ttb="${CSS.escape(p.id)}"]`), th = P.map(x => `<tr${x.n === cur ? ' style="background:color-mix(in srgb,var(--bad) 12%,transparent)"' : ''} data-tpr2="${x.n}"><td><b>${x.n}</b></td><td style="text-align:right">${x.c}</td><td style="text-align:right">${x.m != null ? f(x.m, 2) : ''}</td><td style="text-align:right">${x.U != null ? '±' + f(x.U, 2) : ''}</td></tr>`).join('');
+  if (tb.dataset.h !== th) { tb.dataset.h = th; tb.innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:6px"><thead><tr style="color:var(--mute)"><th style="text-align:left">Nokta</th><th style="text-align:right">Okuma</th><th style="text-align:right">Ort. (m/s)</th><th style="text-align:right">U (k=2)</th></tr></thead><tbody>${th}</tbody></table>`;
+    tb.querySelectorAll('[data-tpr2]').forEach(r => r.onclick = () => send('setpt', { pid: p.id, pt: r.dataset.tpr2 })); }
+  const cb = document.querySelector(`[data-c="clrpt"][data-pid="${CSS.escape(p.id)}"]`); if (cb) cb.dataset.pt = cur || '';
 }
 function n2Html(e) { return e ? `<div class="card"><div class="row"><span class="sub">Beklenen (şimdiki sıcaklıkta)</span><span class="sp"></span><b>${f(e.exp, 1)} psi</b></div><div class="row"><span class="sub">Fark</span><span class="sp"></span><b>${f(e.diff, 2)} psi · %${f(e.pct, 2)}</b> <span class="sub">(sınır %${f(LIM, 1)})</span></div></div><div class="verdict ${e.cls}">${e.verdict}</div>` : '<div class="sub" style="margin:8px 0">Dört değeri girin.</div>'; }
 function updLive(st) { if (st && $('#v410')) $('#v410').firstChild.textContent = f(st.v410, 2) + ' '; }
@@ -103,9 +189,10 @@ function bind() {
   const A = $('#app');
   A.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { SEL = b.dataset.st; try { localStorage.setItem('tms-tmm-sel', SEL); } catch (e) {} lastH = ''; draw(); });
   A.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { TAB = b.dataset.tab; try { localStorage.setItem('tms-tmm-tab', TAB); } catch (e) {} lastH = ''; draw(); });
-  A.querySelectorAll('[data-c]').forEach(b => b.onclick = () => send(b.dataset.c, b.dataset.pid ? { pid: b.dataset.pid } : null));
+  A.querySelectorAll('[data-c]').forEach(b => b.onclick = () => send(b.dataset.c, b.dataset.pid ? Object.assign({ pid: b.dataset.pid }, b.dataset.pt != null ? { pt: b.dataset.pt } : {}) : null));
+  if ($('#sq')) $('#sq').oninput = e => { SQ = e.target.value; const c = e.target.selectionStart; lastH = ''; draw(); const n = $('#sq'); if (n) { n.focus(); try { n.setSelectionRange(c, c); } catch (x) {} } };
   if ($('#npadd')) $('#npadd').onclick = () => { const n = $('#npn').value.trim(), w = parseFloat($('#npw').value.replace(',', '.')), hh = parseFloat($('#nph').value.replace(',', '.'));
-    const data = { name: n || 'Ölçüm noktası' }; if (isFinite(w) && isFinite(hh)) Object.assign(data, { shape: 'rect', w, h: hh }); else if (isFinite(w)) Object.assign(data, { shape: 'round', d: w });
+    const data = { name: n || 'Ölçüm noktası', nPer: Math.max(3, Math.min(60, parseInt($('#npn2').value) || 10)), dia: +$('#npd').value || 2 }; if (isFinite(w) && isFinite(hh)) Object.assign(data, { shape: 'rect', w, h: hh }); else if (isFinite(w)) Object.assign(data, { shape: 'round', d: w });
     send('addpt', { data }); };
   A.querySelectorAll('[data-n2]').forEach(i => i.oninput = () => { N2[i.dataset.n2] = i.value.replace(',', '.'); saveN2(); const e = n2Eval(N2); $('#n2r').innerHTML = n2Html(e); $('#n2s').disabled = !e; });
   if ($('#n2s')) $('#n2s').onclick = () => { const e = n2Eval(N2); if (!e) return; send('n2', { data: { p0: +N2.p0, t0: +N2.t0, p1: +N2.p1, t1: +N2.t1, note: $('#n2nt').value } }); N2 = { p0: '', t0: '', p1: '', t1: '' }; saveN2(); lastH = ''; };
