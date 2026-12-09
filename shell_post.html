@@ -728,6 +728,7 @@ const AG_EDGES = [
   { a: 'foto', b: 'plan', w: 'Paketleme fotoğrafı → Paketleme proses tamam → Tamamlananlar', h: 'tmSet(pak); paketleme formları da onaylıysa PAK işaretlenir', s: 'ag11', n: 'Paketleme belgelenmeden cihaz tamamlanmış sayılmasın' },
 ];
 const AG_REV = [
+  ['ag15', '09.12.2026 23:15', 'Şifresiz giriş kaldırıldı; telefonda Test arşivi düğmesi kalktı; Vakum formu Test Hazırlık\'ı işaretler', 'Giriş ekranındaki "Şifresiz giriş — yalnız test izleme" kaldırıldı, sunucu da izleyici girişini kabul etmez. Telefonda Test arşivi ayrı düğme değil (Test içinde). 09.29 Vakum ve Azot Testi formu onaylanınca Planlama\'da Test Hazırlık (TH) işaretlenir; Borulama yalnız 09.11 ile işaretlenir.', 'Yetkisi olmayanlar şifresiz girişle testleri görebiliyordu; vakum / gaz şarjı test hazırlığın parçası.', ['test', 'plan', 'proses', 'srv']],
   ['ag14', '09.12.2026 23:00', 'Telefonda canlı izleme ayrı sekme değil', 'Canlı izleme düğmesi kaldırıldı; süren test varsa Test\'in üstünde kırmızı "● Canlı test var (N)" uyarısı çıkar, dokununca canlı izleme açılır.', 'Ayrı sekmeye gerek yok; yalnız süren test olduğunda görünsün.', ['test']],
   ['ag13', '09.12.2026 22:50', 'Telefonda Test tek yerde', 'Telefonda Canlı izleme ve Test (telefon) ayrı menü ekranı olmaktan çıktı; QC-1 Test açılınca üstte Test · Canlı izleme · Debi ölçümü · Test arşivi düğmeleri var.', 'Test ile ilgili her şey telefonda tek yerden açılsın.', ['test', 'tmm']],
   ['ag12', '09.12.2026 22:40', 'Telefon testi: boş testler listelenmez', 'Telefondaki Test ekranında, bilgisayarda açık ama seri no / proje girilmemiş testler ("seri no yok") artık listelenmiyor.', 'Kimin hangi testi olduğu belli olmayan boş kayıtlar kafa karıştırıyordu.', ['tmm']],
@@ -904,7 +905,7 @@ async function mtbLive() { if (Date.now() - MTBT < 10000) return; MTBT = Date.no
   if (n !== MTBL) { MTBL = n; mtbRender(); } }
 setInterval(() => { const el = $('mtb'); if (el && !el.hidden) mtbLive(); }, 10000);
 function mtbRender() { const el = $('mtb'); if (!el) return; const on = isMob() && SBON() && ['test', 'canli', 'tmm'].includes(TAB) && mOk('test'); el.hidden = !on; if (!on) return;
-  const B = [['test', 'Test'], ['tmm', 'Debi ölçümü'], ['arsiv', 'Test arşivi']].filter(([k]) => k === 'arsiv' || permOf(k) !== 'n');
+  const B = [['test', 'Test'], ['tmm', 'Debi ölçümü']].filter(([k]) => permOf(k) !== 'n');
   el.innerHTML = B.map(([k, n]) => `<button type="button" data-mtb="${k}" class="${(k === 'arsiv' ? MTBA && TAB === 'test' : !MTBA && TAB === k) ? 'on' : ''}">${n}</button>`).join('') + (MTBL ? `<button type="button" data-mtb="canli" class="lv ${TAB === 'canli' ? 'on' : ''}">● Canlı test var (${MTBL})</button>` : '');
   mtbLive();
   el.onclick = e => { const b = e.target.closest('[data-mtb]'); if (!b) return; const k = b.dataset.mtb; MTBA = k === 'arsiv';
@@ -1407,7 +1408,7 @@ try { const q = new URLSearchParams(location.search); if (q.has('password') || q
     if (!u.trim()) { $('lmsg').textContent = 'Kullanıcı adını yazın.'; $('lu').focus(); return; }
     if (!(await doLogin(u, pw))) { $('lmsg').textContent = 'Kullanıcı adı veya şifre hatalı.'; $('lp').select(); }
   });
-  $('lguest').onclick = () => startSession('guest');
+  /* şifresiz (izleyici) giriş kaldırıldı */
   $('logout').onclick = logout;
   /* sunucudan açıldıysa giriş sunucuda yapılmıştır: oturum sunucudan okunur (şifre özetleri tarayıcıya hiç gelmez) */
   if (TMSSRV.on && TMSSRV.auth) { let me = null; try { const r = await fetch('/api/me', { cache: 'no-store' }); me = r.ok ? await r.json() : null; } catch (e) {}

@@ -3154,7 +3154,9 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
     const id='pm'+Date.now().toString(36)+Math.random().toString(36).slice(2,5), dep=o.dept||'Production';
     const v={pr:String(o.pr).trim(),no:pkNo(o.pr),sn:String(o.sn||''),model:o.model||'',dept:dep,depts:[dep],due:{},text:String(o.text),ph:[],by:o.by||'',at:Date.now(),status:'open',fat:null,ty:'ic',fpids:[],src:'proses',ref:o.ref||'',form:o.form||''};
     try{ const z=pkSnsOf(v); if(z) v.sns=z; }catch(e){} PMI[id]=v; await PMS.put(id,v); render(); return {id,no:v.no}; };
-  window.__tmsProsSet=(k,s)=>{ const u=unitsAll().find(x=>x.k===k); if(!u||!PROSN[s]) return false; const ov=ovOf(k); ov.pros=Object.assign({},ov.pros);
+  window.__tmsProsSet=(k,s)=>{ const u=unitsAll().find(x=>x.k===k); if(!u) return false; const ov=ovOf(k);
+    if(s==='TH'){ ov.done=ov.done||{}; if(ov.done.TH||stepDone(u,'TH')) return true; ov.done.TH=Date.now(); saveOv(k,ov,u.pr+'/'+u.sn+': Test Hazırlık işaretlendi (09.29 Vakum ve Azot Testi formu onaylandı)'); return true; }
+    if(!PROSN[s]) return false; ov.pros=Object.assign({},ov.pros);
     if(s==='PAK'){ if(ov.pros.PAK||(ov.prosF&&ov.prosF.PAK&&!tmOf(u).pak)) return true; ov.prosF=Object.assign({},ov.prosF,{PAK:1}); if(!tmOf(u).pak){ saveOv(k,ov,u.pr+'/'+u.sn+': paketleme formları onaylandı, paketleme fotoğrafı bekleniyor'); return true; } }
     if(ov.pros[s]) return true; ov.pros[s]=Date.now(); saveOv(k,ov,u.pr+'/'+u.sn+': '+PROSN[s]+' onaylandı (Proses Kontrol)'+(s==='PAK'&&stepDone(u,'SH')?' · Tamamlananlar\'a geçti':'')); return true; };
   window.__tmsTmSet=(k,f)=>{ const u=unitsAll().find(x=>x.k===k); if(!u) return false; const ov=ovOf(k); ov.tm=Object.assign(tmOf({ov}),ov.tm||{}); if(f==='pak'&&ov.prosF&&ov.prosF.PAK&&!(ov.pros||{}).PAK){ ov.pros=Object.assign({},ov.pros,{PAK:Date.now()}); } if(ov.tm[f]&&!(f==='pak'&&ov.pros&&ov.pros.PAK&&ov.prosF&&ov.prosF.PAK)) return true; ov.tm[f]=true; saveOv(k,ov,u.pr+'/'+u.sn+': '+(f==='pak'?'paketleme fotoğrafı':'fotoğraf')+' yüklendi'); return true; };
