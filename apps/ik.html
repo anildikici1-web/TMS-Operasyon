@@ -2392,11 +2392,11 @@ let QR=null;
 async function showQr(id){
   let title,desc,tok,gen=id==='genel';
   if(gen){if(!CFG.gtok){CFG=Object.assign({},CFG,{gtok:rtok()});try{await api('PUT','cfg',CFG)}catch(e){toast('QR kaydedilemedi: '+e.message,1);return}}
-    tok=CFG.gtok;title='Test QR kodu';desc=CFG.goff?'Kapalı: bu kodla test çözülemez.':'Okutan kişi aday ya da çalışan olduğunu seçer, adını, birimini ve bölümünü yazar, KVKK onayı ve imzadan sonra soruları cevaplar; sonucu göremez. Herkes kullanabileceği için ilanlarda paylaşmayın, yalnız ofiste gösterin.'}
+    tok=CFG.gtok;title='Test QR kodu';desc=CFG.goff?'⚠ KOD KAPALI: okutan kişi testi açamaz. Açmak için "Kodu aç"a basın.':'Okutan kişi aday ya da çalışan olduğunu seçer, adını, birimini ve bölümünü yazar, KVKK onayı ve imzadan sonra soruları cevaplar; sonucu göremez. Herkes kullanabileceği için ilanlarda paylaşmayın, yalnız ofiste gösterin.'}
   else{let p=people.find(x=>x.id===id);if(!p)return;if(has(p)){toast(p.name+' testi zaten tamamladı',1);return}
     if(!p.tok){p=Object.assign({},p,{tok:rtok()});if(!await savePerson(p,1))return}tok=p.tok;title=p.name;desc='Bu kod yalnız '+p.name+' içindir ve bir kez kullanılır. Aday telefonunun kamerasıyla okutur, KVKK onayı ve imzadan sonra soruları cevaplar; sonucu göremez.'}
   QR={id,tok,gen};const url=(parent!==window?parent.location.origin:location.origin)+'/aday/'+tok;
-  $('qrT').textContent=title;$('qrD').textContent=desc;$('qrImg').innerHTML=qrSvg(url);$('qrUrl').value=url;
+  $('qrT').textContent=title;$('qrD').textContent=desc;$('qrD').style.cssText='margin:0'+(gen&&CFG.goff?';color:#b42318;font-weight:700':'');$('qrImg').innerHTML=qrSvg(url);$('qrUrl').value=url;
   $('qrOff').classList.toggle('hidden',!gen);$('qrOff').textContent=CFG.goff?'Kodu aç':'Kodu kapat';
   $('qrDlg').classList.remove('hidden')}
 $('gQr').onclick=()=>showQr('genel');

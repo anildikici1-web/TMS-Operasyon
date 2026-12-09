@@ -349,17 +349,19 @@ class H(BaseHTTPRequestHandler):
         gen = bool(cfg.get('gtok')) and hmac.compare_digest(str(cfg.get('gtok')), tok) and not cfg.get('goff')
         per = None if gen else next((v for k, v in recs.items() if k.startswith('p:') and isinstance(v, dict) and v.get('tok') and hmac.compare_digest(str(v.get('tok')), tok)), None)
         done = bool(per and (per.get('answers') or per.get('nat')))
+        off = bool(cfg.get('gtok')) and hmac.compare_digest(str(cfg.get('gtok')), tok) and bool(cfg.get('goff'))
+        nf = 'Bu QR kodu şu an kapalı. Test için İnsan Kaynakları ile görüşün.' if off else 'Bu QR koduna ait kayıt bulunamadı ya da iptal edildi.'
         if not post and len(p) == 2:
             try: page = open(os.path.join(HERE, 'tms_aday.html'), encoding='utf-8').read()
             except OSError: return self.send(500, 'tms_aday.html bulunamadı', 'text/plain; charset=utf-8')
             return self.send(200, page, 'text/html; charset=utf-8')
         if not post and len(p) == 3 and p[2] == 'info':
-            if not gen and not per: return self.send(404, json.dumps({'err': 'Bu QR koduna ait kayıt bulunamadı ya da iptal edildi.'}, ensure_ascii=False))
+            if not gen and not per: return self.send(404, json.dumps({'err': nf}, ensure_ascii=False))
             if done: return self.send(200, json.dumps({'done': True}, ensure_ascii=False))
             pos = sorted([{'id': v.get('id') or k[2:], 'dept': v.get('dept') or '', 'name': v.get('name') or '', 'o': v.get('ord') or 999} for k, v in recs.items() if k.startswith('q:') and isinstance(v, dict)], key=lambda x: (x['o'], x['name']))
             return self.send(200, json.dumps({'genel': gen, 'name': (per or {}).get('name', ''), 'pos': [] if per else [{'id': x['id'], 'dept': x['dept'], 'name': x['name']} for x in pos]}, ensure_ascii=False))
         if not post: return self.send(404, 'null')
-        if not gen and not per: return self.send(404, json.dumps({'err': 'Bu QR koduna ait kayıt bulunamadı ya da iptal edildi.'}, ensure_ascii=False))
+        if not gen and not per: return self.send(404, json.dumps({'err': nf}, ensure_ascii=False))
         if done: return self.send(409, json.dumps({'err': 'Bu test daha önce tamamlandı.'}, ensure_ascii=False))
         key = ('aday', self.ip())
         if gen and too_many(key): return self.send(429, json.dumps({'err': 'Çok fazla deneme. Lütfen daha sonra tekrar deneyin.'}, ensure_ascii=False))
