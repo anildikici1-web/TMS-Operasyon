@@ -41,5 +41,5 @@ Aşağıdaki depolar **birden çok birim** tarafından kullanılır. Kurallar:
 - `kv:imcfg` → `{ v: { roles: {kişi id: lazer|abkant|kaynak|lider|grup}, admins: [kişi id] } }` (istasyon rolleri, Operasyon Merkezi kullanıcılarıyla)
 
 ## Tek birimin depoları
-Test Merkezi (`tests`, `cz*`, `tm*`), FAT/Kalibrasyon (`fat*`), Planlama planı, Fotoğraf (`foto`, `fotos`), Etiket (`lblbg`):
+Test Merkezi (`tests`, `cz*`, `tm*`), FAT/Kalibrasyon (`fat*`), Planlama planı, Fotoğraf (`foto`, `fotos`, `kilo` — cihaz kilosu: `w|proje|model|dis·ic·u` → {ph[≤2], kg, scale{id,tms,cal,nx}, sn[], nt}), Etiket (`lblbg`):
 yalnız sahibi yazar; başka birim okuyacaksa önce sahibine sorar.

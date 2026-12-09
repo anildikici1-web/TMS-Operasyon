@@ -279,6 +279,18 @@ async function ikPoll() { try { if (!SESSION || permOf('ik') === 'n' || !(await 
     if (yeni.length) try { localStorage.setItem('tms-ik-bild', JSON.stringify(seen.concat(yeni.map(x => x.id)).slice(-300))); } catch (e) {}
   } catch (e) {} }
 setInterval(ikPoll, 60000); setTimeout(ikPoll, 4000);
+/* Cihaz kilosu: Mobil › Fotoğraf › Cihaz kilosu'nda tartı fotoğrafı eklenince Kalite Kontrol Mühendisi kartındakilere bildirim */
+async function kiloPoll() { try { if (!SESSION || SESSION.role === 'guest' || !(await TMSSRV.ready())) return;
+    const p = (DATA && DATA.people || []).find(x => x.id === SESSION.id), pos = p && (ORGP() || []).find(x => x.id === p.pos);
+    if (!pos || !/^quality control engineer$/i.test(String(pos.en || '').trim())) return;
+    const K = 'tms-kilo-bild|' + SESSION.id; let last = 0; try { last = +(localStorage.getItem(K) || 0); } catch (e) {}
+    if (!last) { try { localStorage.setItem(K, String(Date.now())); } catch (e) {} return; }
+    const all = await TMSSTORE('kilo').all() || {}; let mx = last;
+    for (const [k, v] of Object.entries(all)) { if (!k.startsWith('w|') || !v || !(v.nt > last)) continue; mx = Math.max(mx, v.nt);
+      await TMSGOREV.notify('Cihaz kilosu: ' + v.pr + ' ' + v.model + ' ' + ({ dis: 'Dış ünite', ic: 'İç ünite' }[v.part] || ''), (v.kg ? v.kg + ' kg · ' : 'tartı fotoğrafı çekildi · ') + (v.by || '') + ' · Mobil › Fotoğraf › Cihaz kilosu', 'kilo-' + k); }
+    if (mx > last) try { localStorage.setItem(K, String(mx)); } catch (e) {}
+  } catch (e) {} }
+setInterval(kiloPoll, 60000); setTimeout(kiloPoll, 6000);
 function orgIk() { const P = ORGP(); if (!P || DATA.org.ikv >= 2) return null; const notes = [];
   for (const x of P) { x.tabs = x.tabs || {}; const hr = /^human resources manager$/i.test(String(x.en || '').trim()); if (hr) { PERM_TABS.forEach(([k]) => x.tabs[k] = 'n'); x.tabs.ik = 'e'; x.admin = false; notes.push((x.tr || x.en) + ': yalnız İnsan Kaynakları (Düzenler); diğer bütün sekmeler Görmez. Yöneticiler İK\'yı zaten görür.'); } else if (x.tabs.ik && x.tabs.ik !== 'n') x.tabs.ik = 'n'; }
   DATA.org.ikv = 2; DATA.org.notes = notes.concat(DATA.org.notes || []); return notes; }
@@ -339,7 +351,7 @@ const TMSGOREV = (() => { let D = { org: {}, t: {}, d: {} }, ok = false, W = nul
     else { if (canApprove(me)) for (const d of waiting()) if (d.at > la && d.who !== me) { ma = Math.max(ma, d.at); const t = D.t['t_' + d.tid] || {}; await notify('Onay bekliyor: ' + (t.title || ''), pname(d.who) + ' yaptı olarak bildirdi · Görevler › Onay', 'a' + d.tid + d.day); }
       for (const d of Object.values(D.d)) if (d.who === me && d.st === 'red' && (d.rat || 0) > la) { ma = Math.max(ma, d.rat); const t = D.t['t_' + d.tid] || {}; await notify('Geri gönderildi: ' + (t.title || ''), (d.rnote || '') + ' · ' + pname(d.rby), 'r' + d.tid + d.day); }
       if (ma > la) lss(kA, String(ma)); } }
-  let tmr = null; function start() { clearInterval(tmr); tmr = setInterval(tick, 5 * 60e3); setTimeout(tick, 4000); document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); }); }
+  let tmr = null; function start() { clearInterval(tmr); tmr = setInterval(tick, 60e3); setTimeout(tick, 4000); document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); }); }
   /* 5S: kime kim atadı (eski kayıtlarda işlem geçmişinden okunur) */
   const s5By = a => { if (a.asgBy) return a.asgBy; const L = (a.log || []).slice().reverse(); const x = L.find(l => /^Atandı:|^Elle eklendi:/.test(l.t || '')); const m = x && (/\(([^)]+)\)\s*$/.exec(x.t) || /Elle eklendi:\s*(.+)$/.exec(x.t)); if (!m) return ''; const p = ppl().find(q => q.name === m[1].trim()); return p ? p.id : ''; };
   const dTR = d => d ? String(d).slice(0, 10).split('-').reverse().join('.') : '';
@@ -351,7 +363,7 @@ const TMSGOREV = (() => { let D = { org: {}, t: {}, d: {} }, ok = false, W = nul
     const perm = ('Notification' in window) && Notification.permission === 'default';
     const row = (when, late, what, by, go) => `<div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid #eef2f6;flex-wrap:wrap"><span style="font-weight:700;min-width:120px;color:${late ? '#b42318' : '#0b2545'}">${when}</span><span style="flex:1;min-width:200px">${what}</span><span style="color:#667;font-size:12px">${by}</span>${go ? `<button type="button" class="btn" data-gvgo="${go}" style="padding:2px 8px;font-size:12px">Aç</button>` : ''}</div>`;
     const s5row = a => row(a.due ? (a.due < today ? 'Gecikti · ' : '5S · ') + dTR(a.due) : '5S · tarihsiz', a.due && a.due < today, '<span style="background:#e0e7ff;color:#1e3a8a;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700">5S</span> ' + esc((a.z || a.area || '') + ' — ' + (a.desc || '').slice(0, 140)), '', 's5');
-    const gvrow = x => row(x.late ? 'Gecikti · ' + dTR(x.day) : 'Bugün' + (x.t.time ? ' ' + x.t.time : ''), x.late, esc(x.t.title), esc(x.t.byName || ''), 'gorev');
+    const gvrow = x => row(x.red ? 'Reddedildi · ' + dTR(x.day) : x.late ? 'Gecikti · ' + dTR(x.day) : 'Bugün' + (x.t.time ? ' ' + x.t.time : ''), x.late || !!x.red, esc(x.t.title) + (x.red ? ' <span style="color:#b42318;font-size:12px">— ' + esc(x.red.rnote || 'geri gönderildi') + ' (' + esc(pname(x.red.rby)) + ')</span>' : ''), esc(x.t.byName || ''), 'gorev');
     const uprow = x => row(dTR(x.day) + (x.t.time ? ' ' + x.t.time : ''), false, esc(x.t.title) + ' <span style="color:#667;font-size:12px">(' + esc({ once: 'tek sefer', daily: 'günlük', weekly: 'haftalık', monthly: 'aylık' }[x.t.freq] || '') + ')</span>', esc(x.t.byName || ''), 'gorev');
     const mine = O.length + M5.length, WA = canApprove(me) ? waiting().filter(d => d.who !== me) : [];
     let h = `<div style="background:#fff;border:1px solid #dbe3ec;border-radius:14px;padding:14px 16px;margin:0 0 16px;text-align:left"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:16px">Bana atanan işler</b><span style="color:#667">${mine ? mine + ' iş bekliyor' : 'bekleyen iş yok'}</span><span style="flex:1"></span>${perm ? '<button type="button" class="btn" data-gvperm="1">Bildirimlere izin ver</button>' : ''}<button type="button" class="btn" data-gvopen="1">Görevler</button></div>
@@ -365,7 +377,7 @@ const TMSGOREV = (() => { let D = { org: {}, t: {}, d: {} }, ok = false, W = nul
         ${ids.length ? ids.map(id => { const x = by[id], late = x.g.filter(y => y.late).length + x.s.filter(a => a.due && a.due < today).length;
           return `<details style="border-top:1px solid #eef2f6;padding:6px 0"><summary style="cursor:pointer;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b style="min-width:160px">${esc(pname(id))}</b><span>${x.g.length} iş</span><span>${x.s.length} 5S</span>${x.u.length ? `<span style="color:#667">${x.u.length} yaklaşan</span>` : ''}${late ? `<span style="color:#b42318;font-weight:700">${late} gecikmiş</span>` : ''}</summary><div style="padding-left:12px">${x.g.map(gvrow).join('')}${x.s.map(s5row).join('')}${x.u.map(uprow).join('')}</div></details>`; }).join('') : '<div style="color:#667;padding:6px 0">Ekibinde bekleyen iş yok.</div>'}</div>`;
     }
-    if (feed.length) h += `<div style="background:#fff;border:1px solid #dbe3ec;border-radius:14px;padding:10px 16px;margin:0 0 16px;text-align:left"><b>Ekibimden son bildirimler</b>${feed.map(d => { const t = D.t['t_' + d.tid] || {}; return `<div style="display:flex;gap:8px;padding:4px 0;font-size:13px"><span style="color:${d.ok === false ? '#b42318' : '#1a7f37'};font-weight:700">${d.ok === false ? 'Yapılamadı' : 'Yapıldı'}</span><span>${esc(pname(d.who))}: ${esc(t.title || '')}</span><span style="color:#667">${new Date(d.at).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}</span></div>`; }).join('')}</div>`;
+    if (feed.length) h += `<div style="background:#fff;border:1px solid #dbe3ec;border-radius:14px;padding:10px 16px;margin:0 0 16px;text-align:left"><b>Ekibimden son bildirimler</b>${feed.map(d => { const t = D.t['t_' + d.tid] || {}; return `<div style="display:flex;gap:8px;padding:4px 0;font-size:13px"><span style="color:${d.ok === false || d.st === 'red' ? '#b42318' : d.st === 'wait' ? '#b26a00' : '#1a7f37'};font-weight:700">${d.ok === false ? 'Yapılamadı' : d.st === 'red' ? 'Reddedildi' : d.st === 'wait' ? 'Onay bekliyor' : d.st === 'ok' ? 'Onaylandı' : 'Yapıldı'}</span><span>${esc(pname(d.who))}: ${esc(t.title || '')}</span><span style="color:#667">${new Date(d.at).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}</span></div>`; }).join('')}</div>`;
     return h; }
   return { QORG, approvers, canApprove, waiting, load, data: () => D, inPos, orgIds: () => people(QORG.map(x => x[0])), posOf, subsOf, mgrsOf, occOn, dKey, itemsFor, upcoming, iso, pname, notify, tick, start, homeHtml, on: f => L.push(f), put: (k, v) => st().put(k, v), del: k => st().del(k), blobPut: b => st().blobPut(b), blobUrl: id => st().blobUrl(id) };
 })();
