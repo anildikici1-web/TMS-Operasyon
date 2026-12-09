@@ -54,3 +54,7 @@ Birimler aynı kayıtları okuyup yazar. Kayıtların biçimi `VERI_SOZLESMESI.m
 
 Sunucu verisi (veritabanı, yedekler), `smtp.json`, şifreler, API anahtarları, CoolZone/MySQL bağlantı bilgileri,
 müşteri dosyaları. `.gitignore` bunların çoğunu dışarıda tutar ama dikkat yine de sizde.
+
+## İletişim ağı ve revizyonlar (Ayarlar › İletişim ağı ve revizyonlar)
+Her güncellemede `shell_post.html` içindeki `AG_REV` listesinin başına bir satır eklenir: tarih, başlık, **nasıl**, **neden**, etkilenen sekmeler.
+Yeni bir sekmeler arası bağlantı eklendiyse `AG_EDGES`'e `s: '<revizyon id>'` ile, var olan bağlantı değiştiyse `r: '<revizyon id>'` ile yazılır; son revizyonda eklenen/değişen bağlantılar ağda turuncu "YENİ" görünür.

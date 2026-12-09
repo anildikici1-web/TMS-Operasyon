@@ -673,7 +673,7 @@ const TABS = [
 /* Ayarlar alt bölümleri */
 const SUBS = [
   ['kisi', 'Organizasyon ve yetkiler', null, null], ['test', 'Test Merkezi ayarları', 'test', 'settings'], ['fat', 'FAT ayarları', 'kalite', 'fatset'],
-  ['cal', 'Kalibrasyon ayarları', 'kalite', 'calset'], ['s5', '5S alanları ve personel', 's5', 'set'], ['imalat', 'Üretim ayarları', 'imalat', 'set'], ['proses', 'Proses Kontrol ayarları', 'proses', 'set'], ['yedek', 'Yedek / geri yükle', null, null], ['hata', 'Hata kayıtları', null, null], ['plan', 'Planlama ayarları', 'plan', ['ayar', 'tanim']],
+  ['cal', 'Kalibrasyon ayarları', 'kalite', 'calset'], ['s5', '5S alanları ve personel', 's5', 'set'], ['imalat', 'Üretim ayarları', 'imalat', 'set'], ['proses', 'Proses Kontrol ayarları', 'proses', 'set'], ['yedek', 'Yedek / geri yükle', null, null], ['hata', 'Hata kayıtları', null, null], ['ag', 'İletişim ağı ve revizyonlar', null, null], ['plan', 'Planlama ayarları', 'plan', ['ayar', 'tanim']],
 ];
 let SUB = 'kisi'; try { SUB = sessionStorage.getItem('tms-hub-sub') || 'kisi'; } catch (e) {}
 const curView = () => TAB === 'ayar' ? (SUBS.find(x => x[0] === SUB) || SUBS[0]) : (TABS.find(x => x[0] === TAB) || TABS[0]);
@@ -687,6 +687,101 @@ function TMSERR(app, msg, src, stack) { try { msg = String(msg || '').slice(0, 5
   if (!SESSION || !TMSSRV.on) return; fetch('/api/err', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ app, msg, src: (src || '') + ' · ' + (TAB || '') + (TMSVER && TMSVER.BUILD ? ' · sürüm ' + TMSVER.BUILD : ''), stack: String(stack || '').slice(0, 2000) }) }).catch(() => {}); } catch (e) {} }
 window.addEventListener('error', e => { if (e.target && e.target !== window && e.target.tagName) return; TMSERR('kabuk', e.message, e.lineno ? 'satır ' + e.lineno + ':' + e.colno : '', e.error && e.error.stack); });
 window.addEventListener('unhandledrejection', e => { const r = e.reason; TMSERR('kabuk', 'Promise: ' + (r && r.message || String(r)), '', r && r.stack); });
+/* ================= Ayarlar › İletişim ağı: sekmeler arası veri akışı + revizyon geçmişi =================
+   BAKIM: her güncellemede AG_REV'in başına bir satır eklenir (nasıl + neden); yeni bir bağlantı eklendiyse AG_EDGES'e
+   s: '<o revizyonun id'si>' ile yazılır. Son revizyonda eklenen bağlantılar ağda "YENİ" diye turuncu görünür. */
+const AG_NODES = {
+  home: ['Ana sayfa', 230, 60], plan: ['Planlama · Punch · Etiket', 500, 235], test: ['Test Merkezi', 255, 215], tmm: ['Mobil Test (telefon)', 95, 215],
+  kalite: ['FAT · Kalibrasyon', 770, 215], proses: ['Proses Kontrol', 815, 395], foto: ['Fotoğraf · Cihaz kilosu', 585, 420], s5: ['5S', 120, 395],
+  gorev: ['Görevler', 330, 430], ik: ['İnsan Kaynakları', 110, 555], imalat: ['İmalat Hattı', 860, 555], klasor: ['Proje klasörü (ağ)', 640, 560],
+  tel: ['Telefon bildirimi', 380, 560], ayar: ['Organizasyon ve yetkiler', 770, 60], srv: ['Sunucu', 500, 60]
+};
+const AG_EDGES = [
+  { a: 'plan', b: 'test', w: 'Cihaz listesi (proje, seri no, model)', h: 'Planlama listeyi yayınlar, Test Merkezi seri no seçiminde kullanır', s: '7639ecc', n: 'Seri noyu elle yazma hatasını önlemek' },
+  { a: 'test', b: 'plan', w: 'Test durumu, seri no, test hataları → eksik listesi', h: 'Test Merkezi Planlama\'ya yazar (serSet / tmSet / eksikAdd)', s: '7639ecc', n: 'Planlama cihazın testten geçip geçmediğini görsün' },
+  { a: 'test', b: 'tmm', w: 'Canlı ölçüm ve uzaktan kumanda (başlat, durdur, nokta ekle)', h: 'Ortak depolar tmlive / tmcmd / tmwatch', s: '7639ecc', n: 'Testi telefondan izleyip yönetmek', r: 'e636c0f' },
+  { a: 'kalite', b: 'plan', w: 'FAT durumu ve FAT punch maddeleri', h: 'FAT yayınlar; Punch sekmesi FAT punch\'larını düzenler, taşır, yeniden açar', s: '7639ecc', n: 'Punch\'lar tek listede toplansın' },
+  { a: 'proses', b: 'plan', w: 'Proses kontrolünde bulunan eksikler → punch', h: 'pmAdd ile Planlama\'nın punch deposuna (punchm)', s: '7639ecc', n: 'Üretim hatası sevkiyattan önce kapansın' },
+  { a: 'plan', b: 'proses', w: 'Cihaz listesi', h: 'units() — Planlama\'dan anlık okunur', s: '7639ecc', n: 'Kontrol formu doğru cihaza açılsın' },
+  { a: 'plan', b: 'foto', w: 'Cihaz ve proje listesi', h: 'lookup() — yayınlanan cihaz listesi', s: '7639ecc', n: 'Fotoğraf doğru seriye bağlansın', r: '5680d74' },
+  { a: 'foto', b: 'kalite', w: 'Fotoğraftan FAT punch maddesi', h: 'fatPunchAdd / fatProjects', s: '7639ecc', n: 'Sahada görülen eksik doğrudan FAT\'a düşsün' },
+  { a: 'kalite', b: 'proses', w: 'Kalibrasyonlu alet listesi', h: 'Sunucudaki fat_calib deposu', s: '7639ecc', n: 'Kontrolde kalibreli alet seçilsin' },
+  { a: 'kalite', b: 'foto', w: 'Tartı: TMS no, kalibrasyon durumu, sertifika', h: 'fat_calib deposu; sertifika Weight report\'a eklenir', s: '5680d74', n: 'Cihaz kilosu kalibreli tartıyla belgelensin', r: 'fe4eca3' },
+  { a: 'foto', b: 'tel', w: 'Cihaz kilosu girildi → Quality Control Engineer', h: 'Program açıkken uyarı; kapalıyken telefona push', s: '5680d74', n: 'KK mühendisi tartıyı beklemeden görsün', r: 'cafaac6' },
+  { a: 's5', b: 'home', w: '5S durumu', h: 's5 yayını', s: '7639ecc', n: 'Ana sayfada özet' },
+  { a: 's5', b: 'gorev', w: '5S sorumluları', h: 's5 deposundaki liderler', s: '7639ecc', n: 'Görev atamada sorumlular hazır gelsin' },
+  { a: 'gorev', b: 'home', w: 'Bana atanan işler, onay bekleyenler', h: 'gorev deposu; ana sayfada liste', s: '7639ecc', n: 'Kişi işini girişte görsün', r: 'aed4ca2' },
+  { a: 'gorev', b: 'tel', w: 'İş atandı / onay bekliyor / yapılamadı / reddedildi / onaylandı', h: 'Kayıt yazılınca sunucu ilgili kişinin telefonuna push gönderir', s: 'cafaac6', n: 'Bildirim program kapalıyken de ulaşsın' },
+  { a: 'ik', b: 'srv', w: 'Aday / çalışan DISC testi (QR)', h: 'Şifresiz /aday sayfası; sonucu yalnız İK görür', s: 'ed14434', n: 'Adayın kendi telefonundan test çözmesi', r: '22c5615' },
+  { a: 'srv', b: 'tel', w: 'Yeni DISC testi dolduruldu → İK yetkilileri', h: 'Sunucu push gönderir (isim yazmaz)', s: 'cafaac6', n: 'İK testi hemen görsün; kilit ekranında kişisel bilgi çıkmasın' },
+  { a: 'srv', b: 'plan', w: 'Plan Excel\'i', h: 'Sunucu dosyayı okur, her açılışta güncel', s: '1e8ad50', n: 'Her bilgisayarda klasör izni istenmesin' },
+  { a: 'klasor', b: 'imalat', w: 'Teknik resim PDF + DXF açınım', h: 'Tarayıcı klasörü okur; yalnız yeni / değişen dosya', s: '4732b30', n: 'Kesim ve büküm resimden hazırlansın', r: '07e580f' },
+  { a: 'imalat', b: 'imalat', w: 'İstasyon onayları (lazer → abkant → kaynak)', h: 'Klasördeki _istasyon_durumu.json ile istasyonlar arası', s: '4732b30', n: 'Parça bir istasyondan diğerine izlensin' },
+  { a: 'ayar', b: 'home', w: 'Yetkiler: hangi kart hangi sekmeyi görür / düzenler', h: 'Organizasyon şemasındaki pozisyon kartları → bütün sekmeler', s: 'ea0b546', n: 'Yetki kişiye değil pozisyona bağlı olsun', r: '1279152' },
+];
+const AG_REV = [
+  ['ag01', '09.12.2026 20:15', 'Ayarlar › İletişim ağı', 'Sekmeler arası veri akışı çizildi; her güncelleme nasıl ve neden yapıldığıyla listelenir, son güncellemede eklenen bağlantı turuncu görünür.', 'Programın parçalarının birbirini nasıl etkilediği tek yerden görülsün; değişikliklerin izi kalsın.', ['ayar']],
+  ['cafaac6', '09.12.2026 20:01', 'Telefona bildirim (Web Push)', 'Sunucu içeriksiz push gönderir, metni telefon sunucudan çeker; ek program gerekmez. Görevler, Cihaz kilosu, İK aday bildirimleri bağlandı; çıkış yapınca o cihaza bildirim gitmez.', 'Bildirimler yalnız program açıkken geliyordu; herkesin telefonuna uygulama yükletmek mümkün değil.', ['gorev', 'foto', 'ik', 'tel', 'srv']],
+  ['07e580f', '09.12.2026 17:25', 'İmalat: klasör taraması', 'Önce yalnız dosya boyutu/tarihi kontrol edilir (8\'li paralel), yalnız yeni/değişen okunur; takılan dosya için süre sınırı ve 20 dk bekçi; boş kalan resim/açınım bir kez yeniden okunur; DXF POLYLINE/blok, galvaniz malzeme kodları; tarama ile istasyon onayı çakışması giderildi.', 'Her açılışta bütün klasör baştan okunuyordu, bazen tarama takılıp hiç bitmiyordu, DXF/PDF/galvaniz okunmuyordu.', ['imalat', 'klasor']],
+  ['22c5615', '09.12.2026 12:00', 'İK: test QR kodu sabit', 'Yeni kod ve Kodu aç/kapat kaldırıldı; kod her zaman açık.', 'Kod kapalıyken okutanlar "kayıt bulunamadı" görüyordu; açıp kapatmaya gerek yok.', ['ik']],
+  ['d688e36', '09.12.2026 11:51', 'İK QR: kapalı kod mesajı', 'Kapalı kod için açık mesaj ve Kayıt ekranında kırmızı uyarı.', 'Yanlış "kayıt bulunamadı" mesajı.', ['ik']],
+  ['fe4eca3', '09.12.2026 11:25', 'Cihaz kilosu: sekmeler, tartı, sertifika', 'Tartılmayı bekleyen / Tartılan sekmeleri; tartı TMS no ile aranır; kalibrasyonsuz tartıya ekranda uyarı; Weight report\'a tartının sertifikası eklenir.', 'Tartılanlar ayrı görünsün; rapor kalibrasyon belgesiyle çıksın.', ['foto', 'kalite']],
+  ['5680d74', '09.12.2026 11:03', 'Fotoğraf › Cihaz kilosu; Görevler red düzeltmesi', 'Proje / model / dış-iç ünite başına 1–2 tartı fotoğrafı, kg, tartı; projenin Weight report\'u; KK mühendisine bildirim. Reddedilen iş "Yapıldı" yerine "Reddedildi" görünür, bildirim kontrolü 1 dk.', 'Cihaz ağırlıkları belgelensin; reddedilen iş yapılmış gibi görünüyordu.', ['foto', 'kalite', 'gorev', 'plan']],
+  ['e636c0f', '09.12.2026 10:55', 'Hava debisi: standart ölçüm noktaları', 'ASHRAE / ISO 3966 ölçüm noktaları, kesit animasyonu, nokta tablosu ve belirsizlik; telefonda seri no ile test seçimi.', 'Anemometreyle kanal kesitinde doğru noktalarda ölçüm yapılsın, telefondan alınsın.', ['test', 'tmm']],
+  ['7104a26', '09.12.2026 09:23', 'Test Merkezi: ölçüm belirsizliği', 'Her prob için Tip A (kararlılık) + Tip B (cihaz hassasiyeti), k=2; debi için Kline–McClintock; rapora bölüm.', 'Hocanın anlattığı GUM yöntemiyle ölçüm sonuçlarının belirsizliği raporda belirtilsin.', ['test']],
+  ['bde9ee2', '07.12.2026 13:02', 'İK Kişiler: Düzenle, sıralama', 'Tek Düzenle düğmesi (silme içinde, onaylı); sütunlara göre sıralama.', 'Sil sayfayı başa atıyordu; liste sıralanamıyordu.', ['ik']],
+  ['c1affc8', '07.12.2026 12:10', 'İK: ad soyad, birim düzenleme, QR 100x80', 'Ad soyad baş harfi büyük; birim/pozisyon düzenlenir; QR 100×80 mm; Tutarlılık ve Pozisyona uyum sütunları.', 'Kişiler yanlış yazabiliyor; etiket yazıcısı ölçüsü.', ['ik']],
+  ['aed4ca2', '07.12.2026 12:03', 'Görevler: telefon ve onay', 'Telefondan açılır; Yapıldı → Kalite Kontrol Müdürü onayı (Onayla / Geri gönder) ve bildirimleri.', 'İş fotoğrafla bitirilsin ve onaylansın.', ['gorev', 'home']],
+  ['9bb4c0a', '07.12.2026 11:41', 'İK: tek test QR kodu', 'Okutan aday/çalışan seçer, ad soyad, birim, bölüm yazar; kayda bağlı değil.', 'Her kişiye ayrı QR hazırlamak zahmetliydi.', ['ik']],
+  ['83e9905', '07.12.2026 11:32', 'İK: dış rapor tutarlılığı', 'Dış rapordan aktarılan kişide tutarlılık puanı ve tarih.', 'PDF raporlarla gelen kişiler de karşılaştırılsın.', ['ik']],
+  ['d00deb6', '07.12.2026 11:24', 'İK: DISC haritası birimlere ayrıldı', 'Kalite Kontrol, Kalite Sistem, Üretim, Satış, Pazarlama; olması gereken profiller ◆/◇.', 'Ekip uyumu birim bazında görülsün.', ['ik']],
+  ['d1ff260', '07.12.2026 11:19', 'İK: görünürlük', 'Alt sekmeler çalışır; yöneticiler İK\'yı görür, İK müdürü yalnız İK.', 'Alt sekmelere tıklanmıyordu; yetki isteği.', ['ik', 'ayar']],
+  ['20136d3', '07.12.2026 11:09', 'Kurulum paketi', 'Zip\'e __pycache__ girmez.', 'WinSCP yüklemede hata veriyordu.', ['srv']],
+  ['6ab0555', '07.12.2026 10:55', 'Etiket: Excel çıktısı', 'Bu seri / tüm seriler alt alta Excel.', 'Çoklu etiket tek dosyada alınsın.', ['plan']],
+  ['ed14434', '07.12.2026 10:54', 'İnsan Kaynakları sekmesi', 'DISC envanteri ayrı ana sekme; aday testi QR ile, sonucu görmez; İK\'ya bildirim.', 'İşe alımda davranış envanteri programdan yürüsün; sonuçlar gizli kalsın.', ['ik', 'srv']],
+  ['1279152', '03.12.2026 18:15', 'Organizasyon: İmalat ayrı bölüm', 'İmalat Üretim\'den ayrıldı (CNC lazer, abkant, kaynak kartları); yetki paneli okunur; şema kaydırılır.', 'Üretim ve imalat birbirinin işine karışmasın.', ['ayar', 'imalat']],
+  ['8e76c1e', '03.12.2026 13:21', 'Test: İngilizce rapor, seri kıyaslama', 'İngilizce raporda Türkçe metinler çevrilir/sorulur; kıyaslamada başka seri nolu cihazlar.', 'Müşteriye giden raporda Türkçe kalıyordu.', ['test']],
+  ['1e8ad50', '03.12.2026 11:32', 'Planlama: plan Excel\'ini sunucu okur', 'Dosya sunucudan okunur, izin gerekmez, her açılışta güncel.', 'Her bilgisayarda klasör izni isteniyordu.', ['plan', 'srv']],
+  ['ea46d1a', '03.12.2026 11:20', 'Üretim ayarları düzeni', 'Planlama\'daki plan kaynağı kartıyla aynı düzen; izin uyarısı şeridi.', 'Sekmeler aynı görünsün.', ['imalat']],
+  ['4732b30', '03.12.2026 11:15', 'İmalat Hattı programa eklendi', 'Klasör ve yetkiler Ayarlar\'da.', 'CNC lazer, abkant, kaynak işleri programdan izlensin.', ['imalat', 'klasor']],
+  ['0ae93cb', '03.12.2026 11:13', 'İmalat dalı birleştirildi', 'Ayrı geliştirilen İmalat Hattı ana programa alındı.', 'Tek program.', ['imalat']],
+  ['1ee1c24', '03.12.2026 10:56', 'Organizasyon şeması çizimi', 'Şirket şeması (PDF) düzeninde yukarıdan aşağı.', 'Şirketin kendi şemasıyla aynı görünsün.', ['ayar']],
+  ['ea0b546', '02.12.2026 21:11', 'Yetkiler pozisyon kartlarında', 'Organizasyon ve yetkiler: yetki kişiye değil pozisyon kartına verilir.', 'Kişi değişince yetki yeniden tanımlanmasın.', ['ayar']],
+  ['5161ed6', '02.12.2026 21:01', 'Ekran görüntüsü', 'Ayarlar personel sayfası görüntüsü (belge).', 'Kullanım anlatımı.', ['ayar']],
+  ['0eaa365', '02.12.2026 16:57', 'Test: kondenser hava debisi alanı', 'Tasarım şartları testi kondenser debi alanını bulur.', 'Alan okunmuyordu.', ['test']],
+  ['37fb6ee', '02.12.2026 16:57', 'Test: evaporatör / kondenser debisi ayrı', 'Tasarım şartlarında iki debi ayrı.', 'Tek debi alanı yetmiyordu.', ['test']],
+  ['815c160', '02.12.2026 16:08', 'İmalat Hattı sekmesi', 'Üretim grubunda yeni sekme.', 'İmalat ekranları için yer.', ['imalat']],
+  ['8e793dd', '02.12.2026 13:34', 'README', 'Punch ortak bölüm, plan.html içinde kalır.', 'Geliştirme kuralı.', ['plan']],
+  ['7639ecc', '02.12.2026 13:23', 'İlk yükleme (GitHub)', 'Program GitHub\'a alındı: Planlama, Test, FAT, Kalibrasyon, Proses, Fotoğraf, 5S, Görevler, Punch, Etiket. Bu tarihten önceki değişiklikler tek parça halinde bu yüklemeye dahil; ayrı ayrı kaydı yok.', 'Birlikte çalışma ve değişiklik takibi.', ['plan', 'test', 'kalite', 'proses', 'foto', 's5', 'gorev']]
+];
+let AGSEL = '';
+function renderAg(el) {
+  const last = AG_REV[0][0], lastE = AG_REV.find(r => AG_EDGES.some(e => e.s === r[0] || e.r === r[0]));
+  const isNew = e => e.s === lastE[0] || e.r === lastE[0], N = AG_NODES, sel = AGSEL;
+  const on = e => !sel || e.a === sel || e.b === sel;
+  const line = (e, i) => { const [, x1, y1] = N[e.a], [, x2, y2] = N[e.b], nw = isNew(e), op = on(e) ? 1 : .12;
+    if (e.a === e.b) return `<path d="M${x1 + 40} ${y1 - 14} c 60 -60 90 20 30 30" fill="none" stroke="${nw ? '#e8590c' : '#7b8794'}" stroke-width="${nw ? 3 : 1.6}" opacity="${op}" marker-end="url(#agA${nw ? 'n' : ''})"/>`;
+    const mx = (x1 + x2) / 2 + (y2 - y1) * .12, my = (y1 + y2) / 2 - (x2 - x1) * .12;
+    const cut = (k, x, y) => { const hw = Math.max(90, N[k][0].length * 6.6 + 18) / 2 + 3, hh = 19, dx = mx - x, dy = my - y, t = Math.min(hw / Math.abs(dx || 1e-9), hh / Math.abs(dy || 1e-9)); return [x + dx * t, y + dy * t]; };
+    const [sx, sy] = cut(e.a, x1, y1), [ex, ey] = cut(e.b, x2, y2);
+    return `<path data-ae="${i}" d="M${sx} ${sy} Q${mx} ${my} ${ex} ${ey}" fill="none" stroke="${nw ? '#e8590c' : e.s === '7639ecc' ? '#9aa5b1' : '#2f6fb5'}" stroke-width="${nw ? 3.2 : 1.7}" stroke-dasharray="${nw ? '' : ''}" opacity="${op}" marker-end="url(#agA${nw ? 'n' : ''})"><title>${esc(N[e.a][0] + ' → ' + N[e.b][0] + ': ' + e.w)}</title></path>${nw && on(e) ? `<text x="${mx}" y="${my}" font-size="11" font-weight="700" fill="#e8590c" text-anchor="middle">YENİ</text>` : ''}`; };
+  const node = ([k, [n, x, y]]) => { const ch = lastE[5].includes(k), w = Math.max(90, n.length * 6.6 + 18);
+    return `<g data-an="${k}" style="cursor:pointer" opacity="${!sel || sel === k || AG_EDGES.some(e => (e.a === sel && e.b === k) || (e.b === sel && e.a === k)) ? 1 : .3}"><rect x="${x - w / 2}" y="${y - 16}" width="${w}" height="32" rx="9" fill="${sel === k ? '#0f2a44' : 'var(--card,#fff)'}" stroke="${ch ? '#e8590c' : '#5b6b7b'}" stroke-width="${ch ? 2.6 : 1.2}"/><text x="${x}" y="${y + 4.5}" font-size="12.5" font-weight="600" text-anchor="middle" fill="${sel === k ? '#fff' : 'currentColor'}">${esc(n)}</text></g>`; };
+  const svg = `<svg viewBox="0 0 990 600" style="width:100%;max-width:1100px;display:block;font-family:Arial" xmlns="http://www.w3.org/2000/svg">
+    <defs><marker id="agA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#7b8794"/></marker><marker id="agAn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#e8590c"/></marker></defs>
+    ${AG_EDGES.map(line).join('')}${Object.entries(N).map(node).join('')}</svg>`;
+  const rev = id => AG_REV.find(r => r[0] === id), dd = id => (rev(id) || [, ''])[1].slice(0, 10);
+  const E = AG_EDGES.filter(on).sort((a, b) => isNew(b) - isNew(a));
+  el.innerHTML = `<div class="card" style="max-width:1100px;margin-bottom:14px"><h3 style="margin:0 0 4px">İletişim ağı</h3><div class="muted" style="font-size:13px">Hangi sekme hangi sekmeye ne veri gönderiyor. Bir kutuya tıklayın, yalnız onun bağlantıları kalsın. <b style="color:#e8590c">Turuncu</b>: son güncellemede (${esc(lastE[1])} · ${esc(lastE[2])}) eklenen ya da değişen bağlantı ve sekme. Mavi: sonradan eklenen, gri: ilk yüklemeden beri olan bağlantı.</div>
+    ${sel ? `<div style="margin:8px 0"><b>${esc(N[sel][0])}</b> seçili <button type="button" class="btn" data-agclr="1">Tümünü göster</button></div>` : ''}
+    <div style="overflow-x:auto;margin-top:8px">${svg}</div></div>
+    <div class="card" style="max-width:1100px;margin-bottom:14px"><h3 style="margin:0 0 8px">Bağlantılar${sel ? ' · ' + esc(N[sel][0]) : ''}</h3><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="text-align:left;border-bottom:2px solid #dbe3ec"><th>Nereden → nereye</th><th>Ne gider</th><th>Nasıl</th><th>Neden</th><th>Ne zamandan</th></tr>
+    ${E.map(e => `<tr style="border-bottom:1px solid #eef2f6;vertical-align:top${isNew(e) ? ';background:rgba(232,89,12,.1)' : ''}"><td><b>${esc(N[e.a][0])}</b> → <b>${esc(N[e.b][0])}</b>${isNew(e) ? ' <span style="border-radius:10px;padding:1px 7px;font-size:11px;font-weight:700;background:#e8590c;color:#fff">YENİ</span>' : ''}</td><td style="padding:6px">${esc(e.w)}</td><td style="padding:6px">${esc(e.h)}</td><td style="padding:6px">${esc(e.n)}</td><td style="white-space:nowrap">${e.s === '7639ecc' ? 'ilk yükleme' : esc(dd(e.s))}${e.r ? '<br><span class="muted">son değişiklik ' + esc(dd(e.r)) + '</span>' : ''}</td></tr>`).join('')}</table></div></div>
+    <div class="card" style="max-width:1100px;margin-bottom:14px"><h3 style="margin:0 0 8px">Revizyonlar (${AG_REV.length})</h3><div class="muted" style="font-size:12.5px;margin-bottom:8px">Kayıt 02.12.2026'da GitHub'a ilk yüklemeyle başlar; öncesindeki değişiklikler ilk yüklemenin içinde, ayrı ayrı kaydı yoktur.</div>
+    ${AG_REV.map((r, i) => { const ne = AG_EDGES.filter(e => e.s === r[0]).length; return `<div style="border-left:4px solid ${i === 0 ? '#e8590c' : '#c5ced8'};padding:6px 10px;margin:0 0 10px"><div><b>${esc(r[2])}</b> <span class="muted" style="font-size:12px">${esc(r[1])} · ${esc(r[0])}</span>${i === 0 ? ' <span style="border-radius:10px;padding:1px 7px;font-size:11px;font-weight:700;background:#e8590c;color:#fff">son güncelleme</span>' : ''}${ne ? ` <span style="border-radius:10px;padding:1px 7px;font-size:11px;font-weight:700;background:#e8f1fb;color:#1d4f86">+${ne} bağlantı</span>` : ''}</div>
+      <div style="font-size:13px;margin-top:2px"><b>Nasıl:</b> ${esc(r[3])}</div><div style="font-size:13px"><b>Neden:</b> ${esc(r[4])}</div><div style="margin-top:3px">${r[5].filter(k => N[k]).map(k => `<button type="button" class="btn" style="padding:1px 8px;font-size:11.5px" data-an="${k}">${esc(N[k][0])}</button>`).join(' ')}</div></div>`; }).join('')}</div>`;
+  el.onclick = ev => { const n = ev.target.closest('[data-an]'); if (n) { AGSEL = AGSEL === n.dataset.an ? '' : n.dataset.an; renderAg(el); el.scrollIntoView({ block: 'start' }); return; } if (ev.target.closest('[data-agclr]')) { AGSEL = ''; renderAg(el); } };
+}
 async function renderHata(el) { if (!SESSION || SESSION.role !== 'admin') { el.innerHTML = '<div class="card">Yalnız yönetici görür.</div>'; return; }
   el.innerHTML = '<div class="card">Yükleniyor…</div>'; let L = null; try { const r = await fetch('/api/err', { cache: 'no-store' }); if (r.ok) L = await r.json(); } catch (e) {}
   if (!L) { el.innerHTML = '<div class="card">Hata kayıtları yalnız program sunucudan açıldığında görülür.</div>'; return; }
@@ -1089,6 +1184,7 @@ function renderAyar() {
   const el = $('pg-ayar'); if (!SESSION) return;
   if (SUB === 'yedek') { renderYedek(el); return; }
   if (SUB === 'hata') { renderHata(el); return; }
+  if (SUB === 'ag') { renderAg(el); return; }
   if (SUB === 'kisi' || !SUB) { renderOrg(el); return; }
   const R = SESSION.role, adm = R === 'admin', edit = adm;   // personel ve unvanları yalnız yönetici değiştirir
   const dsel = (p) => `<select data-pf="dept" data-id="${p.id}" ${edit ? '' : 'disabled'}><option value="">—</option>${deptsOf().map(d => `<option${p.dept === d.n ? ' selected' : ''}>${esc(d.n)}</option>`).join('')}</select>`;
