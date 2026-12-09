@@ -724,6 +724,7 @@ const AG_EDGES = [
   { a: 'ayar', b: 'home', w: 'Yetkiler: hangi kart hangi sekmeyi görür / düzenler', h: 'Organizasyon şemasındaki pozisyon kartları → bütün sekmeler', s: 'ea0b546', n: 'Yetki kişiye değil pozisyona bağlı olsun', r: '1279152' },
 ];
 const AG_REV = [
+  ['ag09', '09.12.2026 21:50', 'Organizasyon: boş kadro ve 1/2 sayacı kalktı', 'Pozisyon kartlarında eski kadro sayısından gelen "boş" yerler ve 1/2 gibi sayaçlar gösterilmiyor; kart yalnız içindeki kişileri gösterir, kişi taşınınca hemen güncellenir.', 'Kadro alanı kaldırılmıştı ama eski değer kartlarda kalıyordu.', ['ayar']],
   ['ag08', '09.12.2026 21:45', 'Yetki seviyesi adı: Görmez → Yetki yok', 'Pozisyon kartında en düşük seviye "Yetki yok" oldu: Yetki yok / Görür / Düzenler / Yönetir. Ekran menüde herkese görünür; yetkisi olmayan açmaya çalışınca "İzin gereklidir" uyarısı alır.', 'Hiçbir ekran kimseden gizlenmesin, yalnız yetki yetmesin.', ['ayar']],
   ['ag07', '09.12.2026 21:40', 'Yetkiler: "Yönetir" seviyesi; sekmeye özel tikler kalktı; şemada sürüklerken kayma', 'Sekme yetkisine dördüncü seviye eklendi: Görmez / Görür / Düzenler / Yönetir. Yönetir = düzenler + o sekmenin kendi ayarlarını, rollerini yönetir (5S liderliği, İmalat yöneticiliği buradan). Pozisyon kartındaki 5S lider, İmalat istasyon rolü ve İmalat yöneticisi tikleri kaldırıldı; İmalat istasyonu pozisyon adından gelir (CNC Lazer / Abkant / Kaynak / Takım lideri / Grup lideri). Organizasyon şemasında kişi/pozisyon sürüklenirken kenara yaklaşınca şema sağa-sola, yukarı-aşağı kendiliğinden kayar.', 'Her yeni sekme / birim için ayrı tik eklenmesin; sekme yönetimi doğrudan ilgili pozisyona verilsin. Geniş şemada uzak karta sürüklemek zordu.', ['ayar', 'imalat', 's5']],
   ['ag06', '09.12.2026 21:20', 'Organizasyon: Kadro (kişi) alanı kaldırıldı', 'Pozisyon kartındaki Kadro (kişi) kutusu kaldırıldı; kişiler kartta + ile eklenir.', 'Gereksizdi, kişi sayısı zaten karttaki kişilerden görünüyor.', ['ayar']],
@@ -1098,7 +1099,7 @@ function renderOrg(el) {
   const ppl = DATA.people, pp = k => ppl.filter(p => p.pos === k), un = ppl.filter(p => !posById(p.pos));
   const chip = p => `<span class="ogc${p.active === false ? ' off' : ''}${OSEL && OSEL.t === 'per' && OSEL.id === p.id ? ' sel' : ''}" data-ogper="${p.id}" draggable="${adm}" title="${esc(p.user ? 'kullanıcı adı: ' + p.user : 'hesap yok')}">${esc(p.name)}${acctOf(p) === 'admin' ? ' <i>yönetici</i>' : acctOf(p) === 'none' ? ' <i>hesap yok</i>' : ''}</span>`;
   /* şema kutusu (PDF'teki gibi: yeşil = mevcut pozisyon, turuncu = dış hizmet / danışman) */
-  const box = (x, note) => { const L = pp(x.id), k = x.kadro || 0, empty = Math.max(0, k - L.length), sel = OSEL && OSEL.t === 'pos' && OSEL.id === x.id;
+  const box = (x, note) => { const L = pp(x.id), k = 0, empty = 0,   /* kadro kaldırıldı: kart yalnız içindeki kişileri gösterir */ sel = OSEL && OSEL.t === 'pos' && OSEL.id === x.id;
     return `<div class="ocb${x.ext ? ' ext' : ''}${sel ? ' sel' : ''}" data-ogpos="${x.id}" draggable="${adm}" title="${esc(x.en || '')}">
       <div class="oct">${esc(x.tr || x.en)}</div>${x.tr && x.en && x.tr !== x.en ? `<div class="oce">${esc(x.en)}</div>` : ''}${note ? `<div class="oce">↳ ${esc(note)}</div>` : ''}
       ${L.length || empty ? `<div class="ogp">${L.map(chip).join('')}${'<span class="ogc e">boş</span>'.repeat(empty)}</div>` : ''}
