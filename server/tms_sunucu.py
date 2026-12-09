@@ -346,10 +346,10 @@ class H(BaseHTTPRequestHandler):
             try: recs[k] = json.loads(v)
             except ValueError: pass
         cfg = recs.get('cfg') or {}
-        gen = bool(cfg.get('gtok')) and hmac.compare_digest(str(cfg.get('gtok')), tok) and not cfg.get('goff')
+        gen = bool(cfg.get('gtok')) and hmac.compare_digest(str(cfg.get('gtok')), tok)   # tek sabit QR: her zaman açık
         per = None if gen else next((v for k, v in recs.items() if k.startswith('p:') and isinstance(v, dict) and v.get('tok') and hmac.compare_digest(str(v.get('tok')), tok)), None)
         done = bool(per and (per.get('answers') or per.get('nat')))
-        off = bool(cfg.get('gtok')) and hmac.compare_digest(str(cfg.get('gtok')), tok) and bool(cfg.get('goff'))
+        off = False
         nf = 'Bu QR kodu şu an kapalı. Test için İnsan Kaynakları ile görüşün.' if off else 'Bu QR koduna ait kayıt bulunamadı ya da iptal edildi.'
         if not post and len(p) == 2:
             try: page = open(os.path.join(HERE, 'tms_aday.html'), encoding='utf-8').read()
