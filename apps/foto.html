@@ -418,7 +418,8 @@ async function kAdd(key, files) { const r0 = KW[key] || {}, room = 2 - (r0.ph ||
   toast('Kaydediliyor…'); try { const add = []; for (const f of fs) { const b = await shrink(f) || f; add.push({ b: await KS.blobPut(b), at: Date.now(), by: me().name, ext: '.jpg', size: b.size }); }
     const r = KW[key] || {}, pt = { ph: (r.ph || []).concat(add).slice(0, 2), nt: Date.now() };
     if (!r.scale) { await kCal(); let lid = ''; try { lid = localStorage.getItem('tms-kilo-sc') || ''; } catch (x) {} if (lid && KCAL[lid]) { pt.scale = kScl(Object.assign({ id: lid }, KCAL[lid])); if (!kOk(KCAL[lid])) toast('⚠ DİKKAT: TMS ' + KCAL[lid].tmsNo + ' tartının geçerli kalibrasyonu yok!'); } }
-    await kSave(key, pt); render(); toast('Fotoğraf kaydedildi; kiloyu yazın. Kalite kontrol mühendisine bildirildi.'); } catch (e) { toast('Kaydedilemedi: ' + e.message); } }
+    await kSave(key, pt);
+    try { const r2 = KW[key]; if (HUB.pushPos) HUB.pushPos('Quality Control Engineer', 'Cihaz kilosu: ' + r2.pr + ' ' + r2.model + ' ' + ({ dis: 'Dış ünite', ic: 'İç ünite' }[r2.part] || ''), 'Tartı fotoğrafı çekildi · ' + (r2.by || '') + ' · Mobil › Fotoğraf › Cihaz kilosu', 'kilo-' + key); } catch (x) {} render(); toast('Fotoğraf kaydedildi; kiloyu yazın. Kalite kontrol mühendisine bildirildi.'); } catch (e) { toast('Kaydedilemedi: ' + e.message); } }
 document.addEventListener('click', async e => { const t = e.target.closest('[data-kf]'); if (!t) return; const d = t.dataset;
   if (d.kf === 'kf') { KF = d.k; render(); return; }
   if (d.kf === 'nav') { VIEW = d.k; SEL = null; render(); scrollTo(0, 0); return; }

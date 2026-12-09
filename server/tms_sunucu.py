@@ -46,6 +46,8 @@ DB.execute('CREATE TABLE IF NOT EXISTS chg (seq INTEGER PRIMARY KEY AUTOINCREMEN
 DB.execute('CREATE TABLE IF NOT EXISTS blob (id TEXT PRIMARY KEY, type TEXT, data BLOB, t REAL)')
 DB.execute('CREATE TABLE IF NOT EXISTS err (sig TEXT PRIMARY KEY, app TEXT, msg TEXT, src TEXT, stack TEXT, n INTEGER, t0 REAL, t1 REAL, users TEXT, ua TEXT)')
 DB.execute('CREATE TABLE IF NOT EXISTS sess (tok TEXT PRIMARY KEY, uid TEXT, role TEXT, name TEXT, t0 REAL, t1 REAL, ip TEXT)')
+DB.execute('CREATE TABLE IF NOT EXISTS push (id TEXT PRIMARY KEY, uid TEXT, ep TEXT, tags TEXT, t REAL)')        # telefon / bilgisayar bildirim abonelikleri (dışarı verilmez)
+DB.execute('CREATE TABLE IF NOT EXISTS pushq (sid TEXT, title TEXT, body TEXT, url TEXT, tag TEXT, t REAL)')      # cihazın servis çalışanının çekeceği bildirim metinleri
 DB.commit()
 
 # ---------------- oturum ve şifre ----------------
@@ -70,6 +72,32 @@ def check_pw(stored, pw):
         return hmac.compare_digest(hashlib.pbkdf2_hmac('sha256', inner.encode(), bytes.fromhex(salt), 200000).hex(), d)
     return hmac.compare_digest(stored, s2(pw)) or hmac.compare_digest(stored, f1(pw))
 PW_MARK = '••••'                                  # yanıtlarda şifre yerine (şifre tanımlı demek)
+PUSH_RATE = {}
+def push_to(uids=None, tag=None, title='', body='', url='/', ntag='', skip=None):
+    """Bildirimi kuyruğa yazar, ilgili cihazlara içeriksiz push gönderir (arka planda). uids: kişi id'leri; tag: 'ik' gibi abonelik etiketi"""
+    try:
+        import tms_push
+        with LOCK: rows = DB.execute('SELECT id, uid, ep, tags FROM push').fetchall()
+        U = set(uids or []); T = []
+        for sid, uid, ep, tags in rows:
+            if uid == skip: continue
+            if (uid in U) or (tag and tag in (tags or '').split(',')): T.append((sid, ep))
+        if not T: return 0
+        now = time.time()
+        with LOCK:
+            DB.execute('DELETE FROM pushq WHERE t < ?', (now - 3 * 86400,))
+            for sid, ep in T: DB.execute('INSERT INTO pushq VALUES (?,?,?,?,?,?)', (sid, str(title)[:120], str(body)[:300], str(url or '/')[:200], str(ntag or '')[:80], now))
+            DB.commit()
+        def go():
+            d, pub = tms_push.keys(A.data)
+            for sid, ep in T:
+                c = tms_push.send(ep, d, pub)
+                if c in (404, 410):
+                    with LOCK: DB.execute('DELETE FROM push WHERE id=?', (sid,)); DB.execute('DELETE FROM pushq WHERE sid=?', (sid,)); DB.commit()
+        threading.Thread(target=go, daemon=True).start(); return len(T)
+    except Exception as e:
+        sys.stderr.write('push: %s\n' % e); return 0
+
 def users_doc():
     r = DB.execute("SELECT v FROM kv WHERE store='hub' AND k='users'").fetchone()
     try: return json.loads(r[0]) if r else None
@@ -325,6 +353,39 @@ class H(BaseHTTPRequestHandler):
         n = int(self.headers.get('Content-Length') or 0)
         if n > MAX_BODY: raise ValueError('too large')
         return self.rfile.read(n)
+    def push_api(self, op):
+        """Web Push: key (açık anahtar) · sub (abone ol) · unsub · send (kişilere bildirim) · inbox (cihaz, metni çeker; oturum gerekmez, uç adresi gizlidir)"""
+        try: j = json.loads(self.body().decode('utf-8') or '{}')
+        except Exception: return self.send(400, '{"err":"json"}')
+        if op == 'inbox':
+            ep = str(j.get('endpoint') or '')[:1000]; sid = hashlib.sha256(ep.encode()).hexdigest()[:32]
+            with LOCK:
+                rows = DB.execute('SELECT title, body, url, tag FROM pushq WHERE sid=? ORDER BY t', (sid,)).fetchall()
+                DB.execute('DELETE FROM pushq WHERE sid=?', (sid,)); DB.commit()
+            return self.send(200, json.dumps([dict(zip(('title', 'body', 'url', 'tag'), r)) for r in rows], ensure_ascii=False))
+        w = self.who()
+        if not w or w['role'] == 'guest': return self.deny(401)
+        if op == 'key':
+            import tms_push; return self.send(200, json.dumps({'key': tms_push.keys(A.data)[1]}))
+        if op in ('sub', 'unsub'):
+            ep = str(((j.get('sub') or {}).get('endpoint')) or j.get('endpoint') or '')
+            if not ep.startswith('https://') or len(ep) > 1000: return self.send(400, '{"err":"endpoint"}')
+            sid = hashlib.sha256(ep.encode()).hexdigest()[:32]
+            tags = ','.join(t for t in (j.get('tags') or []) if t in ('ik',))
+            if tags and self.ik_ok() is not True: tags = ''
+            with LOCK:
+                if op == 'sub': DB.execute('INSERT OR REPLACE INTO push VALUES (?,?,?,?,?)', (sid, w['uid'], ep, tags, time.time()))
+                else: DB.execute('DELETE FROM push WHERE id=?', (sid,))
+                DB.commit()
+            return self.send(200, '{"ok":true}')
+        if op == 'send':
+            k = w['uid']; now = time.time(); L = [t for t in PUSH_RATE.get(k, []) if now - t < 60]
+            if len(L) >= 30: return self.send(429, json.dumps({'err': 'çok fazla bildirim'}, ensure_ascii=False))
+            PUSH_RATE[k] = L + [now]
+            to = [str(x) for x in (j.get('to') or [])][:50]
+            n = push_to(to, None, j.get('title') or 'TMS', j.get('body') or '', j.get('url') or '/', j.get('tag') or '', skip=None if j.get('self') else k)
+            return self.send(200, json.dumps({'ok': True, 'n': n}))
+        return self.send(404, '{"err":"yok"}')
     def ik_ok(self, write=False):
         """İnsan Kaynakları deposu: yöneticiler ve şemada kartına 'İnsan Kaynakları' yetkisi verilmiş kişiler"""
         w = self.who()
@@ -391,6 +452,7 @@ class H(BaseHTTPRequestHandler):
         with LOCK:
             DB.execute('INSERT OR REPLACE INTO kv (store,k,v,t) VALUES (?,?,?,?)', ('ik', 'p:' + pid, json.dumps(rec, ensure_ascii=False), time.time()))
             DB.execute('INSERT INTO log VALUES (?,?,?,?,?)', (time.time(), self.ip(), 'aday', 'ik', pid)); DB.commit()
+        push_to(tag='ik', title='İnsan Kaynakları', body='Yeni DISC testi dolduruldu', url='/', ntag='ik-aday')   # isim yazılmaz: kilit ekranında görünür
         return self.send(200, '{"ok":true}')
     def okstore(self, p): return len(p) >= 3 and p[:2] == ['api', 'kv'] and STORE_RE.match(p[2]) and p[2] != 'srvcfg'   # srvcfg: yalnız sunucu ayarı, genel depodan okunmaz/yazılmaz
 
@@ -435,7 +497,11 @@ class H(BaseHTTPRequestHandler):
             with LOCK: rows = DB.execute('SELECT sig, app, msg, src, stack, n, t0, t1, users, ua FROM err ORDER BY n DESC, t1 DESC').fetchall()
             return self.send(200, json.dumps([dict(zip(('sig', 'app', 'msg', 'src', 'stack', 'n', 't0', 't1', 'users', 'ua'), r)) for r in rows], ensure_ascii=False))
         if p == ['sw.js']:   # yalnız bildirim göstermek için (önbellek tutmaz)
-            return self.send(200, "self.addEventListener('install',e=>self.skipWaiting());self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));self.addEventListener('notificationclick',e=>{e.notification.close();e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(L=>{for(const c of L){if('focus' in c)return c.focus();}return self.clients.openWindow('/');}));});", 'text/javascript; charset=utf-8')
+            return self.send(200, r"""self.addEventListener('install',e=>self.skipWaiting());self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
+self.addEventListener('push',e=>{e.waitUntil((async()=>{let L=[];try{const s=await self.registration.pushManager.getSubscription();const r=await fetch('/api/push/inbox',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({endpoint:s?s.endpoint:''})});L=await r.json();}catch(x){}
+if(!L||!L.length)L=[{title:'TMS Operasyon Merkezi',body:'Yeni bildiriminiz var',url:'/'}];
+for(const m of L)await self.registration.showNotification(m.title||'TMS',{body:m.body||'',tag:m.tag||undefined,icon:'/icon-192.png',badge:'/icon-192.png',data:{url:m.url||'/'}});})());});
+self.addEventListener('notificationclick',e=>{e.notification.close();const u=(e.notification.data&&e.notification.data.url)||'/';e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(L=>{for(const c of L){if('focus' in c)return c.focus();}return self.clients.openWindow(u);}));});""", 'text/javascript; charset=utf-8')
         if p == ['api', 'ping']: return self.send(200, json.dumps({'app': 'tms-tim', 'ver': 2, 'name': 'TMS Kalite Merkezi', 'build': 5, 'feat': ['blobpart2', 'dirs', 'topdf', 'auth', 'disk', 'version', 'sw']}))
         if p == ['api', 'me']:
             w = self.who(); return self.send(200, json.dumps(w, ensure_ascii=False)) if w else self.deny(401)
@@ -568,6 +634,7 @@ class H(BaseHTTPRequestHandler):
         u, p, q = self.route()
         if p == ['api', 'login']: return self.login()
         if p and p[0] == 'aday' and len(p) == 2: return self.aday(p, post=True)
+        if p[:2] == ['api', 'push']: return self.push_api(p[2] if len(p) > 2 else '')
         if p == ['api', 'logout']:
             tok = self.token()
             if tok:

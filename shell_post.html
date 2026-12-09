@@ -279,6 +279,32 @@ async function ikPoll() { try { if (!SESSION || permOf('ik') === 'n' || !(await 
     if (yeni.length) try { localStorage.setItem('tms-ik-bild', JSON.stringify(seen.concat(yeni.map(x => x.id)).slice(-300))); } catch (e) {}
   } catch (e) {} }
 setInterval(ikPoll, 60000); setTimeout(ikPoll, 4000);
+/* Web Push: program kapalıyken de telefona / bilgisayara bildirim. Kurulum yok: kişi bir kez "Bu cihaza bildirim gelsin"e basar
+   (iPhone'da önce Safari › Ana Ekrana Ekle). Sunucu içeriksiz push gönderir, metni servis çalışanı /api/push/inbox'tan çeker. */
+const TMSPUSH = (() => {
+  const ok = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && window.isSecureContext;
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent), standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  const b64 = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); s += '='.repeat((4 - s.length % 4) % 4); return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
+  const tags = () => permOf('ik') !== 'n' ? ['ik'] : [];
+  const post = async (op, j) => { const r = await fetch('/api/push/' + op, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(j || {}) }); if (!r.ok) throw new Error('sunucu ' + r.status); return r.json(); };
+  let synced = '';
+  async function state() { if (!SESSION || SESSION.role === 'guest' || !(await TMSSRV.ready())) return 'na'; if (!ok()) return ios && !standalone ? 'ios' : 'na';
+    if (Notification.permission === 'denied') return 'denied';
+    try { const r = await navigator.serviceWorker.getRegistration('/'), s = r && await r.pushManager.getSubscription();
+      if (s && Notification.permission === 'granted') { if (synced !== SESSION.id) { synced = SESSION.id; post('sub', { sub: s.toJSON(), tags: tags() }).catch(() => { synced = ''; }); } return 'on'; } } catch (e) {}
+    return 'off'; }
+  async function enable() { if (!ok()) return false; if (await Notification.requestPermission() !== 'granted') return false;
+    const r = await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; const { key } = await post('key');
+    let s = await r.pushManager.getSubscription(); if (!s) s = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(key) });
+    await post('sub', { sub: s.toJSON(), tags: tags() }); synced = SESSION.id; return true; }
+  const test = () => post('send', { to: [SESSION.id], self: true, title: 'TMS bildirim testi', body: 'Bu cihaza bildirim geliyor ✓', tag: 'test' });
+  /** kişilere (kişi id) bildirim; gönderenin kendisine gitmez */
+  function send(to, title, body, tag, url) { to = [...new Set((to || []).filter(Boolean))]; if (!to.length || !SESSION || SESSION.role === 'guest') return; post('send', { to, title, body, tag, url: url || '/' }).catch(() => {}); }
+  /** organizasyon şemasında pozisyonu (İngilizce adı) verilen herkese */
+  function sendPos(en, title, body, tag) { const P = (ORGP() || []).filter(x => String(x.en || '').trim().toLowerCase() === String(en).toLowerCase()).map(x => x.id); send((DATA && DATA.people || []).filter(p => P.includes(p.pos)).map(p => p.id), title, body, tag); }
+  return { ok, state, enable, test, send, sendPos };
+})();
+setTimeout(() => { TMSPUSH.state().catch(() => {}); }, 8000);   // abonelik varsa sunucudaki kaydı tazeler (kişi / İK etiketi)
 /* Cihaz kilosu: Mobil › Fotoğraf › Cihaz kilosu'nda tartı fotoğrafı eklenince Kalite Kontrol Mühendisi kartındakilere bildirim */
 async function kiloPoll() { try { if (!SESSION || SESSION.role === 'guest' || !(await TMSSRV.ready())) return;
     const p = (DATA && DATA.people || []).find(x => x.id === SESSION.id), pos = p && (ORGP() || []).find(x => x.id === p.pos);
@@ -355,18 +381,26 @@ const TMSGOREV = (() => { let D = { org: {}, t: {}, d: {} }, ok = false, W = nul
   /* 5S: kime kim atadı (eski kayıtlarda işlem geçmişinden okunur) */
   const s5By = a => { if (a.asgBy) return a.asgBy; const L = (a.log || []).slice().reverse(); const x = L.find(l => /^Atandı:|^Elle eklendi:/.test(l.t || '')); const m = x && (/\(([^)]+)\)\s*$/.exec(x.t) || /Elle eklendi:\s*(.+)$/.exec(x.t)); if (!m) return ''; const p = ppl().find(q => q.name === m[1].trim()); return p ? p.id : ''; };
   const dTR = d => d ? String(d).slice(0, 10).split('-').reverse().join('.') : '';
+  /* telefona bildirim (Web Push): iş atandı / onay bekliyor / yapılamadı / reddedildi / onaylandı — gönderen tarafta, kayıt yazılınca */
+  function gvPush(k, v, o) { if (!v) return; o = o || {};
+    if (k.startsWith('t_')) { if (!v.off && v.to && v.to !== o.to) TMSPUSH.send([v.to], 'Yeni iş: ' + v.title, (v.start ? 'Başlangıç ' + v.start.split('-').reverse().join('.') + ' · ' : '') + 'Görevler sayfasında', 'gv-' + v.id); return; }
+    if (!k.startsWith('d_')) return; const ti = (D.t['t_' + v.tid] || {}).title || 'İş';
+    if (v.st === 'wait' && o.st !== 'wait') TMSPUSH.send(approvers(), 'Onay bekliyor: ' + ti, pname(v.who) + ' tamamladı · Görevler › Onay', 'gvw-' + k);
+    else if (v.ok === false && o.ok !== false) TMSPUSH.send(approvers().concat(mgrsOf(v.who)), 'Yapılamadı: ' + ti, pname(v.who) + (v.note ? ': ' + v.note : ''), 'gvx-' + k);
+    else if (v.st === 'red' && o.st !== 'red') TMSPUSH.send([v.who], 'Reddedildi: ' + ti, (v.rnote || 'geri gönderildi') + ' · ' + pname(v.rby), 'gvr-' + k);
+    else if (v.st === 'ok' && o.st !== 'ok') TMSPUSH.send([v.who], 'Onaylandı: ' + ti, pname(v.aby) + ' onayladı', 'gvo-' + k); }
   async function homeHtml() { await load(); if (!SESSION || SESSION.role === 'guest') return ''; const me = SESSION.id, today = iso(Date.now());
     let S5 = [], lead = false; try { const all = await TMSSTORE('s5').all() || {}; lead = ((all.cfg || {}).leaders || []).includes(me) || !!((SESSION.x || {}).s5lead); S5 = Object.entries(all).filter(([k, a]) => k.startsWith('a:') && a && a.status === 'open').map(x => x[1]); } catch (e) {}
     const O = itemsFor(me, 7).filter(x => !x.done), U = upcoming(me, 14), M5 = S5.filter(a => a.assignee === me).sort((a, b) => String(a.due || '9').localeCompare(String(b.due || '9')));
     const adm = isAdm(), s5all = adm || lead, team = adm ? ppl().map(p => p.id).filter(x => x !== me) : [...new Set(subsOf(me).concat(lead ? S5.map(a => a.assignee).filter(x => x && x !== me) : []))];
     const feed = Object.values(D.d).filter(d => d.who !== me && (adm || team.includes(d.who))).sort((a, b) => b.at - a.at).slice(0, 5);
-    const perm = ('Notification' in window) && Notification.permission === 'default';
+    const ps = await TMSPUSH.state(), perm = ps === 'off';
     const row = (when, late, what, by, go) => `<div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid #eef2f6;flex-wrap:wrap"><span style="font-weight:700;min-width:120px;color:${late ? '#b42318' : '#0b2545'}">${when}</span><span style="flex:1;min-width:200px">${what}</span><span style="color:#667;font-size:12px">${by}</span>${go ? `<button type="button" class="btn" data-gvgo="${go}" style="padding:2px 8px;font-size:12px">Aç</button>` : ''}</div>`;
     const s5row = a => row(a.due ? (a.due < today ? 'Gecikti · ' : '5S · ') + dTR(a.due) : '5S · tarihsiz', a.due && a.due < today, '<span style="background:#e0e7ff;color:#1e3a8a;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700">5S</span> ' + esc((a.z || a.area || '') + ' — ' + (a.desc || '').slice(0, 140)), '', 's5');
     const gvrow = x => row(x.red ? 'Reddedildi · ' + dTR(x.day) : x.late ? 'Gecikti · ' + dTR(x.day) : 'Bugün' + (x.t.time ? ' ' + x.t.time : ''), x.late || !!x.red, esc(x.t.title) + (x.red ? ' <span style="color:#b42318;font-size:12px">— ' + esc(x.red.rnote || 'geri gönderildi') + ' (' + esc(pname(x.red.rby)) + ')</span>' : ''), esc(x.t.byName || ''), 'gorev');
     const uprow = x => row(dTR(x.day) + (x.t.time ? ' ' + x.t.time : ''), false, esc(x.t.title) + ' <span style="color:#667;font-size:12px">(' + esc({ once: 'tek sefer', daily: 'günlük', weekly: 'haftalık', monthly: 'aylık' }[x.t.freq] || '') + ')</span>', esc(x.t.byName || ''), 'gorev');
     const mine = O.length + M5.length, WA = canApprove(me) ? waiting().filter(d => d.who !== me) : [];
-    let h = `<div style="background:#fff;border:1px solid #dbe3ec;border-radius:14px;padding:14px 16px;margin:0 0 16px;text-align:left"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:16px">Bana atanan işler</b><span style="color:#667">${mine ? mine + ' iş bekliyor' : 'bekleyen iş yok'}</span><span style="flex:1"></span>${perm ? '<button type="button" class="btn" data-gvperm="1">Bildirimlere izin ver</button>' : ''}<button type="button" class="btn" data-gvopen="1">Görevler</button></div>
+    let h = `<div style="background:#fff;border:1px solid #dbe3ec;border-radius:14px;padding:14px 16px;margin:0 0 16px;text-align:left"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:16px">Bana atanan işler</b><span style="color:#667">${mine ? mine + ' iş bekliyor' : 'bekleyen iş yok'}</span><span style="flex:1"></span>${perm ? '<button type="button" class="btn pri" data-gvperm="1">📱 Bu cihaza bildirim gelsin</button>' : ps === 'ios' ? '<span style="color:#667;font-size:12.5px">Telefona bildirim için: Safari › Paylaş › <b>Ana Ekrana Ekle</b>, sonra programı ana ekrandaki simgeden açın</span>' : ps === 'denied' ? '<span style="color:#b42318;font-size:12.5px">Bildirimler bu cihazda engelli (tarayıcı ayarlarından açın)</span>' : ''}<button type="button" class="btn" data-gvopen="1">Görevler</button></div>
       ${WA.length ? row('Onay bekliyor', true, '<b>' + WA.length + ' iş</b> yapıldı olarak bildirildi, onayını bekliyor', '', 'gorev') : ''}${O.slice(0, 10).map(gvrow).join('')}${M5.slice(0, 10).map(s5row).join('')}${U.length ? `<div style="margin-top:8px;font-weight:700;color:#445">Yaklaşan (14 gün)</div>${U.slice(0, 8).map(uprow).join('')}` : ''}</div>`;
     if (team.length) {
       const by = {}; const add = (id, k, x) => { (by[id] = by[id] || { g: [], s: [], u: [] })[k].push(x); };
@@ -379,7 +413,7 @@ const TMSGOREV = (() => { let D = { org: {}, t: {}, d: {} }, ok = false, W = nul
     }
     if (feed.length) h += `<div style="background:#fff;border:1px solid #dbe3ec;border-radius:14px;padding:10px 16px;margin:0 0 16px;text-align:left"><b>Ekibimden son bildirimler</b>${feed.map(d => { const t = D.t['t_' + d.tid] || {}; return `<div style="display:flex;gap:8px;padding:4px 0;font-size:13px"><span style="color:${d.ok === false || d.st === 'red' ? '#b42318' : d.st === 'wait' ? '#b26a00' : '#1a7f37'};font-weight:700">${d.ok === false ? 'Yapılamadı' : d.st === 'red' ? 'Reddedildi' : d.st === 'wait' ? 'Onay bekliyor' : d.st === 'ok' ? 'Onaylandı' : 'Yapıldı'}</span><span>${esc(pname(d.who))}: ${esc(t.title || '')}</span><span style="color:#667">${new Date(d.at).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}</span></div>`; }).join('')}</div>`;
     return h; }
-  return { QORG, approvers, canApprove, waiting, load, data: () => D, inPos, orgIds: () => people(QORG.map(x => x[0])), posOf, subsOf, mgrsOf, occOn, dKey, itemsFor, upcoming, iso, pname, notify, tick, start, homeHtml, on: f => L.push(f), put: (k, v) => st().put(k, v), del: k => st().del(k), blobPut: b => st().blobPut(b), blobUrl: id => st().blobUrl(id) };
+  return { QORG, approvers, canApprove, waiting, load, data: () => D, inPos, orgIds: () => people(QORG.map(x => x[0])), posOf, subsOf, mgrsOf, occOn, dKey, itemsFor, upcoming, iso, pname, notify, tick, start, homeHtml, on: f => L.push(f), put: async (k, v) => { const o = D.t[k] || D.d[k]; const r = await st().put(k, v); try { gvPush(k, v, o); } catch (e) {} return r; }, del: k => st().del(k), blobPut: b => st().blobPut(b), blobUrl: id => st().blobUrl(id) };
 })();
 /* ================= sürüm kontrolü: ana ekrana eklenen uygulama eski sürümde kalmasın ================= */
 const TMSVER = (() => { let v0 = null, hidAt = 0; const BUILD = ((document.querySelector('meta[name="tms-build"]') || {}).content) || '';
@@ -406,7 +440,7 @@ function startSession(id) {
   TMSGOREV.start();
 }
 function logout() {
-  if (TMSSRV.on && TMSSRV.auth) { fetch('/api/logout', { method: 'POST' }).catch(() => {}).finally(() => { try { sessionStorage.removeItem('tms-hub-session'); } catch (e) {} location.replace('/'); }); return; }
+  if (TMSSRV.on && TMSSRV.auth) { (async () => { try { const r = await navigator.serviceWorker.getRegistration('/'), sb = r && await r.pushManager.getSubscription(); if (sb) await fetch('/api/push/unsub', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sb.endpoint }) }); } catch (e) {} })().then(() => fetch('/api/logout', { method: 'POST' })).catch(() => {}).finally(() => { try { sessionStorage.removeItem('tms-hub-session'); } catch (e) {} location.replace('/'); }); return; }
   SESSION = null; try { sessionStorage.removeItem('tms-hub-session'); } catch (e) {}
   $('lp').value = ''; $('lmsg').textContent = ''; $('login').hidden = false; Snow.start(); setTimeout(() => $('lu').focus(), 50);
   for (const k in FR) applyGuard(k);
@@ -530,6 +564,8 @@ const REG_KEY = 'tms-hub-reg-v1';
 let REG = lsGet(REG_KEY, { test: {}, fat: {}, plan: {} }), regT = 0;
 window.TMSHUB = {
   version: 1,
+  /** telefona bildirim: push(kişi id'leri, başlık, metin, etiket) · pushPos('Quality Control Engineer', başlık, metin, etiket) */
+  push: (to, title, body, tag) => TMSPUSH.send(to, title, body, tag), pushPos: (en, title, body, tag) => TMSPUSH.sendPos(en, title, body, tag),
   user: () => SESSION ? Object.assign({}, SESSION) : { name: '', role: 'guest' },
   /** sayfa alt yetkisi: 'a' (ekler / yeni kayıt) veya 'd' (siler); tab verilmezse açık sayfa */
   canSub: (r, tab) => subCan(r, tab),
@@ -759,7 +795,7 @@ const urTabs = () => TABS.filter(([k]) => UR.has(k) && permOf(k) !== 'n');
 const kmTabs = () => TABS.filter(([k]) => k !== 'home' && k !== 'punch' && k !== 'ik' && k !== 'ayar' && !UR.has(k) && permOf(k) !== 'n');
 function gvFill() { TMSGOREV.homeHtml().then(h => { const e = $('hmGv'); if (!e) return; e.innerHTML = h;
   e.onclick = async ev => { const t = ev.target.closest('[data-gvperm],[data-gvopen],[data-gvgo]'); if (!t) return; if (t.dataset.gvgo) { showTab(t.dataset.gvgo); return; } if (t.dataset.gvopen) { showTab('gorev'); return; }
-    try { const r = await Notification.requestPermission(); if (r === 'granted') TMSGOREV.notify('Bildirimler açık', 'İşler günü gelince burada görünecek.'); } catch (x) {} gvFill(); }; }).catch(() => {}); }
+    try { if (await TMSPUSH.enable()) { toast('Bildirimler açıldı; deneme bildirimi gönderildi.'); await TMSPUSH.test(); } else toast('Bildirim izni verilmedi.'); } catch (x) { toast('Bildirim açılamadı: ' + (x.message || x)); } gvFill(); }; }).catch(() => {}); }
 TMSGOREV.on(() => { if (TAB === 'home') gvFill(); });
 function renderHomeOld() {
   const P = permOf('punch') !== 'n', K = kmTabs().filter(([k]) => !MONLY.has(k) || isMob()).length > 0, nm = SESSION ? SESSION.name.split(' ')[0] : '';
