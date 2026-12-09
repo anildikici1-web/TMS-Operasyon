@@ -1592,6 +1592,84 @@ function makeSummary(samples) {
   return out;
 }
 
+/* ---------------- Ölçüm belirsizliği (GUM; Mustafa Özdemir / İTÜ eğitimi 08.12.2026) ----------------
+   Her prob: Tip A = kararlı aralıktaki okumaların standart sapması, Tip B = cihaz doğruluğu / √3,
+   birleşik u = √(A² + B²), genişletilmiş U = 2·u (k = 2, ~%95).
+   Hesaplanan sonuçlar (kapasite, EER, SH, SC …): Kline–McClintock, w_R² = Σ (∂R/∂x_i · w_i)²;
+   kısmi türevler, her prob değeri kendi belirsizliği kadar değiştirilip bütün hesap yeniden yapılarak bulunur.
+   Hava/su debisi ve elektrik girişi elle girildiği için bu hesaba dahil değildir (debi standardı bekleniyor). */
+const UNC_DEV = [   // testo Smart Probes veri sayfası (doğruluk ± yarı genişlik; 1 dijit = çözünürlük)
+  { re: /549|552/, n: 'testo 549i', P: { a: () => 0.005 * 60 + 0.01, d: ['±%0,5 tam skala (60 bar) ±1 dijit', '±0.5 % of full scale (60 bar) ±1 digit'] } },
+  { re: /115/, n: 'testo 115i', T: { a: () => 1.3, d: ['±1,3 °C (−20…+85 °C)', '±1.3 °C (−20…+85 °C)'], rng: [-20, 85] } },
+  { re: /915/, n: 'testo 915i', T: { a: v => (v >= -50 && v <= 100) ? 1.0 : 0.01 * Math.abs(v), d: ['±1,0 °C (−50…+100 °C), dışında ±%1 okuma', '±1.0 °C (−50…+100 °C), otherwise ±1 % of reading'] } },
+  { re: /605/, n: 'testo 605i', T: { a: v => v < 0 ? 0.8 : 0.5, d: ['±0,8 °C (−20…0 °C), ±0,5 °C (0…+60 °C)', '±0.8 °C (−20…0 °C), ±0.5 °C (0…+60 °C)'] }, RH: { a: v => v < 10 || v > 90 ? 5 : v < 35 || v > 65 ? 3 : 2, d: ['±2 %RH (35…65), ±3 %RH (10…35, 65…90), ±5 %RH (dışında)', '±2 %RH (35…65), ±3 %RH (10…35, 65…90), ±5 %RH (otherwise)'] } },
+  { re: /410/, n: 'testo 410i', T: { a: () => 0.5, d: ['±0,5 °C', '±0.5 °C'] }, V: { a: v => 0.2 + 0.02 * Math.abs(v), d: ['±(0,2 m/s + %2 okuma)', '±(0.2 m/s + 2 % of reading)'] } },
+  { re: /405/, n: 'testo 405i', T: { a: () => 0.5, d: ['±0,5 °C', '±0.5 °C'] }, V: { a: v => (v < 2 ? 0.1 : v < 15 ? 0.3 : 0.5) + 0.05 * Math.abs(v), d: ['±(0,1…0,5 m/s + %5 okuma)', '±(0.1…0.5 m/s + 5 % of reading)'] } },
+  { re: /510/, n: 'testo 510i', DP: { a: v => Math.abs(v) <= 1 ? 0.05 : 0.2 + 0.015 * Math.abs(v), d: ['±0,05 hPa (0…1), ±(0,2 hPa + %1,5 okuma)', '±0.05 hPa (0…1), ±(0.2 hPa + 1.5 % of reading)'] } }];
+const uncDev = s => { const d = String((live[s] && live[s].dev) || (cfg.probes[s] && cfg.probes[s].dev) || ''); return UNC_DEV.find(x => x.re.test(d)) || null; };
+/** ham anahtarın büyüklüğü ve SI'ya çevirme (Pa yalnız 510i) */
+function uncQty(k, u) {
+  if (/dew|wet|enthal|abs/i.test(k)) return null;
+  if (/pressure/i.test(k) || isPresUnit(u)) return /hpa|mbar|pa$|h2o|mmwc|inwc/i.test(u || '') && !/kpa|mpa/i.test(u || '') ? { q: 'DP', si: v => toPa(v, u) / 100, un: 'hPa' } : { q: 'P', si: v => toBar(v, u), un: 'bar' };
+  if (/humid/i.test(k) || /%rh|rh%/i.test(u || '')) return { q: 'RH', si: v => v, un: '%RH' };
+  if (/veloc|speed/i.test(k) || /m\/s|fpm|ft\/min/i.test(u || '')) return { q: 'V', si: v => toMs(v, u), un: 'm/s' };
+  if (/temp/i.test(k) || /°|deg/i.test(u || '')) return { q: 'T', si: v => toC(v, u), un: '°C' };
+  return null;
+}
+const sdev = a => { const b = a.filter(isNum); if (b.length < 2) return 0; const m = b.reduce((x, y) => x + y, 0) / b.length; return Math.sqrt(b.reduce((x, y) => x + (y - m) ** 2, 0) / (b.length - 1)); };
+/** kararlı aralık (son "kararlılık süresi" dakika) — Tip A için */
+function uncWindow(samples, tEnd) { const Lm = lim(); tEnd = tEnd ?? (samples.length ? samples[samples.length - 1].t : 0); return samples.filter(s => s.t >= tEnd - Lm.stabMin * 60000 && s.t <= tEnd && s.run !== 0 && s.p); }
+/** prob bütçesi: [{s, k, q, un, mean, A, a, B, u, U, dev, d, out}] (değerler SI) */
+function uncProbes(samples, tEnd) {
+  const W = uncWindow(samples, tEnd), units = T.units || {}, out = [];
+  const keys = new Set(); for (const x of W) for (const s in x.p) for (const k in x.p[s]) keys.add(s + '|' + k);
+  for (const sk of keys) { const [s, k] = sk.split('|'); const u0 = units[sk] ?? guessUnit(k), Q = uncQty(k, u0); if (!Q) continue;
+    const D = uncDev(s), sp = D && D[Q.q]; const vals = W.map(x => x.p[s] && x.p[s][k]).filter(isNum).map(Q.si); if (!vals.length) continue;
+    const m = vals.reduce((x, y) => x + y, 0) / vals.length, A = sdev(vals), a = sp ? sp.a(m) : null, B = a != null ? a / Math.sqrt(3) : null, uc = B != null ? Math.sqrt(A * A + B * B) : null;
+    out.push({ s, k, u0, q: Q.q, un: Q.un, si: Q.si, n: vals.length, mean: m, A, a, B, u: uc, U: uc != null ? 2 * uc : null, dev: D ? D.n : ((live[s] && live[s].dev) || ''), d: sp ? (Array.isArray(sp.d) ? _(sp.d[0], sp.d[1]) : sp.d) : '', out: sp && sp.rng ? (m < sp.rng[0] || m > sp.rng[1]) : false }); }
+  return out.sort((x, y) => String(probeLabel(x.s)).localeCompare(String(probeLabel(y.s)), 'tr') || x.q.localeCompare(y.q));
+}
+/** sonuçlara yayılım: ortalama ham değerlerle hesap; her prob değeri u kadar oynatılır → kısmi etkiler */
+function uncResults(samples, tEnd, P) {
+  P = P || uncProbes(samples, tEnd); const W = uncWindow(samples, tEnd); if (!W.length) return null;
+  const units = T.units || {}, mode = modeAt(W[W.length - 1].t), saved = {}; for (const s in live) saved[s] = live[s];
+  const base = {}; for (const x of W) for (const s in x.p) for (const k in x.p[s]) { const v = x.p[s][k]; if (!isNum(v)) continue; const o = (base[s] = base[s] || {}); (o[k] = o[k] || []).push(v); }
+  const setLive = (ds, dk, dv) => { for (const s in live) delete live[s]; for (const s in base) { const vals = {}; for (const k in base[s]) { let v = base[s][k].reduce((a, b) => a + b, 0) / base[s][k].length; if (s === ds && k === dk) v += dv; vals[k] = { v, u: units[s + '|' + k] ?? guessUnit(k), raw: '' }; } live[s] = { dev: (cfg.probes[s] && cfg.probes[s].dev) || '', vals, seen: Date.now() }; } };
+  const flat = c => { const o = {}; c.forEach((x, i) => { if (x) for (const k in x) if (isNum(x[k]) && M[k] && !k.startsWith('mp_')) o[i + ':' + k] = x[k]; }); return o; };
+  let R0, parts = {};
+  try {
+    setLive(); R0 = flat(calcAll(mode));
+    for (const p of P) { if (!(p.u > 0)) continue;
+      const nat = p.si(p.mean), d1 = p.si(nat + 1) - nat, dv = d1 ? p.u / d1 : p.u;   // u (SI) → ham birim
+      setLive(p.s, p.k, dv); const R1 = flat(calcAll(mode));
+      for (const key in R0) { const dd = isNum(R1[key]) ? R1[key] - R0[key] : 0; if (dd) (parts[key] = parts[key] || []).push({ p, d: dd }); } }
+  } finally { for (const s in live) delete live[s]; for (const s in saved) live[s] = saved[s]; }
+  const res = [];
+  for (const key in R0) { const [i, k] = [+key.split(':')[0], key.split(':').slice(1).join(':')]; const L = parts[key] || []; const u = Math.sqrt(L.reduce((a, x) => a + x.d * x.d, 0));
+    const top = L.slice().sort((a, b) => Math.abs(b.d) - Math.abs(a.d)); res.push({ i, k, v: R0[key], u, U: 2 * u, top: top.slice(0, 2).map(x => ({ n: probeLabel(x.p.s) + (x.p.q === 'RH' ? ' (%RH)' : ''), f: u ? x.d * x.d / (u * u) : 0 })) }); }
+  return res;
+}
+const UNC_KEYS = ['qCool', 'qHeat', 'qSens', 'qLat', 'qCoolS', 'shr', 'eer', 'cop', 'tEvap', 'tCond', 'sh', 'sc', 'dsh', 'dT', 'qCond', 'qWater'];
+function uncFmt(v, q) { return fu(v, q === 'T' ? 'dT' : q); }
+/** rapor / ekran tabloları */
+function uncHTML(samples, tEnd, rep) {
+  const P = uncProbes(samples, tEnd); if (!P.length) return '';
+  const R = uncResults(samples, tEnd, P) || [];
+  const f = (v, d) => isNum(v) ? fmt(v, d) : '—', dd = q => q === 'P' ? 3 : q === 'DP' || q === 'V' ? 2 : 2;
+  let h = `<table class="t${rep ? '' : ' grid'}"><thead><tr><th>${_('Prob', 'Probe')}</th><th>${_('Cihaz / doğruluk', 'Instrument / accuracy')}</th><th>${_('Büyüklük', 'Quantity')}</th><th>${_('Ortalama', 'Mean')}</th><th>${_('Tip A (s)', 'Type A (s)')}</th><th>${_('Tip B (a/√3)', 'Type B (a/√3)')}</th><th>u<sub>c</sub></th><th>U (k=2)</th></tr></thead><tbody>`
+    + P.map(p => `<tr><td>${esc(probeLabel(p.s))}<div class="u">${esc(p.s)}</div></td><td>${esc(p.dev)}<div class="u">${esc(p.d || _('doğruluk tanımsız', 'accuracy not defined'))}${p.out ? ' · <b class="rej">' + _('ölçüm aralık dışında', 'reading outside range') + '</b>' : ''}</div></td><td>${{ T: _('Sıcaklık', 'Temperature'), P: _('Basınç', 'Pressure'), DP: _('Fark basınç', 'Diff. pressure'), RH: _('Bağıl nem', 'Rel. humidity'), V: _('Hava hızı', 'Air velocity') }[p.q]} (${p.un})</td><td>${f(p.mean, dd(p.q))}</td><td>${f(p.A, 3)}</td><td>${f(p.B, 3)}</td><td>${f(p.u, 3)}</td><td><b>±${f(p.U, dd(p.q))}</b></td></tr>`).join('') + '</tbody></table>';
+  const rows = R.filter(r => r.U > 0 && (UNC_KEYS.includes(r.k) || (M[r.k] && UNC_KEYS.includes(M[r.k].base))));
+  rows.sort((a, b) => (a.i === DEVI ? -1 : a.i) - (b.i === DEVI ? -1 : b.i));
+  if (rows.length) h += `<h3>${_('Hesaplanan sonuçların belirsizliği', 'Uncertainty of calculated results')}</h3><table class="t${rep ? '' : ' grid'}"><thead><tr><th>${_('Sonuç', 'Result')}</th><th>${_('Değer', 'Value')}</th><th>U (k=2)</th><th>%</th><th>${_('En büyük katkı', 'Largest contribution')}</th></tr></thead><tbody>`
+    + rows.map(r => { const q = M[r.k].q, pc = Math.abs(r.v) > 1e-9 && /Q|x|P/.test(q) ? Math.abs(r.U / r.v) * 100 : null;
+      return `<tr><td>${r.i === DEVI ? '' : esc(T.systems[r.i] ? T.systems[r.i].name + ' · ' : '')}${esc(mLabel(r.k))}</td><td>${fu(r.v, q)}</td><td><b>±${uncFmt(r.U, q)}</b></td><td>${pc != null ? '%' + fmt(pc, 1) : ''}</td><td class="u">${r.top.map(t => esc(t.n) + ' %' + fmt(t.f * 100, 0)).join(', ')}</td></tr>`; }).join('') + '</tbody></table>';
+  h += `<div class="u" style="margin-top:6px">${_(`Yöntem: Tip A = son ${lim().stabMin} dk kararlı çalışmadaki okumaların standart sapması (${P[0] ? P[0].n : 0} okuma); Tip B = üretici doğruluğu ÷ √3 (dikdörtgen dağılım); u<sub>c</sub> = √(A² + B²); U = 2·u<sub>c</sub> (k = 2, yaklaşık %95 güven). Sonuçlar Kline–McClintock yöntemiyle (w<sub>R</sub>² = Σ(∂R/∂x<sub>i</sub>·w<sub>i</sub>)²) hesaplanmıştır. Hava/su debisi ve elektrik ölçümlerinin belirsizliği dahil değildir.`,
+    `Method: Type A = standard deviation of readings during the last ${lim().stabMin} min of stable operation (${P[0] ? P[0].n : 0} readings); Type B = manufacturer accuracy ÷ √3 (rectangular distribution); u<sub>c</sub> = √(A² + B²); U = 2·u<sub>c</sub> (k = 2, approx. 95 % confidence). Results by the Kline–McClintock method (w<sub>R</sub>² = Σ(∂R/∂x<sub>i</sub>·w<sub>i</sub>)²). Air/water flow and electrical measurement uncertainties are not included.`)}</div>`;
+  return h;
+}
+/** problar sekmesi: canlı prob belirsizliği (son kararlılık süresi) */
+function uncProbeText(s) { const P = uncProbes(hist, null).filter(p => p.s === s); return P.map(p => '±' + fmt(p.U, p.q === 'P' ? 2 : 1) + ' ' + p.un).join(' · ') || '—'; }
+
 /* ---------------- Bağlantı ---------------- */
 function apiUrl() { let ip = (cfg.ip || '').trim().replace(/^https?:\/\//, '').replace(/\/.*$/, ''); if (!/:\d+$/.test(ip)) ip += ':54000'; return 'http://' + ip + '/api/data/live'; }
 /* Tablet okuma bir Web Worker içinde yapılır: tarayıcı sekmesi arka planda / küçültülmüşken
@@ -4522,6 +4600,7 @@ RENDER.probes = () => {
   $('tab-probes').innerHTML = `<h2 class="pt">${_('Problar', 'Probes')}</h2>
   <p class="note">${_('Smart App\'e bağlanan problar burada görünür. Her proba <b>ad</b>, <b>yer</b> ve <b>görev</b> verin; ayarlar bu bilgisayarda kalır. 510i ilk görüldüğünde karşı basınca atanır; 410i <b>Hava Debisi</b> sekmesinde kullanılır.', 'Probes connected to Smart App appear here. Give each a <b>name</b>, <b>location</b> and <b>role</b>; settings stay on this PC. 510i is assigned to back pressure when first seen; 410i is used in the <b>Air Flow</b> tab.')}</p>
   <div id="probeTable"></div>
+  <div class="card" style="margin-top:14px"><h3>${_('Ölçüm belirsizliği (canlı)', 'Measurement uncertainty (live)')}<span class="sp inl"><button class="small primary" id="uncGo">${_('Hesapla', 'Calculate')}</button></span></h3><div id="uncBox" class="u">${_('Son kararlılık süresindeki okumalarla her probun ve hesaplanan sonuçların belirsizliğini (k=2) hesaplar.', 'Calculates the uncertainty (k=2) of every probe and of the calculated results from the readings of the last stability period.')}</div></div>
   <div class="card" style="margin-top:14px"><h3>${_('Bağlantı günlüğü', 'Connection log')}<span class="sp inl"><button class="small primary" id="logSave">${_('Günlüğü indir (Excel)', 'Download log (Excel)')}</button></span></h3>
     <div class="u">${_('Prob kopmalarının nedenini bulmak için: kopma olduktan sonra bu dosyayı indirip gönderin. Her okuma (saat, yanıt süresi, gelen problar, hata) ve sekmenin arka plana alındığı anlar kaydedilir.', 'To find the cause of probe drop-outs: download this file after a drop-out and send it. Every read (time, response time, probes received, error) and moments the tab went to the background are logged.')}</div>
     <div id="logSum" class="u" style="margin-top:6px"></div></div>
@@ -4529,6 +4608,7 @@ RENDER.probes = () => {
     <div class="u">${_('Adres', 'Address')}: <code>${esc(apiUrl())}</code> · <span id="rawT"></span></div>
     <pre id="rawBox" style="max-height:320px;overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:8px;font-size:12px;white-space:pre-wrap"></pre></div>`;
   buildProbeTable(); updateRaw();
+  $('uncGo').onclick = () => { const h = uncHTML(hist, null, false); $('uncBox').innerHTML = h || _('Henüz yeterli okuma yok.', 'Not enough readings yet.'); };
   $('logSave').onclick = () => download('tablet_baglanti_gunlugu_' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.csv', new Blob([connLogCSV()], { type: 'text/csv;charset=utf-8' }));
   { const L = CONN_LOG.filter(e => !e.ev), bad = L.filter(e => !e.ok).length, mx = L.reduce((a, e) => Math.max(a, e.ms || 0), 0); $('logSum').textContent = L.length ? `${L.length} ${_('okuma', 'reads')} · ${bad} ${_('hatalı', 'failed')} · ${_('en uzun yanıt', 'slowest reply')} ${(mx / 1000).toFixed(1)} sn · ${cfg.bgRead ? _('arka plan okuyucu açık', 'background reader on') : _('normal okuma', 'normal reading')}` : _('Henüz okuma yok.', 'No reads yet.'); }
   $('rawCopy').onclick = async () => { try { await navigator.clipboard.writeText(prettyRaw()); toast(_('Ham veri kopyalandı.', 'Raw data copied.')); } catch (e) { const r = document.createRange(); r.selectNodeContents($('rawBox')); getSelection().removeAllRanges(); getSelection().addRange(r); toast(_('Metin seçildi, Ctrl+C ile kopyalayın.', 'Text selected, press Ctrl+C.')); } };
@@ -4546,7 +4626,7 @@ function buildProbeTable() {
   if (!all.length) { el.innerHTML = `<div class="empty">${_('Bağlantı kurulunca problar burada listelenecek.', 'Probes will be listed here once connected.')}</div>`; return; }
   const ss = all.filter(s => !probeGone(s)), gone = all.filter(probeGone); probeSig = gone.join('|');
   const head = `<div class="tw"><table class="grid"><thead>`;
-  const rowsOf = list => { let h = head + `<tr><th>${_('Tip', 'Type')}</th><th>${_('Seri no', 'Serial no')}</th><th>${_('Canlı değer', 'Live value')}</th><th style="width:26%">${_('Ad', 'Name')}</th><th>${_('Bağlı olduğu yer', 'Location')}</th><th>${_('Görev', 'Role')}</th><th>${_('Durum', 'Status')}</th><th></th></tr></thead><tbody>`;
+  const rowsOf = list => { let h = head + `<tr><th>${_('Tip', 'Type')}</th><th>${_('Seri no', 'Serial no')}</th><th>${_('Canlı değer', 'Live value')}</th><th title="${_('Genişletilmiş belirsizlik U (k=2): doğruluk/√3 ve son kararlılık süresindeki saçılma', 'Expanded uncertainty U (k=2): accuracy/√3 and scatter over the last stability period')}">U (k=2)</th><th style="width:26%">${_('Ad', 'Name')}</th><th>${_('Bağlı olduğu yer', 'Location')}</th><th>${_('Görev', 'Role')}</th><th>${_('Durum', 'Status')}</th><th></th></tr></thead><tbody>`;
   for (const s of list) {
     const c = cfg.probes[s] || (cfg.probes[s] = { name: '', sys: 0, role: '', loc: '' }), p = live[s] || { dev: c.dev || '?' }, kind = devKind(p.dev);
     const lt = (c.loc || '')[0] || '';
@@ -4555,7 +4635,7 @@ function buildProbeTable() {
     const locOpts = `<option value="">—</option><optgroup label="${_('Sistemler (kompresör / devre)', 'Systems (compressor / circuit)')}">${Array.from({ length: T.sysCount }, (_u, i) => opt('s' + (i + 1), T.systems[i].name)).join('')}</optgroup>`
       + `<optgroup label="${_('Evaporatörler', 'Evaporators')}">${evList(T).map(e => opt('e' + e, evName(e))).join('')}</optgroup><optgroup label="${_('Kondenserler', 'Condensers')}">${cdList(T).map(k => opt('c' + k, cdName(k))).join('')}</optgroup>`;
     const roleOpts = `<option value="">—</option>` + Object.entries(ROLES).filter(([, R]) => fitsKind(R) && (!lt || R.at.includes(lt)) && (!R.multi || T.multi || c.role === k0(R))).map(([k, R]) => `<option value="${k}"${c.role === k ? ' selected' : ''}>${esc(L(R))}</option>`).join('');
-    h += `<tr data-s="${esc(s)}"><td>${esc(p.dev)}</td><td class="num">${esc(s)}</td><td class="num pv">—</td>
+    h += `<tr data-s="${esc(s)}"><td>${esc(p.dev)}</td><td class="num">${esc(s)}</td><td class="num pv">—</td><td class="num punc">—</td>
       <td><input style="width:100%" data-p="name" value="${esc(c.name)}" placeholder="${_('örn. Dış ünite dönüş', 'e.g. Outdoor suction')}"></td>
       <td><select data-p="loc">${locOpts}</select></td><td>${kind === '410' ? `<span class="u">${_('Hava Debisi sekmesi', 'Air Flow tab')}</span>` : `<select data-p="role">${roleOpts}</select>`}</td><td class="pst"></td><td class="dupc"></td></tr>`;
   }
@@ -4590,7 +4670,7 @@ function updateProbeValues() {
   $$('#probeTable tr[data-s]').forEach(tr => {
     const s = tr.dataset.s, f = fresh(s);
     tr.querySelector('.pv').textContent = f ? Object.values(live[s].vals).map(v => v.raw).slice(0, 2).join(' · ') : '—';
-    tr.querySelector('.pst').innerHTML = statusTag(f, s);
+    tr.querySelector('.pst').innerHTML = statusTag(f, s); const ue = tr.querySelector('.punc'); if (ue) ue.textContent = f ? uncProbeText(s) : '—';
   });
 }
 function onProbesChanged() { if (curTab === 'probes') buildProbeTable(); updateBadges(); }
@@ -5272,6 +5352,7 @@ const REP_SECTIONS = [
   ['bp', { tr: 'Karşı basınç', en: 'Back pressure' }],
   ['checklist', { tr: 'Kontrol listesi (FG-O-09.02)', en: 'Checklist (FG-O-09.02)' }],
   ['probes', { tr: 'Kullanılan problar', en: 'Probes used' }],
+  ['unc', { tr: 'Ölçüm belirsizliği', en: 'Measurement uncertainty' }],
   ['stops', { tr: 'Test süresi ve cihaz çalışma süresi (en altta)', en: 'Test time and unit running time (at the end)' }],
   ['prod', { tr: 'Ürün ayarları (set, diferansiyel, fanlar, kanal basınçları)', en: 'Product settings (set point, differential, fans, duct pressures)' }],
   ['plc', { tr: 'PLC: IO listesi ve alarm kontrolleri', en: 'PLC: IO list and alarm checks' }],
@@ -5852,6 +5933,7 @@ async function _buildReport({ type, sec, hide, ro, id, part }) {
     const used = Object.keys(cfg.probes).filter(s => cfg.probes[s].sys && cfg.probes[s].sys <= T.sysCount && cfg.probes[s].role && ROLES[cfg.probes[s].role]).sort((a, c) => cfg.probes[a].sys - cfg.probes[c].sys || Object.keys(ROLES).indexOf(cfg.probes[a].role) - Object.keys(ROLES).indexOf(cfg.probes[c].role));
     if (used.length) b += `<h2>${_('Kullanılan Problar', 'Probes Used')}</h2><table class="t"><thead><tr><th>${_('Sistem', 'System')}</th><th>${_('Ad', 'Name')}</th><th>${_('Tip', 'Type')}</th><th>${_('Seri no', 'Serial no')}</th><th>${_('Görev', 'Role')}</th></tr></thead><tbody>${used.map(s => `<tr><td>${esc(T.systems[cfg.probes[s].sys - 1].name)}</td><td>${esc(probeLabel(s))}</td><td>${esc((live[s] && live[s].dev) || cfg.probes[s].dev || '')}</td><td>${esc(s)}</td><td>${esc(L(ROLES[cfg.probes[s].role]))}</td></tr>`).join('')}</tbody></table>`;
   }
+  if (on('unc') && has) { const uh = uncHTML(S, src.end, true); if (uh) b += `<section><h2>${_('Ölçüm Belirsizliği', 'Measurement Uncertainty')}</h2>${uh}</section>`; }
   if (type !== 'customer' && on('issues') && (myEksik().length || myPunch().length)) { const E = myEksik(), PL = myPunch();
     b += `<h2>${_('Eksikler ve Müşteri Punch\'ları (iç kayıt)', 'Missing Items and Customer Punches (internal)')}</h2><table class="t"><thead><tr><th>${_('Eksik / punch', 'Item')}</th><th>${_('Beklettiği adım', 'Blocks step')}</th><th>${_('Geliş / hedef', 'Arrival / target')}</th><th>${_('Kaynak', 'Source')}</th><th>${_('Durum', 'Status')}</th></tr></thead><tbody>`
       + E.map(x => `<tr><td>${esc(x.text)}</td><td>${esc(ekStepName(x.step))}</td><td>${x.at ? dt(new Date(x.at).getTime()) : '—'}</td><td>${x.from === 'test' ? _('Test', 'Test') : _('Planlama', 'Planning')}</td><td class="${x.closed ? 'ok' : 'rej'}">${x.closed ? _('Geldi', 'Arrived') : _('Bekleniyor', 'Waiting')}</td></tr>`).join('')
