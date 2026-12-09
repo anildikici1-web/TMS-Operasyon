@@ -395,7 +395,7 @@ class H(BaseHTTPRequestHandler):
         pe = next((x for x in (d.get('people') or []) if isinstance(x, dict) and x.get('id') == w['uid']), None)
         if not pe: return False
         po = next((x for x in ((d.get('org') or {}).get('pos') or []) if isinstance(x, dict) and x.get('id') == pe.get('pos')), None)
-        return bool(po and (po.get('tabs') or {}).get('ik') in (('e',) if write else ('e', 'v')))
+        return bool(po and (po.get('tabs') or {}).get('ik') in (('e', 'm') if write else ('e', 'v', 'm')))
     def aday(self, p, post=False):
         """aday DISC testi (QR): şifresiz; yalnız soruları gösterir ve cevabı kaydeder, sonucu asla göstermez"""
         tok = p[1] if len(p) > 1 else ''

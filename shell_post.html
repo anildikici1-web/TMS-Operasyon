@@ -226,7 +226,9 @@ const orgSlug = t => 'p' + Date.now().toString(36) + Math.random().toString(36).
 function orgSync() { const P = ORGP(); if (!P) return; QORG.splice(0, QORG.length, ...P.map(x => [x.id, x.tr || x.en, x.en || x.tr, x.parent || '', x.kadro || 0])); }
 function acctOf(p) { return p.acct || (p.role === 'admin' ? 'admin' : p.role === 'tester' || p.role === 'punch' ? 'user' : 'none'); }
 function applyOrg() { const P = ORGP(); if (!P) return; for (const p of DATA.people) { p.acct = acctOf(p); const x = posById(p.pos);
-    if (x) { p.title = x.en || x.tr; p.dept = x.dept || ''; p.perm = Object.fromEntries(PERM_TABS.map(([k]) => [k, (x.tabs || {})[k] || 'n'])); p.pk = Object.assign({}, x.pk || {}); p.sub = JSON.parse(JSON.stringify(x.sub || {})); p.x = Object.assign({}, x.x || {}); }
+    if (x) { p.title = x.en || x.tr; p.dept = x.dept || ''; p.perm = Object.fromEntries(PERM_TABS.map(([k]) => { const v = (x.tabs || {})[k] || 'n'; return [k, v === 'm' ? 'e' : v]; })); p.pk = Object.assign({}, x.pk || {}); p.sub = JSON.parse(JSON.stringify(x.sub || {})); p.x = Object.assign({}, x.x || {});
+      /* "Yönetir": o sekmenin kendi ayarlarını, rollerini yönetir (sekmeye özel tik yok) */ p.x.mgr = PERM_TABS.map(([k]) => k).filter(k => (x.tabs || {})[k] === 'm'); if (p.x.mgr.includes('s5')) p.x.s5lead = true; if (p.x.mgr.includes('imalat')) p.x.imadm = true;
+      if (!p.x.imr) { const n = ((x.tr || '') + ' ' + (x.en || '')).toLocaleLowerCase('tr'); p.x.imr = /lazer|laser/.test(n) ? 'lazer' : /abkant|press brake|büküm/.test(n) ? 'abkant' : /kaynak|weld/.test(n) ? 'kaynak' : /grup lider|group leader/.test(n) && (x.tabs || {}).imalat ? 'grup' : /takım lider|team leader/.test(n) && (x.tabs || {}).imalat ? 'lider' : ''; } }
     else { p.perm = Object.fromEntries(PERM_TABS.map(([k]) => [k, 'n'])); p.pk = {}; p.sub = {}; p.x = {}; }
     p.role = p.acct === 'none' ? 'none' : (p.acct === 'admin' || (x && x.admin)) ? 'admin' : 'tester'; } orgSync(); }
 /* şirket organizasyon şeması (ORGANİZASYON ŞEMASI EN, rev. 09.04.2026): [id, İngilizce unvan, üst id, bayrak (s: Genel Müdür yanındaki kadro, x: dış hizmet / danışman), Türkçe ad, kadro] */
@@ -332,7 +334,7 @@ function orgImalat() { const P = ORGP(); if (!P || DATA.org.im) return null; con
     if (k === 'imalat' && t.proses !== 'v') { notes.push(nm + ': Proses Kontrol ' + PN[t.proses || 'n'] + ' → Görür (İmalat görür, düzenlemez).'); t.proses = 'v'; } }
   notes.unshift('İmalat bölümü eklendi: İmalat Sorumlusu, CNC Lazer, Abkant ve Kaynak operatörü kartları. Kişileri bu kartlara sürükleyin.');
   DATA.org.im = 1; DATA.org.notes = notes.concat(DATA.org.notes || []); return notes; }
-const PN = { e: 'Düzenler', v: 'Görür', n: 'Görmez' };
+const PN = { m: 'Yönetir', e: 'Düzenler', v: 'Görür', n: 'Görmez' };
 const TMSGOREV = (() => { let D = { org: {}, t: {}, d: {} }, ok = false, W = null; const L = [];
   const iso = d => { const x = new Date(d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
   const st = () => TMSSTORE('gorev');
@@ -722,6 +724,7 @@ const AG_EDGES = [
   { a: 'ayar', b: 'home', w: 'Yetkiler: hangi kart hangi sekmeyi görür / düzenler', h: 'Organizasyon şemasındaki pozisyon kartları → bütün sekmeler', s: 'ea0b546', n: 'Yetki kişiye değil pozisyona bağlı olsun', r: '1279152' },
 ];
 const AG_REV = [
+  ['ag07', '09.12.2026 21:40', 'Yetkiler: "Yönetir" seviyesi; sekmeye özel tikler kalktı; şemada sürüklerken kayma', 'Sekme yetkisine dördüncü seviye eklendi: Görmez / Görür / Düzenler / Yönetir. Yönetir = düzenler + o sekmenin kendi ayarlarını, rollerini yönetir (5S liderliği, İmalat yöneticiliği buradan). Pozisyon kartındaki 5S lider, İmalat istasyon rolü ve İmalat yöneticisi tikleri kaldırıldı; İmalat istasyonu pozisyon adından gelir (CNC Lazer / Abkant / Kaynak / Takım lideri / Grup lideri). Organizasyon şemasında kişi/pozisyon sürüklenirken kenara yaklaşınca şema sağa-sola, yukarı-aşağı kendiliğinden kayar.', 'Her yeni sekme / birim için ayrı tik eklenmesin; sekme yönetimi doğrudan ilgili pozisyona verilsin. Geniş şemada uzak karta sürüklemek zordu.', ['ayar', 'imalat', 's5']],
   ['ag06', '09.12.2026 21:20', 'Organizasyon: Kadro (kişi) alanı kaldırıldı', 'Pozisyon kartındaki Kadro (kişi) kutusu kaldırıldı; kişiler kartta + ile eklenir.', 'Gereksizdi, kişi sayısı zaten karttaki kişilerden görünüyor.', ['ayar']],
   ['ag05', '09.12.2026 21:15', 'Yetkiler: Punch\'ta çift "siler" kaldırıldı', 'Punch satırındaki genel "ekler / siler" kutuları kaldırıldı; Punch\'ta ekleme "Punch açar", silme "Düzenler / siler" hakkına bağlı.', 'Aynı yetki iki yerde soruluyordu, biri açık biri kapalıyken ne olacağı belli değildi.', ['ayar', 'plan']],
   ['ag04', '09.12.2026 21:30', 'Üstte açık ekran sekmeleri; menü ekranı daraltmıyor; yetki uyarısı', 'Açılan ekranlar Canias gibi üstte sekme olur (kod + ad, × ile kapanır). Ekrandayken menü içeriği daraltmaz: ☰ Menü ile üstüne açılır, seçince kapanır; istenirse 📌 ile sabitlenir; ana sayfada açık durur. Menüde bütün ekranlar herkese görünür; yetkisi olmayan 🔒 işaretli ekrana tıklarsa "İzin gereklidir" uyarısı çıkar.', 'Ekran alanı daralmasın; kimse hangi ekranların olduğunu bilmeden kalmasın, yetki ihtiyacı açıkça görünsün.', ['home', 'ayar']],
@@ -1118,11 +1121,9 @@ function renderOrg(el) {
       <datalist id="ogDl">${[...new Set(deptsOf().map(d => d.n).concat(P.map(q => q.dept)).filter(Boolean))].map(d => `<option value="${esc(d)}">`).join('')}</datalist>
       <label class="ogx"><input type="checkbox" data-oxb="admin" ${x.admin ? 'checked' : ''} ${dis}> <b>Yönetici</b> — her şeyi görür ve düzenler, ayarları yönetir</label>
       ${x.admin ? '' : `<h4>Sekmeler</h4><div class="ogtab">${PERM_TABS.map(([k, n]) => { const v = (x.tabs || {})[k] || 'n', sb = (x.sub || {})[k] || {};
-        return `<div class="ogr"><span>${esc(n)}</span><span class="seg3">${['n', 'v', 'e'].map(o => `<button data-oxt="${k}|${o}" class="${v === o ? 'on ' + o : ''}" ${dis}>${PN[o]}</button>`).join('')}</span>${v === 'e' && k !== 'punch' ? `<span class="u"><label><input type="checkbox" data-oxs="${k}|a" ${sb.a === false ? '' : 'checked'} ${dis}> ekler</label> <label><input type="checkbox" data-oxs="${k}|d" ${sb.d === false ? '' : 'checked'} ${dis}> siler</label></span>` : ''}</div>`; }).join('')}</div>
+        return `<div class="ogr"><span>${esc(n)}</span><span class="seg3">${['n', 'v', 'e', 'm'].map(o => `<button data-oxt="${k}|${o}" class="${v === o ? 'on ' + o : ''}" ${dis} title="${o === 'm' ? 'Düzenler + bu sekmenin kendi ayarlarını, rollerini ve kişilerini yönetir' : ''}">${PN[o]}</button>`).join('')}</span>${(v === 'e' || v === 'm') && k !== 'punch' ? `<span class="u"><label><input type="checkbox" data-oxs="${k}|a" ${sb.a === false ? '' : 'checked'} ${dis}> ekler</label> <label><input type="checkbox" data-oxs="${k}|d" ${sb.d === false ? '' : 'checked'} ${dis}> siler</label></span>` : ''}</div>`; }).join('')}</div>
       <h4>Punch hakları</h4><div class="ogchk">${PK_RIGHTS.map(([k, n]) => `<label><input type="checkbox" data-oxp="${k}" ${(x.pk || {})[k] ? 'checked' : ''} ${dis}> ${esc(n)}</label>`).join('')}</div>`}
-      <h4>Ek görevler</h4><div class="ogchk"><label><input type="checkbox" data-oxx="s5lead" ${(x.x || {}).s5lead ? 'checked' : ''} ${dis}> 5S takım lideri (bütün 5S aksiyonlarını görür, atar)</label>
-        <label style="display:flex;gap:6px;align-items:center">İmalat istasyon rolü <select data-oxv="imr" ${dis}>${IMR.map(([k, n]) => `<option value="${k}"${((x.x || {}).imr || '') === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
-        <label><input type="checkbox" data-oxx="imadm" ${(x.x || {}).imadm ? 'checked' : ''} ${dis}> İmalat yöneticisi (arşiv, ayarlar)</label></div>
+      <p class="u" style="margin:6px 0 0">Bir sekmenin kendi ayarlarını, rollerini (5S liderliği, İmalat yöneticiliği vb.) vermek için o sekmede <b>Yönetir</b> seçin. İmalat istasyonu pozisyon adından gelir (CNC Lazer / Abkant / Kaynak / Takım lideri / Grup lideri).</p>
       ${adm ? `<h4>Diğer</h4><div class="rowA" style="gap:6px;flex-wrap:wrap"><select class="inA" id="ogCopy" style="max-width:220px"><option value="">Yetkileri şuradan kopyala…</option>${P.filter(q => q.id !== x.id).map(q => `<option value="${q.id}">${esc(q.tr || q.en)}</option>`).join('')}</select>
         <button class="btnA" data-ogadd="${x.id}">＋ Altına pozisyon</button><button class="btnA" id="ogNewP">＋ Bu karta kişi</button><button class="btnA" style="color:#b42318" id="ogDel">Pozisyonu sil</button></div>` : ''}`; }
   if (OSEL && OSEL.t === 'per') { const p = ppl.find(q => q.id === OSEL.id); if (p) { const x = posById(p.pos), a = acctOf(p), dis = adm ? '' : 'disabled', T = x && x.admin || a === 'admin' ? null : x ? x.tabs || {} : {};
@@ -1156,7 +1157,7 @@ function renderOrg(el) {
     .ogdr h4{margin:14px 0 6px;font-size:13px;color:var(--ink)}
     .ogf{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ogf label{display:flex;flex-direction:column;font-size:12px;color:var(--ink2);gap:3px}.ogf input,.ogf select{width:100%;box-sizing:border-box;min-width:0;font:inherit;font-size:14px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;color:var(--ink);background:var(--card)}.ogdr input:disabled,.ogdr select:disabled,.ogdr button:disabled{opacity:.75;cursor:default}
     .ogx{display:flex;gap:6px;align-items:center;font-size:13.5px;margin-top:8px}.ogr{display:flex;gap:8px;align-items:center;padding:3px 0;flex-wrap:wrap}.ogr>span:first-child{width:120px;font-size:13px}
-    .seg3{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.seg3 button{border:0;background:var(--card);padding:3px 8px;font:inherit;font-size:12px;cursor:pointer;color:var(--ink2)}.seg3 button.on.e{background:#166534;color:#fff}.seg3 button.on.v{background:#0b5c9e;color:#fff}.seg3 button.on.n{background:#8a94a0;color:#fff}
+    .seg3{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.seg3 button{border:0;background:var(--card);padding:3px 8px;font:inherit;font-size:12px;cursor:pointer;color:var(--ink2)}.seg3 button.on.e{background:#166534;color:#fff}.seg3 button.on.m{background:#6b21a8;color:#fff}.seg3 button.on.v{background:#0b5c9e;color:#fff}.seg3 button.on.n{background:#8a94a0;color:#fff}
     .ogchk{display:flex;flex-direction:column;gap:4px;font-size:13px}.ogsum{font-size:13px;display:flex;flex-direction:column;gap:4px;background:var(--bg);border-radius:8px;padding:8px}
     .ogun{background:var(--card);border:1px dashed #aab4bf;border-radius:10px;padding:8px 10px;margin-bottom:12px}.ogun.drop{background:#fff7e6}
   </style>
@@ -1186,8 +1187,14 @@ function renderOrg(el) {
   el.querySelectorAll('[data-ogdn]').forEach(b => b.onclick = e => { e.stopPropagation(); mv(b.dataset.ogdn, 1); });
   if ($('ogNotes')) $('ogNotes').onclick = () => { DATA.org.notes = []; orgSave(); renderAyar(); };
   if ($('ogNewB')) $('ogNewB').onclick = () => { const n = $('ogNewN').value.trim(); if (!n) { $('ogNewN').focus(); return; } const p = { id: 'p' + Date.now().toString(36), name: n, user: '', pass: '', role: 'none', acct: 'none', pos: '', active: true }; DATA.people.push(p); orgSave(n + ' eklendi; bir pozisyona sürükleyin.'); sel({ t: 'per', id: p.id }); };
-  /* sürükle-bırak */
-  let drag = null;
+  /* sürükle-bırak: kenara yaklaşınca şema kendiliğinden kayar (sağa / sola / yukarı / aşağı) */
+  let drag = null; const OW = el.querySelector('.ocw'); let ax = 0, ay = 0, raf = 0;
+  const asLoop = () => { if (!drag || !OW) { raf = 0; ax = ay = 0; return; } if (ax || ay) { OW.scrollLeft += ax; OW.scrollTop += ay; if (ay && !OW.contains(document.elementFromPoint(innerWidth / 2, innerHeight / 2))) {} } raf = requestAnimationFrame(asLoop); };
+  el.addEventListener('dragover', e => { if (!drag || !OW) return; const r = OW.getBoundingClientRect(), M = 90, sp = d => Math.max(4, Math.round((M - Math.max(0, d)) / M * 28));
+    ax = e.clientX < r.left + M ? -sp(e.clientX - r.left) : e.clientX > r.right - M ? sp(r.right - e.clientX) : 0;
+    ay = e.clientY < r.top + M ? -sp(e.clientY - r.top) : e.clientY > r.bottom - M ? sp(r.bottom - e.clientY) : 0;
+    if (!raf) raf = requestAnimationFrame(asLoop); });
+  el.addEventListener('dragend', () => { drag = null; ax = ay = 0; });
   el.querySelectorAll('[data-ogpos]').forEach(c => { c.addEventListener('dragstart', e => { if (e.target.closest('[data-ogper]')) return; drag = { t: 'pos', id: c.dataset.ogpos }; e.dataTransfer.effectAllowed = 'move'; e.stopPropagation(); });
     c.addEventListener('dragover', e => { if (!drag) return; e.preventDefault(); c.classList.add('drop'); }); c.addEventListener('dragleave', () => c.classList.remove('drop'));
     c.addEventListener('drop', e => { e.preventDefault(); c.classList.remove('drop'); if (!drag) return; const to = c.dataset.ogpos;
