@@ -811,14 +811,16 @@ function frame(app) {
   if (FR[app]) return FR[app];
   const el = document.createElement('iframe'); el.title = APPS[app].title; el.id = 'f-' + app; el.allow = 'camera; microphone; clipboard-write; fullscreen; local-fonts; bluetooth';
   const rec = FR[app] = { el, ready: false };
-  el.addEventListener('load', () => { try { const st = el.contentDocument.createElement('style'); st.textContent = 'html,body,*{overflow-anchor:none}body,button,input,select,textarea,table,h1,h2,h3,h4,div,span,label,p,td,th,b,a,li{font-family:Calibri,Carlito,"Segoe UI",Arial,sans-serif!important}code,pre,kbd,.mono{font-family:Consolas,monospace!important}'; el.contentDocument.head.appendChild(st); } catch (e) {} rec.ready = true; applyGuard(app); roleChanged(app); applyView(app); });
+  el.addEventListener('load', () => { try { const st = el.contentDocument.createElement('style'); st.textContent = 'html,body,*{overflow-anchor:none}body,button,input,select,textarea,table,h1,h2,h3,h4,div,span,label,p,td,th,b,a,li{font-family:Calibri,Carlito,"Segoe UI",Arial,sans-serif!important}code,pre,kbd,.mono{font-family:Consolas,monospace!important}'; el.contentDocument.head.appendChild(st);
+      /* telefonda Test Merkezi: testin her şeyi görülür ve yönetici onayı verilir, rapor / Excel alınamaz */
+      if (app === 'test' && isMob()) { const m = el.contentDocument.createElement('style'); m.textContent = '#btnReport,#btnAirRep,#btnCsv,#airRep,#aRep{display:none!important}'; el.contentDocument.head.appendChild(m); el.contentDocument.addEventListener('click', ev => { if (ev.target.closest && ev.target.closest('#btnReport,#btnAirRep,#btnCsv,#airRep,#aRep')) { ev.stopPropagation(); ev.preventDefault(); toast('Rapor telefondan alınamaz; bilgisayardan alın.'); } }, true); } } catch (e) {} rec.ready = true; applyGuard(app); roleChanged(app); applyView(app); });
   $('main').appendChild(el);
   el.srcdoc = APPS[app].html.replace(/<head[^>]*>/i, m => m + ERRJS(app));
   return rec;
 }
 let booted = false;
 /** telefonda yalnız Fotoğraf, 5S ve Haftalık plan; ağır programlar yüklenmez (plan, haftalık plan verisi için arkada açılır) */
-const MOB = new Set(['home', 'pmob', 'punch', 'mobil', 's5', 'tmm', 'canli', 'n2', 'gorev']), MONLY = new Set(['pmob', 'tmm', 'canli', 'n2']), isMob = () => matchMedia('(max-width: 760px)').matches;
+const MOB = new Set(['home', 'pmob', 'punch', 'mobil', 's5', 'tmm', 'canli', 'n2', 'gorev', 'proses', 'test']), MONLY = new Set(['pmob', 'tmm', 'canli', 'n2']), isMob = () => matchMedia('(max-width: 760px)').matches;
 function bootFrames() { if (booted) return; booted = true; if (isMob()) { frame('plan'); setTimeout(() => frame('s5'), 1500); return; } frame('test'); setTimeout(() => frame('plan'), 1200); setTimeout(() => frame('kalite'), 2600); setTimeout(() => frame('s5'), 4200); setTimeout(() => frame('foto'), 6000); }
 const isGuest = () => !SESSION || SESSION.role === 'guest';
 function renderNav() {

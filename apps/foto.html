@@ -162,7 +162,9 @@ function viewFoto() {
       ${UP ? `<div class="prog"><i style="width:${UP.n / UP.t * 100}%"></i></div><div class="sub">${UP.n} / ${UP.t} kaydediliyor…</div>` : ''}
       ${kindCard(u, 'once')}${kindCard(u, 'pak')}${kindCard(u, 'yag')}</div>`; return wrapSide(h); }
   h += `<input id="q" type="search" placeholder="Seri no, proje no veya model ara" value="${esc(Q)}" inputmode="search" style="margin-top:12px">`;
-  const q = norm(Q).trim(); let L = units().filter(u => !q || norm(u.pr + ' ' + u.sn + ' ' + u.model + ' ' + u.customer).includes(q));
+  /* yalnız testi bitmiş cihazlar (tamamlananlar, test adımı bitti; test adımı olmayan cihaz da gösterilir) */
+  const tDone = u => u.src === 'plandone' || u.done || (u.tc ? !!u.tc[1] : !(u.ops || []).some(o => o && o[0] === 'T'));
+  const q = norm(Q).trim(); let L = units().filter(tDone).filter(u => !q || norm(u.pr + ' ' + u.sn + ' ' + u.model + ' ' + u.customer).includes(q));
   const sh = u => { const o = (u.ops || []).find(x => x[0] === 'SH'); return o ? o[1] : 9e15; };
   const NE = new Map(L.map(u => [u.id, needs(u)])), cntF = k => L.filter(u => inF(u, k)).length;
   h = h.replace('<input id="q"', `<div class="seg2 flt">${[['', 'Eksiği olan'], ['once', 'Cihaz fotoğrafı bekleyen'], ['pak', 'Yalnız paketleme bekleyen'], ['up', 'Sunucuya yüklenmedi'], ['ok', 'Tamamlanan']].map(([k, t]) => `<button type="button" data-f="mf" data-k="${k}" class="${MF === k ? 'on' : ''}">${t} <span class="cn">${cntF(k)}</span></button>`).join('')}</div><input id="q"`);
