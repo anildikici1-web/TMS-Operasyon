@@ -722,6 +722,7 @@ const AG_EDGES = [
   { a: 'ayar', b: 'home', w: 'Yetkiler: hangi kart hangi sekmeyi görür / düzenler', h: 'Organizasyon şemasındaki pozisyon kartları → bütün sekmeler', s: 'ea0b546', n: 'Yetki kişiye değil pozisyona bağlı olsun', r: '1279152' },
 ];
 const AG_REV = [
+  ['ag06', '09.12.2026 21:20', 'Organizasyon: Kadro (kişi) alanı kaldırıldı', 'Pozisyon kartındaki Kadro (kişi) kutusu kaldırıldı; kişiler kartta + ile eklenir.', 'Gereksizdi, kişi sayısı zaten karttaki kişilerden görünüyor.', ['ayar']],
   ['ag05', '09.12.2026 21:15', 'Yetkiler: Punch\'ta çift "siler" kaldırıldı', 'Punch satırındaki genel "ekler / siler" kutuları kaldırıldı; Punch\'ta ekleme "Punch açar", silme "Düzenler / siler" hakkına bağlı.', 'Aynı yetki iki yerde soruluyordu, biri açık biri kapalıyken ne olacağı belli değildi.', ['ayar', 'plan']],
   ['ag04', '09.12.2026 21:30', 'Üstte açık ekran sekmeleri; menü ekranı daraltmıyor; yetki uyarısı', 'Açılan ekranlar Canias gibi üstte sekme olur (kod + ad, × ile kapanır). Ekrandayken menü içeriği daraltmaz: ☰ Menü ile üstüne açılır, seçince kapanır; istenirse 📌 ile sabitlenir; ana sayfada açık durur. Menüde bütün ekranlar herkese görünür; yetkisi olmayan 🔒 işaretli ekrana tıklarsa "İzin gereklidir" uyarısı çıkar.', 'Ekran alanı daralmasın; kimse hangi ekranların olduğunu bilmeden kalmasın, yetki ihtiyacı açıkça görünsün.', ['home', 'ayar']],
   ['ag03', '09.12.2026 21:20', 'Ana menü grup renkleri', 'Kalite Kontrol kırmızı, Punch yeşil, Üretim mavi, İnsan Kaynakları sarı, Ayarlar gri; menüde ve favori kartlarında arka plan aynı rengin şeffaf hali; telefondaki Punch / Görevler düğmeleri grup renginde.', 'Birimler bir bakışta ayırt edilsin.', ['home']],
@@ -1112,7 +1113,7 @@ function renderOrg(el) {
   if (OSEL && OSEL.t === 'pos' && posById(OSEL.id)) { const x = posById(OSEL.id), D = new Set(orgDesc(x.id)), dis = adm ? '' : 'disabled';
     side = `<h3 style="margin:0 0 6px">${esc(x.tr || x.en)}</h3><div class="u" style="margin-bottom:10px">${pp(x.id).length} kişi · yetkiler bu karttaki herkese geçerli</div>
       <div class="ogf"><label>Türkçe ad<input data-ox="tr" value="${esc(x.tr || '')}" ${dis}></label><label>İngilizce unvan (raporlarda)<input data-ox="en" value="${esc(x.en || '')}" ${dis}></label>
-      <label>Birim<input data-ox="dept" list="ogDl" value="${esc(x.dept || '')}" ${dis}></label><label>Kadro (kişi)<input data-ox="kadro" type="number" min="0" value="${x.kadro || 0}" ${dis}></label>
+      <label>Birim<input data-ox="dept" list="ogDl" value="${esc(x.dept || '')}" ${dis}></label>
       <label style="grid-column:1/-1">Üst pozisyon<select data-ox="parent" ${dis}><option value="">— en üst —</option>${P.filter(q => q.id !== x.id && !D.has(q.id)).map(q => `<option value="${q.id}"${q.id === x.parent ? ' selected' : ''}>${esc(q.tr || q.en)}</option>`).join('')}</select></label></div>
       <datalist id="ogDl">${[...new Set(deptsOf().map(d => d.n).concat(P.map(q => q.dept)).filter(Boolean))].map(d => `<option value="${esc(d)}">`).join('')}</datalist>
       <label class="ogx"><input type="checkbox" data-oxb="admin" ${x.admin ? 'checked' : ''} ${dis}> <b>Yönetici</b> — her şeyi görür ve düzenler, ayarları yönetir</label>
