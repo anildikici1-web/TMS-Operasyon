@@ -4323,7 +4323,9 @@ RENDER.monitor = () => {
     <details class="card hidp" id="hidP"${cfg.hidOpen ? ' open' : ''}><summary><b>${_('Bağlı problar', 'Connected probes')}${T.multi || mpOn() ? ' · ' + _('çoklu ölçüm ve bütün sıcaklık probları', 'multi measurement and all temperature probes') : ''}</b> <span class="u">${_('gizli; açmak için tıklayın', 'hidden; click to open')}</span></summary>
     ${T.multi || mpOn() ? `<div id="multiP"><h3>${_('Çoklu ölçüm · bütün sıcaklık probları', 'Multi measurement · all temperature probes')}</h3><div class="mlt"></div></div>` : ''}
     <h3 class="sec">${_('Bağlı problar', 'Connected probes')}</h3><div id="allProbes"></div></details>`;
+  h += `<div class="card" style="margin-top:14px"><h3>${_('Ölçüm belirsizliği (sapmalar)', 'Measurement uncertainty (deviations)')}<span class="sp inl"><button class="small primary" id="uncGoM">${_('Hesapla', 'Calculate')}</button></span></h3><div id="uncBoxM" class="u">${_('Her prob için Tip A (kararlılık sapması), Tip B (cihaz doğruluğu) ve U (k=2); kapasite, EER, COP gibi sonuçların belirsizliği. Açık test ya da arşivden açılan test için hesaplanır.', 'Type A (stability), Type B (instrument accuracy) and U (k=2) per probe, and uncertainty of capacity, EER, COP etc. Calculated for the open test or a test opened from the archive.')}</div></div>`;
   $('tab-monitor').innerHTML = h;
+  $('uncGoM').onclick = () => { const h2 = uncHTML(hist, null, false); $('uncBoxM').innerHTML = h2 || _('Bu testte belirsizlik için yeterli okuma yok (kararlı aralıkta prob okuması gerekir).', 'Not enough readings in this test (probe readings in the stable window are needed).'); };
   $$('#tab-monitor .sysc[data-i]').forEach(card => {
     const i = +card.dataset.i, add = (v, src) => { T.bpMan.push({ t: Date.now(), v, sys: i + 1, note: card.querySelector('[data-bpnote]').value.trim(), src }); touch(); lastCalcs = calcAll(); updateMonitor(lastCalcs); };
     card.querySelector('[data-bpadd]').onclick = () => { const inp = card.querySelector('[data-bpin]'), v = parseIn(inp.value, 'bp'); if (v == null) { inp.focus(); return; } add(v, 'man'); inp.value = ''; };
@@ -4831,11 +4833,15 @@ const TRAV = (() => {
   function grid(p) {
     if (p.shape === 'round') { if (!(p.d > 0)) return [];
       const ppd = LOGL[p.ppd] ? p.ppd : 6, nd = p.dia === 3 ? 3 : 2, out = [];
-      for (let k = 0; k < nd; k++) { const a = Math.PI * k / nd, pos = k % 2 ? LOGL[ppd].slice().reverse() : LOGL[ppd];
+      /* eşit alan (varsayılan): her yarıçapta ppd/2 eşit alanlı halkanın ortası; logt = log-lineer */
+      const hn = ppd / 2, EA = Array.from({ length: hn }, (_, i) => Math.sqrt((2 * i + 1) / (2 * hn)) / 2), POS = p.dist === 'logt' ? LOGL[ppd] : [...EA.slice().reverse().map(r => 0.5 - r), ...EA.map(r => 0.5 + r)];
+      for (let k = 0; k < nd; k++) { const a = Math.PI * k / nd, pos = k % 2 ? POS.slice().reverse() : POS;
         pos.forEach((y, j) => { const r = y - 0.5, x0 = 0.5 + r * Math.cos(a), y0 = 0.5 - r * Math.sin(a), L = Math.hypot(x0 - 0.5, y0 - 0.5) || 1; out.push({ n: 'D' + (k + 1) + '-' + (k % 2 ? ppd - j : j + 1), x: x0, y: y0, k, wall: [0.5 + 0.5 * (x0 - 0.5) / L, 0.5 + 0.5 * (y0 - 0.5) / L] }); }); }
       return out; }
     if (!(p.w > 0 && p.h > 0)) return [];
-    const X = LOGT[nLines(p.w)], Y = LOGT[nLines(p.h)], out = [];
+    /* dağılım: 'eq' (varsayılan) = eşit alanlı hücrelerin ortası, eşit aralık; 'logt' = log-Tchebycheff */
+    const EQ = n => Array.from({ length: n }, (_, i) => (i + 0.5) / n), lg = p.dist === 'logt';
+    const X = lg ? LOGT[nLines(p.w)] : EQ(nLines(p.w)), Y = lg ? LOGT[nLines(p.h)] : EQ(nLines(p.h)), out = [];
     Y.forEach((y, r) => { const cols = r % 2 ? X.map((x, c) => [x, c]).reverse() : X.map((x, c) => [x, c]); cols.forEach(([x, c]) => out.push({ n: ROWS[r] + (c + 1), x, y, k: c, wall: [x, 0] })); });
     return out;
   }
@@ -4877,7 +4883,7 @@ const TRAV = (() => {
   return { grid, calc, svg, patch, LOGT, LOGL, nLines, acc };
 })();
 /*@/TRAV@*/
-const newPoint = () => ({ id: uid(), name: (_('Ölçüm noktası ', 'Measuring point ')) + (T.air.points.length + 1), target: '', shape: 'rect', w: null, h: null, d: null, k: 1, rd: [], tm: 'std', nPer: 10, dia: 2, ppd: 6, cur: '' });
+const newPoint = () => ({ id: uid(), name: (_('Ölçüm noktası ', 'Measuring point ')) + (T.air.points.length + 1), target: '', shape: 'rect', w: null, h: null, d: null, k: 1, rd: [], tm: 'std', nPer: 10, dia: 2, ppd: 6, dist: 'eq', cur: '' });
 const isStd = p => p.tm === 'std';
 function travR(p) { return TRAV.calc(p); }
 function travCur(p, R) { R = R || travR(p); if (!p.cur || !R.P.some(x => x.n === p.cur)) p.cur = R.next || (R.P[0] && R.P[0].n) || ''; return p.cur; }
@@ -4916,6 +4922,7 @@ RENDER.airflow = () => {
         ${p.shape === 'round' ? `<label class="l">${_('Çap', 'Diameter')}</label><div class="inl">${numIn(base + '.d', 'len')}${uLab('len')}</div>`
           : `<label class="l">${_('Genişlik × yükseklik', 'Width × height')}</label><div class="inl">${numIn(base + '.w', 'len')} × ${numIn(base + '.h', 'len')}${uLab('len')}</div>`}
         <label class="l">${_('Ölçüm yöntemi', 'Method')}</label><select data-b="${base}.tm" data-re="airflow"><option value="std">${_('Standart noktalar (ASHRAE / ISO 3966)', 'Standard points (ASHRAE / ISO 3966)')}</option><option value="free">${_('Serbest gezdirme', 'Free traverse')}</option></select>
+        ${isStd(p) ? `<label class="l">${_('Nokta dağılımı', 'Point layout')}</label><select data-b="${base}.dist" data-re="airflow"><option value="eq">${_('Eşit aralık (eşit alan)', 'Equal spacing (equal area)')}</option><option value="logt">${_('Log-Tchebycheff / log-lineer', 'Log-Tchebycheff / log-linear')}</option></select>` : ''}
         ${isStd(p) ? `<label class="l">${_('Nokta başına okuma', 'Readings per point')}</label><div class="inl"><input class="num" data-b="${base}.nPer" data-t="int" data-re="airflow"><span class="u">${_('410i saniyede bir okur', '410i reads once a second')}</span></div>` : ''}
         ${isStd(p) && p.shape === 'round' ? `<label class="l">${_('Çap / nokta', 'Diameters / points')}</label><div class="inl"><select data-b="${base}.dia" data-t="int" data-re="airflow"><option value="2">${_('2 dik çap', '2 perpendicular')}</option><option value="3">${_('3 çap', '3 diameters')}</option></select><select data-b="${base}.ppd" data-t="int" data-re="airflow"><option value="6">${_('çapta 6 nokta', '6 per diameter')}</option><option value="10">${_('çapta 10 nokta', '10 per diameter')}</option></select></div>` : ''}
         <label class="l">${_('Düzeltme katsayısı', 'Correction factor')}</label><div class="inl"><input class="num" data-b="${base}.k" data-t="num"><span class="u">${_('menfez/ızgara için (ops.), varsayılan 1', 'for grilles (opt.), default 1')}</span></div>
@@ -4948,7 +4955,7 @@ RENDER.airflow = () => {
 /** standart nokta ölçümü: kesit animasyonu, ilerleme, Excel gibi okuma tablosu, sonuç */
 function travUpdate(p, lv) {
   const sv = document.querySelector(`[data-tsvg="${p.id}"]`), pr = document.querySelector(`[data-tprog="${p.id}"]`), tb = document.querySelector(`[data-ttab="${p.id}"]`), res = document.querySelector(`[data-res="${p.id}"]`); if (!sv) return;
-  const R = travR(p), cur = travCur(p, R), c = pointCalc(p), sig = [p.shape, p.w, p.h, p.d, p.dia, p.ppd, p.nPer, cur, airActive === p.id].join('|');
+  const R = travR(p), cur = travCur(p, R), c = pointCalc(p), sig = [p.shape, p.w, p.h, p.d, p.dia, p.ppd, p.dist, p.nPer, cur, airActive === p.id].join('|');
   if (!R.P.length) { sv.innerHTML = `<div class="empty">${_('Kesit ölçülerini girin; ölçüm noktaları standarda göre çizilir.', 'Enter the section size; measuring points are drawn per the standard.')}</div>`; sv.dataset.sig = ''; }
   else if (sv.dataset.sig !== sig) { sv.dataset.sig = sig; sv.innerHTML = TRAV.svg(p, R, cur, 440); sv.querySelectorAll('g[data-tp]').forEach(g => g.onclick = () => { p.cur = g.dataset.tp; touch(); updateAirflow(); }); }
   else TRAV.patch(sv, R);
@@ -6804,7 +6811,7 @@ function tmPublish(force) {
   if (!force && Date.now() - tmPubAt < 2500) return;
   const lv = liveVelocity();
   const pts = (T.air.points || []).map(p => { const c = pointCalc(p), o = { id: p.id, name: p.name || '', n: c.n, avg: c.avg, flow: c.flow, A: c.A, active: airActive === p.id };
-    if (isStd(p)) { const R = c.R; Object.assign(o, { tm: 'std', shape: p.shape, w: p.w, h: p.h, d: p.d, dia: p.dia, ppd: p.ppd, nPer: R.nPer, cur: travCur(p, R), Uv: c.Uv, Uf: c.Uf, complete: R.complete, pts: R.P.map(x => [x.n, x.c, x.m != null ? +x.m.toFixed(2) : null, x.U != null ? +x.U.toFixed(2) : null]) }); }
+    if (isStd(p)) { const R = c.R; Object.assign(o, { tm: 'std', shape: p.shape, w: p.w, h: p.h, d: p.d, dia: p.dia, ppd: p.ppd, dist: p.dist || 'eq', nPer: R.nPer, cur: travCur(p, R), Uv: c.Uv, Uf: c.Uf, complete: R.complete, pts: R.P.map(x => [x.n, x.c, x.m != null ? +x.m.toFixed(2) : null, x.U != null ? +x.U.toFixed(2) : null]) }); }
     return o; });
   const v = { by: (ME() && ME().name) || '', testId: T.id, serial: T.info.serial || '', project: T.info.project || '', device: T.info.deviceName || T.info.modelText || T.info.model || '', customer: T.info.customer || '',
     v410: lv ? lv.v : null, vu: 'm/s', fu: 'm³/h', air: pts };

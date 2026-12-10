@@ -50,11 +50,15 @@ const TRAV = (() => {
   function grid(p) {
     if (p.shape === 'round') { if (!(p.d > 0)) return [];
       const ppd = LOGL[p.ppd] ? p.ppd : 6, nd = p.dia === 3 ? 3 : 2, out = [];
-      for (let k = 0; k < nd; k++) { const a = Math.PI * k / nd, pos = k % 2 ? LOGL[ppd].slice().reverse() : LOGL[ppd];
+      /* eşit alan (varsayılan): her yarıçapta ppd/2 eşit alanlı halkanın ortası; logt = log-lineer */
+      const hn = ppd / 2, EA = Array.from({ length: hn }, (_, i) => Math.sqrt((2 * i + 1) / (2 * hn)) / 2), POS = p.dist === 'logt' ? LOGL[ppd] : [...EA.slice().reverse().map(r => 0.5 - r), ...EA.map(r => 0.5 + r)];
+      for (let k = 0; k < nd; k++) { const a = Math.PI * k / nd, pos = k % 2 ? POS.slice().reverse() : POS;
         pos.forEach((y, j) => { const r = y - 0.5, x0 = 0.5 + r * Math.cos(a), y0 = 0.5 - r * Math.sin(a), L = Math.hypot(x0 - 0.5, y0 - 0.5) || 1; out.push({ n: 'D' + (k + 1) + '-' + (k % 2 ? ppd - j : j + 1), x: x0, y: y0, k, wall: [0.5 + 0.5 * (x0 - 0.5) / L, 0.5 + 0.5 * (y0 - 0.5) / L] }); }); }
       return out; }
     if (!(p.w > 0 && p.h > 0)) return [];
-    const X = LOGT[nLines(p.w)], Y = LOGT[nLines(p.h)], out = [];
+    /* dağılım: 'eq' (varsayılan) = eşit alanlı hücrelerin ortası, eşit aralık; 'logt' = log-Tchebycheff */
+    const EQ = n => Array.from({ length: n }, (_, i) => (i + 0.5) / n), lg = p.dist === 'logt';
+    const X = lg ? LOGT[nLines(p.w)] : EQ(nLines(p.w)), Y = lg ? LOGT[nLines(p.h)] : EQ(nLines(p.h)), out = [];
     Y.forEach((y, r) => { const cols = r % 2 ? X.map((x, c) => [x, c]).reverse() : X.map((x, c) => [x, c]); cols.forEach(([x, c]) => out.push({ n: ROWS[r] + (c + 1), x, y, k: c, wall: [x, 0] })); });
     return out;
   }
@@ -172,7 +176,7 @@ function updStd(p, st) {
   const G = TRAV.grid(p), byN = {}; for (const x of (p.pts || [])) byN[x[0]] = x;
   const P = G.map(g => { const x = byN[g.n] || [g.n, 0, null, null]; return Object.assign({}, g, { c: x[1], m: x[2], U: x[3], v: [], done: x[1] >= p.nPer }); });
   const R = { P, total: P.length, nPer: p.nPer, complete: p.complete }, cur = p.cur, W = Math.min(430, (sv.clientWidth || 340));
-  const sig = [p.shape, p.w, p.h, p.d, p.dia, p.ppd, cur, p.active, W].join('|');
+  const sig = [p.shape, p.w, p.h, p.d, p.dia, p.ppd, p.dist, cur, p.active, W].join('|');
   if (!P.length) { sv.innerHTML = '<div class="sub">Kesit ölçüsü yok.</div>'; sv.dataset.sig = ''; }
   else if (sv.dataset.sig !== sig) { sv.dataset.sig = sig; sv.innerHTML = TRAV.svg(p, R, cur, W); sv.querySelectorAll('g[data-tp]').forEach(g => g.onclick = () => send('setpt', { pid: p.id, pt: g.dataset.tp })); }
   else TRAV.patch(sv, R);
