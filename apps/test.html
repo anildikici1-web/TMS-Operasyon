@@ -1654,7 +1654,7 @@ function uncResults(samples, tEnd, P) {
   } finally { for (const s in live) delete live[s]; for (const s in saved) live[s] = saved[s]; }
   const res = [];
   for (const key in R0) { const [i, k] = [+key.split(':')[0], key.split(':').slice(1).join(':')]; const L = parts[key] || []; const u = Math.sqrt(L.reduce((a, x) => a + x.d * x.d, 0));
-    const top = L.slice().sort((a, b) => Math.abs(b.d) - Math.abs(a.d)); res.push({ i, k, v: R0[key], u, U: 2 * u, top: top.slice(0, 2).map(x => ({ n: probeLabel(x.p.s) + (x.p.q === 'RH' ? ' (%RH)' : ''), f: u ? x.d * x.d / (u * u) : 0 })) }); }
+    const top = L.slice().sort((a, b) => Math.abs(b.d) - Math.abs(a.d)); res.push({ i, k, v: R0[key], u, U: 2 * u, top: top.slice(0, 2).map(x => ({ n: probeLabel(x.p.s) + (' · ' + ({ RH: _('nem', 'humidity'), T: _('sıcaklık', 'temperature'), P: _('basınç', 'pressure'), DP: _('fark basınç', 'diff. pressure'), V: _('hız', 'velocity') }[x.p.q] || x.p.q)), f: u ? x.d * x.d / (u * u) : 0 })) }); }
   return res;
 }
 const UNC_KEYS = ['qCool', 'qHeat', 'qSens', 'qLat', 'qCoolS', 'shr', 'eer', 'cop', 'tEvap', 'tCond', 'sh', 'sc', 'dsh', 'dT', 'qCond', 'qWater'];
