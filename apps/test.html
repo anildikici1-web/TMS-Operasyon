@@ -3242,10 +3242,10 @@ function chartHTML(o) {
 let UNC_CH = { r: {}, p: {} };
 function uncChart(src, t1) { UNC_CH = { r: {}, p: {} }; try { const S = src.filter(x => x.t <= t1); if (!S.length) return; const P = uncProbes(S, null);
     for (const q of P) if (q.U > 0) { const d1 = q.si(q.mean + 1) - q.si(q.mean); UNC_CH.p[q.s + '|' + q.k] = d1 ? q.U / Math.abs(d1) : q.U; }
-    for (const r of (uncResults(S, null, P) || [])) if (r.U > 0) UNC_CH.r[r.i + ':' + r.k] = { v: r.v, U: r.U }; } catch (e) { console.warn('grafik belirsizliği', e); } }
+    for (const r of (uncResults(S, null, P) || [])) if (r.U > 0) UNC_CH.r[r.i + ':' + r.k] = { v: r.v, U: r.U, top: r.top || [] }; } catch (e) { console.warn('grafik belirsizliği', e); } }
 const uncDisp = (i, k, q) => { const x = UNC_CH.r[i + ':' + k]; if (!x || !isNum(x.v)) return 0; const a = toU(x.v, q), b = toU(x.v + x.U, q); return isNum(a) && isNum(b) ? Math.abs(b - a) : 0; };
 function seriesFor(samples, i, C, hex) {
-  return C.s.map(([k, name], j) => ({ name: L(name), U: uncDisp(i, k, C.q), col: (hex ? COLS_HEX : COLS)[j], pts: samples.map(s => { const v = s.c[i] ? s.c[i][k] : null; return [s.t, v == null ? null : toU(v, C.q)]; }) }));
+  return C.s.map(([k, name], j) => ({ name: L(name), U: uncDisp(i, k, C.q), top: (UNC_CH.r[i + ':' + k] || {}).top || [], col: (hex ? COLS_HEX : COLS)[j], pts: samples.map(s => { const v = s.c[i] ? s.c[i][k] : null; return [s.t, v == null ? null : toU(v, C.q)]; }) }));
 }
 function thin(samples, max) { if (samples.length <= max) return samples; const st = Math.ceil(samples.length / max); return samples.filter((_u, k) => k % st === 0 || k === samples.length - 1); }
 /** cihaz geneli grafiklerini evaporatör / kondenser sayısına göre somutlaştırır */
@@ -3282,7 +3282,7 @@ function hover(svg, e) {
     while (hi - lo > 1) { const m = (lo + hi) >> 1; if (pts[m][0] < t) lo = m; else hi = m; }
     const p = Math.abs(pts[lo][0] - t) < Math.abs(pts[hi][0] - t) ? pts[lo] : pts[hi];
     if (!p) return; tt = p[0];
-    rows += `<div class="tr"><i style="background:${s.col}"></i>${esc(s.name)}<b>${p[1] == null ? '—' : fmt(p[1], d.o.dec ?? 1) + (s.U > 0 ? ' ±' + fmt(s.U, Math.max(d.o.dec ?? 1, s.U < 0.1 ? 2 : 1)) : '') + ' ' + esc(d.o.u || '')}</b></div>`;
+    rows += `<div class="tr"><i style="background:${s.col}"></i>${esc(s.name)}<b>${p[1] == null ? '—' : fmt(p[1], d.o.dec ?? 1) + (s.U > 0 ? ' ±' + fmt(s.U, Math.max(d.o.dec ?? 1, s.U < 0.1 ? 2 : 1)) : '') + ' ' + esc(d.o.u || '')}</b></div>${s.U > 0 && s.top && s.top.length ? `<div class="u" style="margin:-2px 0 4px 14px;font-size:11px">${_('belirsizliğe en çok katkı', 'largest contribution')}: ${s.top.map(t => esc(t.n) + ' %' + Math.round(t.f * 100)).join(', ')}</div>` : ''}`;
     if (p[1] != null) marks += `<circle cx="${d.X(p[0]).toFixed(1)}" cy="${d.Y(p[1]).toFixed(1)}" r="4" fill="${s.col}" stroke="var(--card)" stroke-width="2"/>`;
   });
   if (tt == null) return;
