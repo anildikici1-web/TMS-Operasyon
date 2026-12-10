@@ -1608,7 +1608,11 @@ const UNC_DEV = [   // testo Smart Probes veri sayfası (doğruluk ± yarı geni
   { re: /410/, n: 'testo 410i', T: { a: () => 0.5, d: ['±0,5 °C', '±0.5 °C'] }, V: { a: v => 0.2 + 0.02 * Math.abs(v), d: ['±(0,2 m/s + %2 okuma)', '±(0.2 m/s + 2 % of reading)'] } },
   { re: /405/, n: 'testo 405i', T: { a: () => 0.5, d: ['±0,5 °C', '±0.5 °C'] }, V: { a: v => (v < 2 ? 0.1 : v < 15 ? 0.3 : 0.5) + 0.05 * Math.abs(v), d: ['±(0,1…0,5 m/s + %5 okuma)', '±(0.1…0.5 m/s + 5 % of reading)'] } },
   { re: /510/, n: 'testo 510i', DP: { a: v => Math.abs(v) <= 1 ? 0.05 : 0.2 + 0.015 * Math.abs(v), d: ['±0,05 hPa (0…1), ±(0,2 hPa + %1,5 okuma)', '±0.05 hPa (0…1), ±(0.2 hPa + 1.5 % of reading)'] } }];
-const uncDev = s => { const d = String((live[s] && live[s].dev) || (cfg.probes[s] && cfg.probes[s].dev) || ''); return UNC_DEV.find(x => x.re.test(d)) || null; };
+/* prob cihaz modeli: canlı → bu bilgisayarın prob ayarı → testle kaydedilen → (eski testlerde) ölçtüğü büyüklükten tahmin */
+const UNC_GUESS = { RH: 'testo 605i', P: 'testo 549i', DP: 'testo 510i', V: 'testo 410i', T: 'testo 115i' };
+const uncDev = (s, qs) => { let d = String((live[s] && live[s].dev) || (cfg.probes[s] && cfg.probes[s].dev) || (T.pdev && T.pdev[s]) || ''), g = false;
+  if (!d && qs && qs.size) { d = UNC_GUESS[['RH', 'P', 'DP', 'V', 'T'].find(q => qs.has(q))] || ''; g = !!d; }
+  const D = UNC_DEV.find(x => x.re.test(d)) || null; return D && g ? Object.assign({}, D, { n: D.n + ' ' + _('(tahmini: ölçtüğü büyüklükten)', '(assumed from measured quantity)') }) : D; };
 /** ham anahtarın büyüklüğü ve SI'ya çevirme (Pa yalnız 510i) */
 function uncQty(k, u) {
   if (/dew|wet|enthal|abs/i.test(k)) return null;
@@ -1625,8 +1629,10 @@ function uncWindow(samples, tEnd) { const Lm = lim(); tEnd = tEnd ?? (samples.le
 function uncProbes(samples, tEnd) {
   const W = uncWindow(samples, tEnd), units = T.units || {}, out = [];
   const keys = new Set(); for (const x of W) for (const s in x.p) for (const k in x.p[s]) keys.add(s + '|' + k);
+  const QS = {}; for (const sk of keys) { const [s, k] = sk.split('|'); const Q = uncQty(k, units[sk] ?? guessUnit(k)); if (Q) (QS[s] = QS[s] || new Set()).add(Q.q); }
+  for (const s in live) if (live[s] && live[s].dev) { T.pdev = T.pdev || {}; T.pdev[s] = live[s].dev; }   // sonraki açılışlar için testle saklanır
   for (const sk of keys) { const [s, k] = sk.split('|'); const u0 = units[sk] ?? guessUnit(k), Q = uncQty(k, u0); if (!Q) continue;
-    const D = uncDev(s), sp = D && D[Q.q]; const vals = W.map(x => x.p[s] && x.p[s][k]).filter(isNum).map(Q.si); if (!vals.length) continue;
+    const D = uncDev(s, QS[s]), sp = D && D[Q.q]; const vals = W.map(x => x.p[s] && x.p[s][k]).filter(isNum).map(Q.si); if (!vals.length) continue;
     const m = vals.reduce((x, y) => x + y, 0) / vals.length, A = sdev(vals), a = sp ? sp.a(m) : null, B = a != null ? a / Math.sqrt(3) : null, uc = B != null ? Math.sqrt(A * A + B * B) : null;
     out.push({ s, k, u0, q: Q.q, un: Q.un, si: Q.si, n: vals.length, mean: m, A, a, B, u: uc, U: uc != null ? 2 * uc : null, dev: D ? D.n : ((live[s] && live[s].dev) || ''), d: sp ? (Array.isArray(sp.d) ? _(sp.d[0], sp.d[1]) : sp.d) : '', out: sp && sp.rng ? (m < sp.rng[0] || m > sp.rng[1]) : false }); }
   return out.sort((x, y) => String(probeLabel(x.s)).localeCompare(String(probeLabel(y.s)), 'tr') || x.q.localeCompare(y.q));
