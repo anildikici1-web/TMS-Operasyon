@@ -2269,8 +2269,11 @@ async function syncProject(project){
     let w="granted"; try{ w=await dir.queryPermission({mode:"readwrite"}); if(w!=="granted") w=await dir.requestPermission({mode:"readwrite"}); }catch(e){ w="denied"; }
     if(w!=="granted") throw new Error("PROJELER klasörüne yazma izni yok — 📁 Klasör düğmesine basıp 'Düzenle/Kaydet' iznini verin. Onaylar bu bilgisayarda bekliyor");
     file.updated=new Date().toISOString(); file.project=project;
-    const fh=await dir.getFileHandle(STATUS_FILE,{create:true}), ws=await fh.createWritable();
-    await ws.write(JSON.stringify(file,null,1)); await ws.close();
+    /* ağ klasöründe aynı dosyaya başka bilgisayar o an yazıyorsa Chrome "InvalidStateError" verir: kısa beklemeyle 4 kez dene */
+    const body=JSON.stringify(file,null,1); let le=null;
+    for(let k=0;k<4;k++){ let ws=null; try{ const fh=await dir.getFileHandle(STATUS_FILE,{create:true}); ws=await fh.createWritable(); await ws.write(body); await ws.close(); le=null; break; }
+      catch(e){ le=e; try{ if(ws) await ws.abort(); }catch(x){} if(e&&e.name==="NotAllowedError") break; await new Promise(r=>setTimeout(r,400+Math.random()*900*(k+1))); } }
+    if(le) throw new Error(le.name==="InvalidStateError"?"klasördeki durum dosyası o an başka bilgisayar tarafından yazılıyordu / ağ bağlantısı koptu. Onay bu bilgisayarda kayıtlı, otomatik tekrar denenecek":(le.message||String(le)));
   }
   return localCh;
 }
