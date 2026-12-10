@@ -703,6 +703,7 @@ const AG_NODES = {
   tel: ['Telefon bildirimi', 380, 560], ayar: ['Organizasyon ve yetkiler', 770, 60], srv: ['Sunucu', 500, 60]
 };
 const AG_EDGES = [
+  { a: 'home', b: 'ayar', w: 'Program iyileştirme isteği (metin, ekran görüntüsü / videosu)', h: 'ticket deposu + Web Push yöneticilere (rolü admin)', s: 'ag35', n: 'Geliştirme ve hata isteklerini yöneticiye tek yerden iletmek' },
   { a: 'plan', b: 'test', w: 'Cihaz listesi (proje, seri no, model)', h: 'Planlama listeyi yayınlar, Test Merkezi seri no seçiminde kullanır', s: '7639ecc', n: 'Seri noyu elle yazma hatasını önlemek' },
   { a: 'test', b: 'plan', w: 'Test durumu, seri no, test hataları → eksik listesi', h: 'Test Merkezi Planlama\'ya yazar (serSet / tmSet / eksikAdd)', s: '7639ecc', n: 'Planlama cihazın testten geçip geçmediğini görsün' },
   { a: 'test', b: 'tmm', w: 'Canlı ölçüm ve uzaktan kumanda (başlat, durdur, nokta ekle)', h: 'Ortak depolar tmlive / tmcmd / tmwatch', s: '7639ecc', n: 'Testi telefondan izleyip yönetmek', r: 'e636c0f' },
@@ -728,6 +729,10 @@ const AG_EDGES = [
   { a: 'foto', b: 'plan', w: 'Paketleme fotoğrafı → Paketleme proses tamam → Tamamlananlar', h: 'tmSet(pak); paketleme formları da onaylıysa PAK işaretlenir', s: 'ag11', n: 'Paketleme belgelenmeden cihaz tamamlanmış sayılmasın' },
 ];
 const AG_REV = [
+  ['ag35', '10.12.2026 18:10', 'Program iyileştirme isteği', 'Ana sayfanın en altına istek kutusu: metin, ekran görüntüsü (ekran yakalama ya da Ctrl+V), ekran videosu ve dosya eklenir; kayıt sunucudaki ticket deposuna gider, rolü yönetici olanlara bildirim düşer. Yöneticiler istekleri aynı yerde görür, Tamamlandı ile kapatır; isteyene bildirim gider.', 'Kullanıcıların geliştirme ve hata isteklerini doğrudan program yöneticisine iletmesi.', ['home','ayar']],
+  ['ag34', '10.12.2026 18:05', 'Test Merkezi metinleri standart terimlerle', 'CoolZone grafik ve açıklamaları EN 12900 / EN 378 terimleriyle yeniden adlandırıldı: soğutma kapasitesi Q₀, kütle debisi ṁ, katalog şartı (SH 10 K, SC 0 K), emiş gazı sıcaklığı, akışkan tarafı / hava tarafı.', 'Önceki adlar açıklama gibi uzundu, standart terim kullanılmıyordu.', ['test']],
+  ['ag33', '10.12.2026 18:00', 'Punch kapatmada hepsini seç', 'Kapatma ve geri açma penceresinde birden çok seri no varsa "Hepsini seç / Seçimi kaldır" düğmesi.', 'Çok seri nolu punch\'ta tek tek işaretleme zahmetliydi.', ['punch']],
+  ['ag32', '10.12.2026 17:55', 'Punch açıklaması fotoğraf eklerken silinmiyor', 'Yeni punch açıklaması yazıldıkça saklanır; fotoğraf ekleme / yapıştırma sonrası ekran yenilense de geri gelir.', 'Önce yazı yazıp sonra fotoğraf yapıştırınca yazı siliniyordu.', ['punch']],
   ['ag31', '10.12.2026 16:05', 'Akışkan debisi ±U, kompresör soğutucu tarafı', 'Soğutucu akışkan debisi grafiğine ±U bandı (Te, Tc ve emiş probu belirsizliğinden duyarlılıkla). Kompresör kapasitesi serisi "soğutucu tarafı (ṁ × Δh)" olarak adlandırıldı; belirsizliğine sıvı hattı probu da eklendi.', 'Debide hata hesabı ve kompresörün soğutucu tarafı kapasitesi görünmüyordu.', ['test']],
   ['ag30', '10.12.2026 15:55', 'Grafikler: kompresör yoksa uyarı', 'Kompresör tanımlı olmayan testte CoolZone grafikleri sessizce kayboluyordu; artık Grafikler sekmesinde nedenini ve nereden seçileceğini yazan bir kart çıkar.', 'Eski testte CoolZone grafikleri neden hesaplanmadı sorusu.', ['test']],
   ['ag29', '10.12.2026 16:40', 'Evaporatör kapasitesi soğutucu tarafından', 'CoolZone kıyaslamasına "Evaporatör kapasitesi · soğutucu tarafı" grafiği: Q = ṁ × (h_çıkış − h_giriş); ṁ kompresör polinomundan (giriş sıcaklığına göre düzeltilmiş), h_giriş sıvı hattı sıcaklığından (sabit entalpili genleşme), h_çıkış evaporatör çıkış borusu sıcaklığından (Te + evaporatör SH); referans Δh kompresör polinomundan (Q/ṁ), ölçülen sıcaklıklarla cp düzeltmesi. Hava tarafı ölçülen kapasiteyle birlikte, ikisi de ±U bandıyla.', 'Evaporatör kapasitesi boru sıcaklıklarından da hesaplanıp hava tarafıyla karşılaştırılsın.', ['test']],
@@ -982,6 +987,52 @@ function sbRender() { const L = $('sbl'); if (!L) return; document.body.classLis
   $('sbm').addEventListener('click', () => { document.body.classList.toggle('sbo'); sbRender(); });
   document.addEventListener('click', e => { if (document.body.classList.contains('sbo') && !e.target.closest('#sbar,#sbm,[data-wtm]')) document.body.classList.remove('sbo'); });
 })();
+/* ---------------- Program iyileştirme isteği (ana sayfa en altı) ----------------
+   Kullanıcı yazar, ekran görüntüsü / ekran videosu ekler; kayıt 'ticket' deposuna gider, program yöneticilerine (rolü admin) bildirim düşer.
+   Yöneticiler aynı yerde istekleri görür, "Tamamlandı" ile kapatır. */
+const TK = { files: [], busy: false };
+const tkAdmins = () => (DATA && DATA.people || []).filter(p => p.role === 'admin').map(p => p.id);
+async function tkShot() { const st = await navigator.mediaDevices.getDisplayMedia({ video: true }); try { const v = document.createElement('video'); v.srcObject = st; v.muted = true; await v.play(); await new Promise(r => setTimeout(r, 300));
+  const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0); return await new Promise(r => c.toBlob(b => r(new File([b], 'ekran_' + Date.now() + '.png', { type: 'image/png' })), 'image/png')); } finally { st.getTracks().forEach(t => t.stop()); } }
+async function tkRec(btn) { if (TK.rec) { TK.rec.stop(); return; } const st = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false }), ch = [], mt = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+  const r = new MediaRecorder(st, { mimeType: mt }); TK.rec = r; r.ondataavailable = e => e.data.size && ch.push(e.data);
+  r.onstop = () => { st.getTracks().forEach(t => t.stop()); TK.rec = null; TK.files.push(new File(ch, 'ekran_kaydi_' + Date.now() + '.webm', { type: 'video/webm' })); tkDraw(); };
+  st.getVideoTracks()[0].onended = () => r.state !== 'inactive' && r.stop(); r.start(1000); btn.textContent = '■ Kaydı durdur'; btn.classList.add('rec'); }
+function tkDraw() { const L = $('tkFiles'); if (!L) return; L.innerHTML = TK.files.map((f, i) => `<span class="tkf">${/^video/.test(f.type) ? '🎬' : '🖼️'} ${esc(f.name)} <small>${(f.size / 1048576).toFixed(1)} MB</small><button type="button" data-tkrm="${i}" title="Çıkar">×</button></span>`).join('');
+  const b = $('tkRec'); if (b && !TK.rec) { b.textContent = '⏺ Ekran videosu kaydet'; b.classList.remove('rec'); } }
+async function tkList() { const box = $('tkAdm'); if (!box || !(SESSION && SESSION.role === 'admin')) return; let all = {}; try { all = await TMSSTORE('ticket').all() || {}; } catch (e) {}
+  const L = Object.entries(all).map(([k, v]) => Object.assign({ k }, v)).sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || (b.at || '').localeCompare(a.at || '')), op = L.filter(x => !x.done).length;
+  const st = TMSSTORE('ticket'), att = async x => (await Promise.all((x.f || []).map(async a => { const u = await st.blobUrl(a.id); return `<a href="${esc(u)}" target="_blank" rel="noopener">${/^video/.test(a.t) ? '🎬' : '🖼️'} ${esc(a.n)}</a>`; }))).join(' ');
+  const rows = await Promise.all(L.slice(0, 40).map(async x => `<div class="tkr${x.done ? ' dn' : ''}"><div><b>${esc(x.no || '')}</b> · ${esc(x.by || '')} · ${esc((x.at || '').replace('T', ' ').slice(0, 16))}${x.scr ? ' · <span class="pgD">' + esc(x.scr) + '</span>' : ''}${x.done ? ' · ✓ ' + esc(x.doneBy || '') : ''}</div><div style="white-space:pre-wrap">${esc(x.tx)}</div><div class="tka">${await att(x)}</div>
+    <div style="display:flex;gap:6px;margin-top:4px">${x.done ? `<button type="button" class="btn sm" data-tkre="${esc(x.k)}">Geri aç</button>` : `<button type="button" class="btn sm" data-tkok="${esc(x.k)}">Tamamlandı</button>`}<button type="button" class="btn sm" data-tkdel="${esc(x.k)}">Sil</button></div></div>`));
+  box.innerHTML = `<h3 style="margin:18px 0 6px">Program iyileştirme istekleri <span class="pgD">${op} açık · ${L.length} toplam</span></h3>${rows.join('') || '<p class="pgD">Henüz istek yok.</p>'}`; }
+function tkMount(el) { const W = el.querySelector('.hmW') || el, can = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+  W.insertAdjacentHTML('beforeend', `<div class="tkBox"><h3 style="margin:0 0 4px">Program iyileştirme isteği</h3><p class="pgD" style="margin:0 0 6px">Hata, eksik ya da istediğiniz geliştirmeyi yazın; ekran görüntüsü veya ekran videosu ekleyin. İstek program yöneticisine bildirim olarak gider.</p>
+    <textarea id="tkTx" rows="3" placeholder="Hangi ekranda, ne oluyor / ne istiyorsunuz?">${esc(TK.tx || '')}</textarea>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${can ? '<button type="button" class="btn sm" id="tkShot">🖥️ Ekran görüntüsü al</button><button type="button" class="btn sm" id="tkRec">⏺ Ekran videosu kaydet</button>' : ''}
+      <label class="btn sm">📷 Fotoğraf / video ekle<input type="file" id="tkFile" accept="image/*,video/*" multiple hidden></label><button type="button" class="btn pri sm" id="tkSend" style="margin-left:auto">İsteği gönder</button></div>
+    <div id="tkFiles" class="tkfs"></div><div class="pgD" style="font-size:12px">Ekran görüntüsünü Ctrl+V ile de yapıştırabilirsiniz.</div></div><div id="tkAdm"></div>`);
+  tkDraw(); tkList(); }
+document.addEventListener('input', e => { if (e.target.id === 'tkTx') TK.tx = e.target.value; });
+document.addEventListener('change', e => { if (e.target.id === 'tkFile') { TK.files.push(...e.target.files); e.target.value = ''; tkDraw(); } });
+document.addEventListener('paste', e => { if (!$('tkTx') || document.activeElement !== $('tkTx')) return; const fs = [...((e.clipboardData && e.clipboardData.files) || [])].filter(f => /^image\//.test(f.type)); if (!fs.length) return; e.preventDefault(); fs.forEach((f, i) => TK.files.push(new File([f], 'yapistir_' + Date.now() + '_' + i + '.png', { type: f.type }))); tkDraw(); });
+document.addEventListener('click', async e => { const t = e.target.closest && e.target.closest('#tkShot,#tkRec,#tkSend,[data-tkrm],[data-tkok],[data-tkre],[data-tkdel]'); if (!t) return;
+  try {
+    if (t.id === 'tkShot') { TK.files.push(await tkShot()); tkDraw(); return; }
+    if (t.id === 'tkRec') { await tkRec(t); return; }
+    if (t.dataset.tkrm != null) { TK.files.splice(+t.dataset.tkrm, 1); tkDraw(); return; }
+    const st = TMSSTORE('ticket');
+    if (t.dataset.tkok || t.dataset.tkre) { const k = t.dataset.tkok || t.dataset.tkre, v = ((await st.all()) || {})[k]; if (!v) return; await st.put(k, Object.assign({}, v, t.dataset.tkok ? { done: true, doneBy: SESSION.name, doneAt: new Date().toISOString() } : { done: false }));
+      if (t.dataset.tkok && v.uid) TMSPUSH.send([v.uid], 'İyileştirme isteğiniz tamamlandı', (v.no || '') + ' · ' + String(v.tx || '').slice(0, 80), 'ticket'); tkList(); return; }
+    if (t.dataset.tkdel) { if (t.dataset.c !== '1') { t.dataset.c = '1'; t.textContent = 'Silmek için tekrar bas'; return; } const v = ((await st.all()) || {})[t.dataset.tkdel]; for (const a of (v && v.f) || []) st.blobDel(a.id); await st.del(t.dataset.tkdel); tkList(); return; }
+    if (t.id === 'tkSend') { const tx = (($('tkTx') || {}).value || '').trim(); if (!tx) { toast('İsteği yazın.'); return; } if (TK.busy) return; TK.busy = true; t.disabled = true; t.textContent = 'Gönderiliyor…';
+      try { const f = []; for (const x of TK.files) f.push({ id: await st.blobPut(x), n: x.name, t: x.type, s: x.size });
+        const now = new Date(), no = 'İST-' + now.toISOString().slice(2, 10).replace(/-/g, '') + '-' + now.toTimeString().slice(0, 5).replace(':', ''), k = 't' + now.getTime().toString(36) + Math.random().toString(36).slice(2, 5);
+        await st.put(k, { no, tx, f, by: SESSION.name, uid: SESSION.id, at: new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 19), scr: (recents()[0] && mInfo(recents()[0]) ? mInfo(recents()[0]).code + ' ' + mInfo(recents()[0]).name : ''), done: false });
+        TMSPUSH.send(tkAdmins().filter(x => x !== SESSION.id), 'Program iyileştirme isteği · ' + SESSION.name, tx.slice(0, 120), 'ticket');
+        TK.files = []; TK.tx = ''; const a = $('tkTx'); if (a) a.value = ''; tkDraw(); tkList(); toast('İsteğiniz program yöneticisine gönderildi: ' + no); }
+      finally { TK.busy = false; t.disabled = false; t.textContent = 'İsteği gönder'; } }
+  } catch (x) { if (x && x.name === 'NotAllowedError') return; toast('Olmadı: ' + (x && x.message || x)); } });
 function renderHomeSb() { const el = $('pg-home'), nm = SESSION ? SESSION.name.split(' ')[0] : '';
   if (isMob()) { const T = [['punch', 'Punch', 'Punch aç, kapat, listele', '#c2410c'], ['gorev', 'Görevler', 'Bana atanan işler, fotoğrafla bitir', '#0b6e4f']].filter(([k]) => mVis(k));
     el.innerHTML = `<div class="hmW"><h2 style="margin:0 0 4px">Merhaba ${esc(nm)}</h2><div id="hmGv"></div><div class="hmM">${T.map(([k, n, d]) => `<button type="button" data-hm="${k}" style="background:${MCOL[mInfo(k).c][0]}"><span>${esc(mInfo(k).code)} · ${esc(n)}<small>${esc(d)}</small></span></button>`).join('')}</div><p class="pgD" style="margin-top:14px">Diğer birimler: sol üstteki ☰ ana menü.</p></div>`; }
@@ -990,6 +1041,7 @@ function renderHomeSb() { const el = $('pg-home'), nm = SESSION ? SESSION.name.s
     el.innerHTML = `<div class="hmW" style="max-width:1150px;margin:0 auto;text-align:left"><h2 style="margin:0 0 10px">Merhaba ${esc(nm)}</h2><div id="hmGv"></div>
       <h3 style="margin:6px 0 0">Favoriler</h3>${F.length ? `<div class="hmF">${F.map(m => card(m, true)).join('')}</div>` : '<p class="pgD">Favori yok: soldaki menüde ekranın yanındaki ♡ ile ekleyin.</p>'}
       ${Rc.length ? `<h3 style="margin:18px 0 0">Son açılanlar</h3><div class="hmF">${Rc.map(m => card(m, false)).join('')}</div>` : ''}</div>`; }
+  tkMount(el);
   el.onclick = e => { const x = e.target.closest('[data-hmx]'); if (x) { e.stopPropagation(); favSet(favs().filter(k => k !== x.dataset.hmx)); renderHome(); sbRender(); return; } const b = e.target.closest('[data-hm]'); if (b) mOpen(b.dataset.hm); };
   gvFill(); }
 function renderHome() {
