@@ -2086,7 +2086,9 @@ async function scanFolder(manual){
       g.sig=(g.pf?g.pf.size+":"+g.pf.lastModified:"")+"|"+(g.df?g.df.size+":"+g.df.lastModified:"");
       const ex=old.get(g.id); old.delete(g.id); g.ex=ex;
       // daha önce okunamamış (resmi / açınımı boş kalmış) kayıtlar bir kez daha okunur
-      const broken=ex && (ex.fixV||0)<FIX_VER && ((g.pf && !ex.img && !ex.pdfErr) || (g.df && !ex.dxf) || (g.pf && !(ex.title&&ex.title.material)));
+      /* resim ve açınım (img / dxf) sunucuda ortak tutulmaz, her bilgisayarın kendi hafızasındadır: başka bilgisayarın taradığı parçada bu bilgisayarda yoksa dosya burada okunur */
+      const heavyMiss=ex && ((g.pf && !ex.img && !ex.pdfErr) || (g.df && !ex.dxf && !ex.dxfErr));
+      const broken=heavyMiss || (ex && (ex.fixV||0)<FIX_VER && g.pf && !(ex.title&&ex.title.material));
       if(ex && ex.sig===g.sig && ex.pv===PARSE_VER && !broken){ if(ex.missing){ ex.missing=false; await IDB.put("parts",ex); } return; }
       todo.push(g); }));
       setBar("info",`Klasör kontrol ediliyor… ${Math.min(k+8,G.length)}/${G.length}${todo.length?` · ${todo.length} yeni/değişen`:""}`); }
