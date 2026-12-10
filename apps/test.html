@@ -3192,11 +3192,12 @@ const TSTEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 1
 let chartSeq = 0; const chartData = {};
 /** o: {title, u, dec, series:[{name,col,pts:[[t,v]]}], t0, t1, w, h, gap, interactive, points(bool: nokta grafiği)} — değerler görüntü biriminde */
 function chartHTML(o) {
-  const W = o.w || 560, H = o.h || 190, Lm = 50, R = 58, Tm = 8, B = 22, pw = W - Lm - R, ph = H - Tm - B;
+  const W = o.w || 560, H = o.h || 190, Lm = 50, R = o.series && o.series.some(s => s.U > 0) ? 92 : 58, Tm = 8, B = 22, pw = W - Lm - R, ph = H - Tm - B;
   const legend = o.series.length > 1 ? `<div class="legend">${o.series.map(s => `<span><i style="background:${s.col}"></i>${esc(s.name)}</span>`).join('')}</div>` : '';
   let lo = Infinity, hi = -Infinity;
-  for (const s of o.series) for (const p of s.pts) if (p[1] != null) { if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]; }
-  const cap = o.nocap ? '' : `<figcaption>${esc(o.title)} <span class="u">${esc(o.u || '')}</span>${o.raw ? `<button type="button" class="chx" data-chx="ch${chartSeq + 1}" title="${_('Tam ekran: yakınlaştır, saniye saniye incele', 'Full screen: zoom in, inspect second by second')}" aria-label="${_('Tam ekran', 'Full screen')}">⤢</button>` : ''}</figcaption>`;
+  for (const s of o.series) { const U = s.U > 0 ? s.U : 0; for (const p of s.pts) if (p[1] != null) { if (p[1] - U < lo) lo = p[1] - U; if (p[1] + U > hi) hi = p[1] + U; } }
+  const hasU = o.series.some(s => s.U > 0);
+  const cap = o.nocap ? '' : `<figcaption>${esc(o.title)} <span class="u">${esc(o.u || '')}</span>${hasU ? `<span class="u" title="${_('Gölgeli bant: ölçüm belirsizliği ±U (k=2, %95)', 'Shaded band: measurement uncertainty ±U (k=2, 95 %)')}"> · ±U ${_('bandı', 'band')}</span>` : ''}${o.raw ? `<button type="button" class="chx" data-chx="ch${chartSeq + 1}" title="${_('Tam ekran: yakınlaştır, saniye saniye incele', 'Full screen: zoom in, inspect second by second')}" aria-label="${_('Tam ekran', 'Full screen')}">⤢</button>` : ''}</figcaption>`;
   if (!isFinite(lo)) return `<figure class="chart">${cap}<div class="empty">${_('Bu aralıkta veri yok', 'No data in this range')}</div></figure>`;
   if (hi - lo < 1e-9) { lo -= Math.max(1, Math.abs(lo) * 0.05); hi += Math.max(1, Math.abs(hi) * 0.05); }
   if (o.yMin != null && o.yMax != null) { lo = o.yMin; hi = o.yMax; }
@@ -3221,9 +3222,11 @@ function chartHTML(o) {
       const cmd = (prev && p[0] - prev[0] <= gap) ? 'L' : 'M';
       d += cmd + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1); prev = p; last = p;
     }
+    if (d && !s.points && s.U > 0) { const seg = []; let cur = []; let pv = null; for (const p of s.pts) { if (p[1] == null || (pv && p[0] - pv[0] > gap)) { if (cur.length > 1) seg.push(cur); cur = []; } if (p[1] != null) cur.push(p); pv = p[1] == null ? null : p; } if (cur.length > 1) seg.push(cur);
+      for (const c of seg) lines += `<path d="M${c.map(p => X(p[0]).toFixed(1) + ' ' + Y(p[1] + s.U).toFixed(1)).join('L')}L${c.slice().reverse().map(p => X(p[0]).toFixed(1) + ' ' + Y(p[1] - s.U).toFixed(1)).join('L')}Z" fill="${s.col}" fill-opacity=".16" stroke="none" clip-path="url(#${clipId})"/>`; }
     if (d && !s.points) lines += `<path d="${d}" fill="none" stroke="${s.col}" stroke-width="${o.lw || 2}" stroke-linejoin="round" stroke-linecap="round" clip-path="url(#${clipId})"/>`;
     lines += dots;
-    if (last) labels.push({ y: Y(last[1]), txt: fmt(last[1], o.dec ?? 1), col: s.col });
+    if (last) labels.push({ y: Y(last[1]), txt: fmt(last[1], o.dec ?? 1) + (s.U > 0 ? ' ±' + fmt(s.U, Math.max(o.dec ?? 1, s.U < 0.1 ? 2 : 1)) : ''), col: s.col });
   });
   labels.sort((a, b) => a.y - b.y); for (let k = 1; k < labels.length; k++) if (labels[k].y - labels[k - 1].y < 13) labels[k].y = labels[k - 1].y + 13;
   const dl = labels.map(l => `<rect x="${Lm + pw + 6}" y="${(l.y - 1.5).toFixed(1)}" width="8" height="3" rx="1.5" fill="${l.col}"/><text class="dl" x="${Lm + pw + 17}" y="${(l.y + 4).toFixed(1)}">${l.txt}</text>`).join('');
@@ -3235,8 +3238,14 @@ function chartHTML(o) {
   return `<figure class="chart">${cap}${o.nocap ? '' : legend}<svg class="ch" id="${id}"${hv} viewBox="0 0 ${W} ${H}" ${o.fill ? `width="${W}" height="${H}"` : ''} role="img" aria-label="${esc(o.title)}"><defs><clipPath id="${clipId}"><rect x="${Lm}" y="${Tm - 2}" width="${pw}" height="${ph + 4}"/></clipPath></defs>${g}${lines}${dl}${o.interactive ? `<g class="hov"></g><rect x="${Lm}" y="${Tm}" width="${pw}" height="${ph}" fill="transparent" class="hit"/>` : ''}</svg></figure>`;
 }
 /** CHARTS tanımından seri üretir (değerler görüntü birimine çevrilir) */
+/* grafiklerde ölçüm belirsizliği: grafiğin zaman aralığının sonundaki kararlı pencereden U (k=2); çizgi etrafında gölgeli ±U bandı */
+let UNC_CH = { r: {}, p: {} };
+function uncChart(src, t1) { UNC_CH = { r: {}, p: {} }; try { const S = src.filter(x => x.t <= t1); if (!S.length) return; const P = uncProbes(S, null);
+    for (const q of P) if (q.U > 0) { const d1 = q.si(q.mean + 1) - q.si(q.mean); UNC_CH.p[q.s + '|' + q.k] = d1 ? q.U / Math.abs(d1) : q.U; }
+    for (const r of (uncResults(S, null, P) || [])) if (r.U > 0) UNC_CH.r[r.i + ':' + r.k] = { v: r.v, U: r.U }; } catch (e) { console.warn('grafik belirsizliği', e); } }
+const uncDisp = (i, k, q) => { const x = UNC_CH.r[i + ':' + k]; if (!x || !isNum(x.v)) return 0; const a = toU(x.v, q), b = toU(x.v + x.U, q); return isNum(a) && isNum(b) ? Math.abs(b - a) : 0; };
 function seriesFor(samples, i, C, hex) {
-  return C.s.map(([k, name], j) => ({ name: L(name), col: (hex ? COLS_HEX : COLS)[j], pts: samples.map(s => { const v = s.c[i] ? s.c[i][k] : null; return [s.t, v == null ? null : toU(v, C.q)]; }) }));
+  return C.s.map(([k, name], j) => ({ name: L(name), U: uncDisp(i, k, C.q), col: (hex ? COLS_HEX : COLS)[j], pts: samples.map(s => { const v = s.c[i] ? s.c[i][k] : null; return [s.t, v == null ? null : toU(v, C.q)]; }) }));
 }
 function thin(samples, max) { if (samples.length <= max) return samples; const st = Math.ceil(samples.length / max); return samples.filter((_u, k) => k % st === 0 || k === samples.length - 1); }
 /** cihaz geneli grafiklerini evaporatör / kondenser sayısına göre somutlaştırır */
@@ -3273,7 +3282,7 @@ function hover(svg, e) {
     while (hi - lo > 1) { const m = (lo + hi) >> 1; if (pts[m][0] < t) lo = m; else hi = m; }
     const p = Math.abs(pts[lo][0] - t) < Math.abs(pts[hi][0] - t) ? pts[lo] : pts[hi];
     if (!p) return; tt = p[0];
-    rows += `<div class="tr"><i style="background:${s.col}"></i>${esc(s.name)}<b>${p[1] == null ? '—' : fmt(p[1], d.o.dec ?? 1) + ' ' + esc(d.o.u || '')}</b></div>`;
+    rows += `<div class="tr"><i style="background:${s.col}"></i>${esc(s.name)}<b>${p[1] == null ? '—' : fmt(p[1], d.o.dec ?? 1) + (s.U > 0 ? ' ±' + fmt(s.U, Math.max(d.o.dec ?? 1, s.U < 0.1 ? 2 : 1)) : '') + ' ' + esc(d.o.u || '')}</b></div>`;
     if (p[1] != null) marks += `<circle cx="${d.X(p[0]).toFixed(1)}" cy="${d.Y(p[1]).toFixed(1)}" r="4" fill="${s.col}" stroke="var(--card)" stroke-width="2"/>`;
   });
   if (tt == null) return;
@@ -4323,9 +4332,7 @@ RENDER.monitor = () => {
     <details class="card hidp" id="hidP"${cfg.hidOpen ? ' open' : ''}><summary><b>${_('Bağlı problar', 'Connected probes')}${T.multi || mpOn() ? ' · ' + _('çoklu ölçüm ve bütün sıcaklık probları', 'multi measurement and all temperature probes') : ''}</b> <span class="u">${_('gizli; açmak için tıklayın', 'hidden; click to open')}</span></summary>
     ${T.multi || mpOn() ? `<div id="multiP"><h3>${_('Çoklu ölçüm · bütün sıcaklık probları', 'Multi measurement · all temperature probes')}</h3><div class="mlt"></div></div>` : ''}
     <h3 class="sec">${_('Bağlı problar', 'Connected probes')}</h3><div id="allProbes"></div></details>`;
-  h += `<div class="card" style="margin-top:14px"><h3>${_('Ölçüm belirsizliği (sapmalar)', 'Measurement uncertainty (deviations)')}<span class="sp inl"><button class="small primary" id="uncGoM">${_('Hesapla', 'Calculate')}</button></span></h3><div id="uncBoxM" class="u">${_('Her prob için Tip A (kararlılık sapması), Tip B (cihaz doğruluğu) ve U (k=2); kapasite, EER, COP gibi sonuçların belirsizliği. Açık test ya da arşivden açılan test için hesaplanır.', 'Type A (stability), Type B (instrument accuracy) and U (k=2) per probe, and uncertainty of capacity, EER, COP etc. Calculated for the open test or a test opened from the archive.')}</div></div>`;
   $('tab-monitor').innerHTML = h;
-  $('uncGoM').onclick = () => { const h2 = uncHTML(hist, null, false); $('uncBoxM').innerHTML = h2 || _('Bu testte belirsizlik için yeterli okuma yok (kararlı aralıkta prob okuması gerekir).', 'Not enough readings in this test (probe readings in the stable window are needed).'); };
   $$('#tab-monitor .sysc[data-i]').forEach(card => {
     const i = +card.dataset.i, add = (v, src) => { T.bpMan.push({ t: Date.now(), v, sys: i + 1, note: card.querySelector('[data-bpnote]').value.trim(), src }); touch(); lastCalcs = calcAll(); updateMonitor(lastCalcs); };
     card.querySelector('[data-bpadd]').onclick = () => { const inp = card.querySelector('[data-bpin]'), v = parseIn(inp.value, 'bp'); if (v == null) { inp.focus(); return; } add(v, 'man'); inp.value = ''; };
@@ -4513,6 +4520,7 @@ function drawCharts() {
   const src2 = cfg.showIdle ? src : src.map(s => s.run === 0 ? Object.assign({}, s, { c: [] }) : s);
   const BIG = cfg.chartBig ? { w: 1200, h: 300, ticks: 12, yticks: 6 } : {};
   const sm = thin(src2, cfg.chartBig ? 2400 : 900), gap = Math.max(5000, cfg.interval * 5) * Math.max(1, src.length / sm.length), bands = idleBands(src);
+  uncChart(src, t1);
   let h = custHTML(sm, t0, t1, gap, bands, BIG);
   try { if (typeof czChartsHTML === 'function') h += czChartsHTML(sm, t0, t1, gap, bands, BIG); } catch (e) { console.warn('cz grafik', e); }
   if (cfg.chartSys === 'all' || cfg.chartSys === 'dev') {
@@ -4555,7 +4563,7 @@ function custChartOpts(ch, sm, av) {
   L.forEach((x, i) => { x.name = probeLabel(x.s) + (L.some(y => y.s === x.s && y !== x) ? ' · ' + qName(x.k) : ''); x.col = CUST_COLS[i % CUST_COLS.length]; });
   const units = [...new Set(L.map(x => x.u || ''))];
   return { raw: { cust: L.map(x => ({ s: x.s, k: x.k, name: x.name, col: x.col })) }, title: ch.name || _('Özel grafik', 'Custom chart'), u: units.join(' / '),
-    series: L.map(x => ({ name: x.name, col: x.col, pts: (sm || []).map(z => { const v = z.p && z.p[x.s] ? z.p[x.s][x.k] : null; return [z.t, v == null || !isFinite(+v) ? null : +v]; }) })),
+    series: L.map(x => ({ name: x.name, col: x.col, U: UNC_CH.p[x.s + '|' + x.k] || 0, pts: (sm || []).map(z => { const v = z.p && z.p[x.s] ? z.p[x.s][x.k] : null; return [z.t, v == null || !isFinite(+v) ? null : +v]; }) })),
     dec: L.some(x => /press/i.test(x.k)) ? 2 : 1 };
 }
 function custCharts(_sel, sm) { return cchList().filter(c => c.items.length).map(c => custChartOpts(c, sm)); }   // rapor için
