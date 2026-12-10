@@ -2931,7 +2931,7 @@ function czUpdate(calcs) {
 /* ---- Grafikler: CoolZone / ölçülen (zaman içinde) ---- */
 function czChartsHTML(sm, t0, t1, gap, bands, BIG) {
   if (!czOn()) return '';
-  const C = czCfg(T); if (!C) return '';
+  const C = czCfg(T); if (!C) return `<div class="chartsys"><h3>CoolZone ${_('kıyaslaması', 'comparison')}</h3><div class="u">${_('Kompresör tanımlı olmadığı için hesaplanamadı (kompresör kapasitesi, akışkan debisi, evaporatör soğutucu tarafı kapasitesi). Test Bilgileri › Ekipman (Canias) bölümünden kompresörü stok koduyla seçin; seçince eski kayıtlar da hesaplanır.', 'Not calculated: no compressor defined. Choose it by stock code in Test Info › Equipment; past records are recalculated too.')}</div></div>`;
   const step = Math.max(1, Math.ceil(sm.length / 300)), IX = sm.map((z, j) => j).filter(j => j % step === 0 || j === sm.length - 1), S2 = IX.map(j => sm[j]);
   const BRK = IX.map((j, n) => { if (!n) return false; for (let q = IX[n - 1] + 1; q <= j; q++) { const c = sm[q].c; if (sm[q].t - sm[q - 1].t > gap || !c || c.length === 0) return true; } return false; });
   const RR = S2.map(z => { try { return z.c && z.c.length !== 0 ? czCycle(T, i => z.c[i] || {}, z.c[DEVI] || {}) : null; } catch (e) { return null; } });
