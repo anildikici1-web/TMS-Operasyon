@@ -105,7 +105,7 @@ def users_doc():
 def scrub_users(v):
     """şifre özetlerini yanıttan çıkarır"""
     if isinstance(v, dict) and isinstance(v.get('people'), list):
-        v = dict(v); v['people'] = [{kk: vv for kk, vv in dict(p, **{'pass': PW_MARK if p.get('pass') else ''}).items() if kk not in ('pwv', 'pwNew')} if isinstance(p, dict) else p for p in v['people']]
+        v = dict(v); v['people'] = [{kk: vv for kk, vv in dict(p, **{'pass': PW_MARK if p.get('pass') else ''}).items() if kk not in ('pwv', 'pwNew', 'pwvAt')} if isinstance(p, dict) else p for p in v['people']]
     return v
 def merge_users(new, old):
     """yazılan kullanıcı listesinde: işaret / boş şifre → eskisi korunur; tarayıcı özeti (s2/f1) → PBKDF2'ye sarılır"""
