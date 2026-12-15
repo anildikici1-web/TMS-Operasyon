@@ -35,16 +35,32 @@ R('const fsOK = typeof window.showDirectoryPicker==="function" && window.self===
 R('const kvSet=(k,v)=>IDB.put("kv",{k,v}).catch(()=>{});', r'''const kvSet=(k,v)=>IDB.put("kv",{k,v}).catch(()=>{});
 /* ---- Operasyon Merkezi: ortak sunucu deposu 'imalat' ---- */
 const IMH=(()=>{ let H=null; try{ H=parent!==window&&parent.TMSHUB; }catch(e){} if(!H||!H.store) return null;
-  const ST=H.store("imalat"), SH=new Set(["plates","xls","takim","timer","ayar","xtick","imcfg"]), HEAVY=["img","imgs","dxf"]; let C=null, ld=null, rt=0;
+  const ST=H.store("imalat"), SH=new Set(["plates","xls","takim","timer","ayar","xtick","imcfg","scaninfo"]), HEAVY=["img","imgs","dxf"]; let C=null, ld=null, rt=0;
   const load=()=>ld||(ld=ST.all().then(a=>(C=a||{})).catch(()=>(C={})));
   ST.watch(ch=>{ if(!C) return; let n=0; for(const x of ch){ if(x.local) continue; if(x.del) delete C[x.k]; else C[x.k]=x.v; n++; } if(n&&window.__imRemote){ clearTimeout(rt); rt=setTimeout(()=>window.__imRemote(),700); } });
   return {H, ST, SH, HEAVY, load, cache:()=>C}; })();
 if(IMH){ const L={get:IDB.get.bind(IDB), put:IDB.put.bind(IDB), all:IDB.all.bind(IDB), del:IDB.del.bind(IDB)};
   const key=(st,k)=>(st==="parts"?"p:":"kv:")+k, shared=(st,k)=>st==="parts"||IMH.SH.has(k);
   const lite=v=>{ const o=Object.assign({},v); for(const h of IMH.HEAVY) delete o[h]; return o; };
+  const hasHeavy=v=>!!(v&&(v.img||(v.imgs&&v.imgs.length)||v.dxf)), heavyOf=v=>({img:v.img||null, imgs:v.imgs||[], dxf:v.dxf||null});
+  /* sunucudaki resmi bu bilgisayara indir (yerel hafızaya yazar) */
+  const HYD=new Set(); IMH.hydrate=async(list)=>{ const C=await IMH.load(); let n=0; const todo=list.filter(p=>p&&!p.rwOf&&!hasHeavy(p)&&!HYD.has(p.id)&&(C[key("parts",p.id)]||{}).hb);
+    for(let i=0;i<todo.length;i+=4){ await Promise.all(todo.slice(i,i+4).map(async p=>{ HYD.add(p.id); try{ const sv=C[key("parts",p.id)], r=await fetch(await IMH.ST.blobUrl(sv.hb)); if(!r.ok) return; const h=await r.json();
+      Object.assign(p,h); const loc=(await L.get("parts",p.id).catch(()=>null))||{}; await L.put("parts",Object.assign(loc,{id:p.id},h,{sig:sv.hsig||p.sig})).catch(()=>{}); n++; }catch(e){} })); }
+    return n; };
+  /* bu bilgisayarda resmi olup sunucuda olmayan parçaları arka planda yükle (önceden taranmış projeler) */
+  IMH.backfill=async()=>{ const C=await IMH.load(), loc=((await L.all("parts").catch(()=>[]))||[]); let n=0;
+    for(const p of loc){ const sv=C[key("parts",p.id)]; if(!sv||!hasHeavy(p)||(sv.hb&&sv.hsig===sv.sig)||(p.sig&&sv.sig&&p.sig!==sv.sig)) continue;
+      try{ const hb=await IMH.ST.blobPut(new Blob([JSON.stringify(heavyOf(p))],{type:"application/json"})); const nv=Object.assign({},sv,{hb,hsig:sv.sig}); C[key("parts",p.id)]=nv; await IMH.ST.put(key("parts",p.id),nv); n++; }catch(e){ break; }
+      await new Promise(r=>setTimeout(r,150)); }
+    if(n) console.info("imalat: "+n+" parçanın resmi sunucuya yüklendi"); return n; };
   IDB.get=async(st,k)=>{ if(!shared(st,k)) return L.get(st,k); const C=await IMH.load(), v=C[key(st,k)]; if(st!=="parts") return v; const loc=await L.get(st,k).catch(()=>null); return v?Object.assign({},loc||{},v):loc; };
   IDB.put=async(st,val)=>{ const k=st==="parts"?val.id:val.k; if(!shared(st,k)) return L.put(st,val); const C=await IMH.load();
-    if(st==="parts"){ await L.put(st,val).catch(()=>{}); const v=lite(val); C[key(st,k)]=v; await IMH.ST.put(key(st,k),v); } else { C[key(st,k)]=val; await IMH.ST.put(key(st,k),val); } };
+    if(st==="parts"){ await L.put(st,val).catch(()=>{}); const v=lite(val), old=C[key(st,k)]||{};
+      /* resim / açınım: taranan bilgisayar sunucuya bir kez yükler (hb), diğer bilgisayarlar oradan indirir; klasörü her bilgisayarda okutmak gerekmez */
+      if(hasHeavy(val) && (!old.hb || old.hsig!==val.sig)){ try{ v.hb=await IMH.ST.blobPut(new Blob([JSON.stringify(heavyOf(val))],{type:"application/json"})); v.hsig=val.sig; if(old.hb&&old.hb!==v.hb&&IMH.ST.blobDel) IMH.ST.blobDel(old.hb); }catch(e){ console.warn("heavy upload",e); } }
+      else if(old.hb && !v.hb){ v.hb=old.hb; v.hsig=old.hsig; }
+      C[key(st,k)]=v; await IMH.ST.put(key(st,k),v); } else { C[key(st,k)]=val; await IMH.ST.put(key(st,k),val); } };
   IDB.all=async st=>{ if(st!=="parts") return L.all(st); const C=await IMH.load(), loc=new Map(((await L.all(st).catch(()=>[]))||[]).map(p=>[p.id,p]));
     return Object.keys(C).filter(k=>k.startsWith("p:")).map(k=>Object.assign({},loc.get(C[k].id)||{},C[k])); };
   IDB.del=async(st,k)=>{ if(!shared(st,k)) return L.del(st,k); const C=await IMH.load(); delete C[key(st,k)]; await L.del(st,k).catch(()=>{}); await IMH.ST.del(key(st,k)); };
@@ -85,7 +101,10 @@ if(IMH){
   new MutationObserver(()=>banner()).observe($("folderBtn"),{attributes:true,attributeFilter:["class"]}); setTimeout(banner,1500);
   window.__imRemote=async()=>{ if(document.querySelector("dialog[open]")){ window.__imPend=true; return; } const a=document.activeElement; if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)){ window.__imPend=true; return; } await loadParts(); renderProjects(); renderUserBox(); };
   document.addEventListener("close",()=>{ if(window.__imPend){ window.__imPend=false; setTimeout(()=>window.__imRemote(),200); } },true);
-  IMH.load().then(async()=>{ await loadParts(); renderUserBox(); renderProjects(); });
+  /* ekranda görünen parçaların resmi bu bilgisayarda yoksa sunucudan indirilir, sonra ekran yenilenir */
+  { const RP=renderProjects; let hT=0; renderProjects=function(){ const r=RP.apply(this,arguments); clearTimeout(hT); hT=setTimeout(async()=>{ const ids=new Set([...document.querySelectorAll(".pc[data-id]")].map(b=>b.dataset.id)); if(partSel) ids.add(partSel);
+      const L0=PARTS.filter(p=>ids.has(p.id)); if(!L0.length) return; const n=await IMH.hydrate(L0); if(n) RP(); },300); return r; }; }
+  IMH.load().then(async()=>{ await loadParts(); renderUserBox(); renderProjects(); setTimeout(()=>IMH.backfill(),5000); });
 }
 '''
 k = s.rindex('\n})();\n</script>'); s = s[:k] + ADAPT + s[k:]

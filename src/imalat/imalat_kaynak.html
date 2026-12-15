@@ -2047,7 +2047,8 @@ async function setTakim(project, n){
 function setBar(kind, msg){ const b=$("syncBar"); if(!msg){ b.hidden=true; return; } b.hidden=false; b.className="syncbar "+kind; b.textContent=msg; }
 function nowStr(){ return new Date().toLocaleString("tr-TR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}); }
 async function updateFolderInfo(){ const h=await kvGet("dir"), last=await kvGet("lastSync");
-  $("folderInfo").textContent = h ? `Klasör: ${h.name}${last?` · son tarama ${last}`:""}` : (fsOK?"Klasör bağlı değil":""); }
+  const si=await kvGet("scaninfo");
+  $("folderInfo").textContent = h ? `Klasör: ${h.name}${last?` · son tarama ${last}`:""}` : si ? `Parçalar sunucudan · son tarama ${si.at}` : (fsOK?"Klasör bağlı değil":""); }
 async function pickFolder(){
   if(!fsOK){ setBar("warn","Klasör bağlama sadece masaüstü programında çalışır (masaüstündeki 'Abkant Simulator' kısayolu ile Chrome'da açın)."); return; }
   try{ const h=await window.showDirectoryPicker({id:"abkantProjeler", mode:"readwrite"}); await kvSet("dir",h);
@@ -2057,7 +2058,7 @@ async function pickFolder(){
 }
 async function scanFolder(manual){
   if(!fsOK) return; if(syncing){ if(Date.now()-syncT0<20*60e3) return; syncing=false; } const h=await kvGet("dir");
-  if(!h){ if(manual) pickFolder(); else setBar("warn","Proje klasörü bağlı değil. Sağ üstteki 📁 Klasör düğmesiyle PROJELER klasörünü seçin."); return; }
+  if(!h){ if(manual) pickFolder(); else if(!PARTS.length) setBar("warn","Proje klasörü bağlı değil. Sağ üstteki 📁 Klasör düğmesiyle PROJELER klasörünü seçin."); return; }
   let perm="denied"; try{ perm=await h.queryPermission({mode:"read"}); if(manual){ const w=await h.queryPermission({mode:"readwrite"}); if(w!=="granted"){ const r=await h.requestPermission({mode:"readwrite"}); if(r==="granted") perm="granted"; } } if(perm!=="granted" && manual) perm=await h.requestPermission({mode:"read"}); }catch(e){}
   if(perm!=="granted"){ failSync("Klasöre erişim izni gerekiyor. Sağ üstteki 📁 Klasör düğmesine basıp izin verin (çıkan pencerede “Her ziyarette izin ver” seçerseniz bir daha sormaz).");
     $("folderBtn").classList.add("needperm"); $("folderInfo").textContent="⚠ Klasör izni gerekiyor — 📁 Klasör düğmesine basın"; return; }
@@ -2109,12 +2110,15 @@ async function scanFolder(manual){
       await IDB.put("parts",out); const mem=PARTS.find(x=>x.id===g.id); if(mem) SCN.forEach(k=>{ mem[k]=out[k]; });
       ex?updated++:added++;
     }
+    /* yalnız bu taramada klasörü görülen projelerde kayıp parça işaretlenir: klasörü hiç görülmeyen proje (başka kök klasör, ağ hatası, alt klasör izni) herkeste kaybolmaz */
+    const seenP=new Set([...groups.values()].map(g=>g.project));
     for(const p of old.values()){
       if(isArch(p.project)) continue; // arşiv taranmadı: kayıtlar olduğu gibi kalır
+      if(!seenP.has(p.project)) continue;
       // Eski sürümde araya giren parçalar tek proje ("ARAYA GİREN PARÇALAR") sayılıyordu → o kayıtları kaldır
       if(isAraya(p.project) && !p.project.includes("/") && !(p.st&&Object.keys(p.st).length)){ try{ await IDB.del("parts",p.id); }catch(e){} continue; }
       if(!p.missing){ p.missing=true; await IDB.put("parts",p); } }
-    await kvSet("lastSync", nowStr()); await kvSet("lastError", null);
+    await kvSet("lastSync", nowStr()); await kvSet("lastError", null); await kvSet("scaninfo", {at:nowStr(), n:groups.size, root:h.name});
     setBar(errs?"warn":"ok",`Klasör güncellendi (${nowStr()}): ${groups.size} parça · ${added} yeni · ${updated} değişen${errs?` · ${errs} dosya okunamadı (son: ${lastErr})`:""}.`);
     setTimeout(()=>{ const b=$("syncBar"); if(b.classList.contains("ok")) setBar(); }, 8000);
   }catch(e){ failSync("Klasör güncellenemedi: "+(e.message||e)); }
