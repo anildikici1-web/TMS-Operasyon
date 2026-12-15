@@ -257,6 +257,22 @@ Snow.start();   // Windows'ta "animasyonları kapat" açıkken de kar yağsın
 </script></body></html>"""
 HTML_CACHE = {}   # (mtime, size) → (etag, ham, gzip)
 
+def plan_real(path):
+    """plan Excel yolu: Q:\\... / \\\\sunucu\\paylaşım\\... gibi Windows yollarını sunucunun bağlı klasörüne çevirir (5S / fotoğraf klasörleriyle aynı kural)"""
+    path = (path or '').strip().strip('"').strip("'").strip()
+    try:
+        import tms_5s
+        path = tms_5s.resolve(path)
+    except Exception:
+        pass
+    if path and not os.path.isfile(path):   # ad küçük farklı yazılmışsa (boşluk, tire, büyük/küçük harf) aynı klasörde eşleşeni bul
+        d, b = os.path.split(path); key = lambda x: re.sub(r'[\s_-]+', '', x).casefold()
+        try:
+            for e in os.listdir(d or '.'):
+                if key(e) == key(b) and os.path.isfile(os.path.join(d, e)): return os.path.join(d, e)
+        except OSError: pass
+    return path
+
 class H(BaseHTTPRequestHandler):
     server_version = 'TMS-KM/3.0'
     def log_message(self, fmt, *a): pass
@@ -506,14 +522,17 @@ class H(BaseHTTPRequestHandler):
         if p == ['api', 'planfile']:   # planlama Excel'i sunucunun kendisinden okunur (tarayıcı izni gerekmez); yol: Ayarlar › Planlama ayarları
             if self.gate(): return
             with LOCK: r = DB.execute("SELECT v FROM kv WHERE store='srvcfg' AND k='planPath'").fetchone()
-            path = json.loads(r[0]) if r else ''
-            if not path: return self.send(404, json.dumps({'err': 'yol tanımlı değil'}, ensure_ascii=False))
+            raw = json.loads(r[0]) if r else ''
+            path = plan_real(raw)
+            if not path: return self.send(404, json.dumps({'err': '', 'raw': ''}, ensure_ascii=False))
             if not re.search(r'\.xls[xm]$', path, re.I): return self.send(400, json.dumps({'err': 'yalnız .xlsx / .xlsm'}, ensure_ascii=False))
             try:
                 st = os.stat(path)
-                if q.get('head'): return self.send(200, json.dumps({'path': path, 'mtime': int(st.st_mtime * 1000), 'size': st.st_size}))
+                if q.get('head'): return self.send(200, json.dumps({'path': path, 'raw': raw, 'mtime': int(st.st_mtime * 1000), 'size': st.st_size}))
                 with open(path, 'rb') as f: data = f.read()
-            except OSError as e: return self.send(404, json.dumps({'err': 'dosya okunamadı: ' + (e.strerror or str(e)), 'path': path}, ensure_ascii=False))
+            except OSError as e:
+                msg = ('ağ klasörü sunucuya bağlı değil: ' + '\\'.join(path.split('\\')[:4])) if os.name != 'nt' and path.startswith('\\') else 'dosya bulunamadı: ' + path
+                return self.send(404, json.dumps({'err': msg, 'path': path, 'raw': raw}, ensure_ascii=False))
             return self.send(200, data, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', headers={'X-Mtime': str(int(st.st_mtime * 1000)), 'X-Name': re.sub(r'[^A-Za-z0-9 ._()-]', '_', os.path.basename(path))})
         if p == ['api', 'err']:
             if self.gate(admin=True): return
@@ -687,11 +706,11 @@ self.addEventListener('notificationclick',e=>{e.notification.close();const u=(e.
             if self.gate(admin=True): return
             try: j = json.loads(self.body().decode('utf-8') or '{}')
             except Exception: return self.send(400, '{"err":"json"}')
-            path = str(j.get('path') or '').strip()
+            path = str(j.get('path') or '').strip().strip('"').strip("'").strip()
             if path and not re.search(r'\.xls[xm]$', path, re.I): return self.send(400, json.dumps({'err': 'yalnız .xlsx / .xlsm dosyası'}, ensure_ascii=False))
             with LOCK: DB.execute("INSERT OR REPLACE INTO kv VALUES ('srvcfg','planPath',?,?)", (json.dumps(path), time.time())); DB.commit()
-            ok = bool(path) and os.path.isfile(path)
-            return self.send(200, json.dumps({'ok': True, 'found': ok}))
+            real = plan_real(path); ok = bool(real) and os.path.isfile(real)
+            return self.send(200, json.dumps({'ok': True, 'found': ok, 'real': real}, ensure_ascii=False))
         if p == ['api', 'err']:   # programdaki JS hataları: kullanıcıların ekranında olan hatalar burada toplanır (Ayarlar > Hata kayıtları)
             w = self.who()
             if not w: return self.deny(401)

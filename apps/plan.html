@@ -1017,8 +1017,8 @@ const srvAdm=()=>{ try{ return parent.TMSHUB.user().role==='admin'; }catch(e){ r
 async function srvPull(force){
   if(SRC.srvBusy) return false; SRC.srvBusy=true;
   try{ const h=await fetch('/api/planfile?head=1',{cache:'no-store'}); const j=await h.json().catch(()=>({}));
-    if(!h.ok){ SRC.srv={on:false,err:j.err||'',path:j.path||''}; return false; }
-    SRC.srv={on:true,path:j.path,mtime:j.mtime,err:''};
+    if(!h.ok){ SRC.srv={on:false,err:j.err||'',path:j.path||'',raw:j.raw||''}; return false; }
+    SRC.srv={on:true,path:j.path,raw:j.raw||j.path,mtime:j.mtime,err:''};
     if(!force&&j.mtime===SRC.lastMod){ SRC.lastRead=Date.now(); try{ localStorage.setItem('tms-src-read',SRC.lastRead); }catch(e){} render(); return true; }
     const r=await fetch('/api/planfile',{cache:'no-store'}); if(!r.ok) throw new Error('sunucu dosyayı veremedi');
     const f=new File([await r.blob()],decodeURIComponent(r.headers.get('X-Name')||'plan.xlsx'),{lastModified:j.mtime});
@@ -1026,63 +1026,21 @@ async function srvPull(force){
     SRC.lastMod=j.mtime; SRC.lastRead=Date.now(); SRC.err=''; try{ localStorage.setItem('tms-src-mod',SRC.lastMod); localStorage.setItem('tms-src-read',SRC.lastRead); }catch(e){}
     if(n) toast(`Plan güncellendi: ${n} değişiklik. Plan değişiklikleri sekmesine bakın.`); render(); return true;
   }catch(e){ SRC.srv=Object.assign(SRC.srv||{},{err:e.message}); return false; } finally{ SRC.srvBusy=false; } }
-async function srcInit(){
-  if(await srvPull(false)){ setInterval(()=>srvPull(false),3*3600000); return; }
-  if(SRC.unsup) { render(); return; }
-  try{ SRC.handle=await kvGet('planHandle')||null; }catch(e){ SRC.handle=null; }
-  if(SRC.handle){ try{ SRC.perm=await pTO(SRC.handle.queryPermission({mode:'read'}),4000); }catch(e){ SRC.perm='prompt'; } if(SRC.perm==='granted') await srcPull(false); }
-  render();
-  setInterval(()=>{ if(SRC.srv&&SRC.srv.on) srvPull(false); else srcPull(true); },3*3600000);   // plan dosyası: açılışta ve 3 saatte bir
-}
-async function srcPick(){
-  try{ const [h]=await window.showOpenFilePicker({types:[{description:'Excel planlama listesi',accept:{'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':['.xlsx','.xlsm']}}],multiple:false});
-    SRC.handle=h; SRC.perm='granted'; SRC.lastMod=0; try{ await kvSet('planHandle',h); }catch(e){} await srcPull(false); }
-  catch(e){ if(e.name!=='AbortError') toast('Dosya seçilemedi: '+e.message); }
-}
-async function srcGrant(){ if(!SRC.handle) return srcPick(); SRC.err=''; try{ SRC.perm=await pTO(SRC.handle.requestPermission({mode:'read'}),8000); }catch(e){ SRC.perm='denied'; SRC.err=e.name==='TimeoutError'?'Tarayıcı dosya iznine cevap vermedi. Kalıcı çözüm: planı sunucunun okuması (Ayarlar › Planlama ayarları › Plan kaynağı).':('İzin alınamadı: '+e.message); } if(SRC.perm==='granted') await srcPull(false); else render(); }
-async function srcPull(onlyIfChanged){
-  if(!SRC.handle||SRC.perm!=='granted'||SRC.busy) return;
-  SRC.busy=true; render();
-  try{ const f=await pTO(SRC.handle.getFile(),20000);
-    if(onlyIfChanged&&f.lastModified===SRC.lastMod){ SRC.busy=false; SRC.lastRead=Date.now(); render(); return; }
-    const plan=await parsePlanFile(f); const n=applyPlan(plan,f.name+' (sunucu)');
-    SRC.lastMod=f.lastModified; SRC.lastRead=Date.now(); SRC.err='';
-    try{ localStorage.setItem('tms-src-mod',SRC.lastMod); localStorage.setItem('tms-src-read',SRC.lastRead); }catch(e){}
-    if(n) toast(`Plan güncellendi: ${n} değişiklik. Plan değişiklikleri sekmesine bakın.`);
-  }catch(e){ SRC.err=e.name==='NotReadableError'?'Dosya okunamadı (Excel’de açık ve kilitli olabilir). Sonraki okumada (5 saat sonra) tekrar denenecek; beklemeden “Tekrar dene” ile okutabilirsiniz.':e.name==='NotFoundError'?'Dosya bulunamadı; sunucu bağlantısını veya dosya yolunu kontrol edin.':(e.message||String(e)); if(e.name==='NotAllowedError') SRC.perm='prompt'; }
-  SRC.busy=false; render();
-}
-function srcBanner(){
-  if(UI.tab==='ayar') return '';
-  if(SRC.srv&&SRC.srv.on) return '';
-  if(SRC.unsup) return '';
-  if(!SRC.handle) return '';
-  if(SRC.perm!=='granted'&&SRC.err) return `<div class="banner bad"><b>Plan okunamadı</b><span>${esc(SRC.err)}</span></div>`;
-  if(SRC.perm!=='granted') return `<div class="banner"><b>Sunucudaki plana erişim izni gerekiyor</b><span>Tarayıcı güvenlik için her açılışta bir kez izin ister. <button class="btn sm pri" id="srcGrant">Planı oku</button></span></div>`;
-  if(SRC.err) return `<div class="banner bad"><b>Plan okunamadı</b><span>${esc(SRC.err)} <button class="btn sm" id="srcRetry">Tekrar dene</button></span></div>`;
-  return '';
-}
+async function srcInit(){ await srvPull(false); render(); setInterval(()=>srvPull(false),3*3600000); }   // plan Excel'i yalnız sunucudan okunur: açılışta ve 3 saatte bir
+function srcBanner(){ return ''; }
 /* Plan kaynağı (Excel) Planlama'nın kendi sayfasında: herkes durumu görür, bağlama / yol / okuma yalnız yönetici (Ayarlar'dan kaldırıldı) */
-function srcTop(){ const sv=SRC.srv||{}, adm=srvAdm(), on=sv.on||(SRC.handle&&SRC.perm==='granted'&&!SRC.err);
-  const st=sv.on?`sunucu okuyor · <span class="mono">${esc((sv.path||'').split('/').pop())}</span>`:SRC.handle?`bu bilgisayardan · <span class="mono">${esc(SRC.handle.name)}</span>`:'bağlı değil';
+function srcTop(){ const sv=SRC.srv||{}, adm=srvAdm(), on=!!sv.on;
+  const st=sv.on?`sunucu okuyor · <span class="mono">${esc((sv.path||'').split(/[\\/]/).pop())}</span>`:sv.raw?'okunamadı':'dosya yolu yazılmadı';
   const last=SRC.lastRead?' · son okuma '+fDY(SRC.lastRead)+' '+fT(SRC.lastRead):'';
   return `<details class="srctop" id="srcDet" ${UI.srcOpen?'open':''}><summary>📄 <b>Plan kaynağı (Excel):</b> <span class="${on?'':'tiny'}" style="color:${on?'inherit':'var(--c-bad)'}">${st}</span><span class="tiny mute">${last}</span>${adm?' <span class="tiny mute">· ayarla ▾</span>':''}</summary>${adm?srcCard():'<p class="help">Plan kaynağını yalnız yönetici bağlar.</p>'}</details>`; }
 document.addEventListener('toggle',e=>{ if(e.target&&e.target.id==='srcDet') UI.srcOpen=e.target.open; },true);
-function srcCard(){
-  const st=SRC.unsup?'<span class="pill p-warn">Bu tarayıcı desteklemiyor</span>':!SRC.handle?'<span class="pill p-mute">bağlı değil</span>':SRC.perm!=='granted'?'<span class="pill p-warn">izin bekliyor</span>':SRC.err?'<span class="pill p-bad">hata</span>':'<span class="pill p-ok">bağlı · otomatik</span>';
-  const sv=SRC.srv||{}, svst=sv.on?'<span class="pill p-ok">sunucu okuyor</span>':sv.path?'<span class="pill p-bad">sunucu dosyayı bulamadı</span>':'<span class="pill p-mute">tanımlı değil</span>';
-  const srvCard=`<div class="card"><h3>Plan kaynağı · sunucu okur (önerilen)</h3><div class="bar">${svst}${sv.path?`<span class="mono" style="word-break:break-all">${esc(sv.path)}</span>`:''}</div>
-   <p class="help">Planlama Excel'ini sunucu kendisi okur: tarayıcı izni gerekmez, program her açıldığında plan kendiliğinden güncellenir. Sunucudaki dosya yolunu yazın (ağ klasörü sunucuya bağlı olmalı, ör. <span class="mono">/mnt/planlama/TMS - Üretim Planı.xlsx</span>).</p>
-   ${srvAdm()?`<div class="bar"><input id="srvPath" style="flex:1;min-width:260px" value="${esc(sv.path||'')}" placeholder="/mnt/.../TMS - Üretim Planı.xlsx"><button class="btn pri" id="srvSave">Kaydet</button>${sv.on?'<button class="btn" id="srvNow">Şimdi oku</button>':''}</div>`:''}
-   <div class="tiny mute">${sv.on&&SRC.lastRead?'Son okuma: '+fDY(SRC.lastRead)+' '+fT(SRC.lastRead):''}${sv.on&&sv.mtime?' · Excel’in son kaydı: '+fDY(sv.mtime)+' '+fT(sv.mtime):''}</div>${sv.err?`<div class="tiny" style="color:var(--c-bad)">${esc(sv.err)}</div>`:''}</div>`;
-  if(sv.on) return srvCard;
-  return srvCard+`<div class="card"><h3>Plan kaynağı · sunucudaki Excel</h3>
-   <div class="bar">${st}${SRC.handle?`<span class="mono">${esc(SRC.handle.name)}</span>`:''}</div>
-   ${SRC.unsup?'<p class="help">Otomatik okuma için dosyayı Google Chrome veya Microsoft Edge ile açın. Bu tarayıcıda yalnızca elle içe aktarma çalışır.</p>':`<p class="help">“Excel’e bağlan” ile sunucudaki planlama listesini bir kez seçin (örn. <span class="mono">T:\\PLANLAMA\\TMS - Üretim Planı.xlsx</span>). Uygulama her açılışta ve açık kaldığı sürece 3 saatte bir dosyayı okur (istediğin an üstteki ⟳ Planı güncelle ile); dosya değiştiyse plan kendiliğinden güncellenir ve değişiklikler listelenir. Tarayıcı her yeni oturumda bir kez “izin ver” ister.</p>
-   <div class="bar"><button class="btn pri" id="srcPick">${SRC.handle?'Başka dosya seç':'Excel’e bağlan'}</button>${SRC.handle?`<button class="btn" id="srcNow">Şimdi oku</button>`:''}</div>
-   <div class="tiny mute">${SRC.lastRead?'Son okuma: '+fDY(SRC.lastRead)+' '+fT(SRC.lastRead):''}${SRC.lastMod?' · Excel’in son kaydı: '+fDY(SRC.lastMod)+' '+fT(SRC.lastMod):''}</div>
-   ${SRC.err?`<div class="tiny" style="color:var(--c-bad)">${esc(SRC.err)}</div>`:''}`}
-   <label class="fld"><span>Elle içe aktar</span><input type="file" id="xl" accept=".xlsx,.xlsm"></label><div id="xl-out" class="tiny"></div>
+function srcCard(){ const sv=SRC.srv||{};
+  const svst=sv.on?'<span class="pill p-ok">okunuyor</span>':sv.raw?'<span class="pill p-bad">okunamadı</span>':'<span class="pill p-mute">yol yazılmadı</span>';
+  return `<div class="card"><h3>Plan Excel'i (sunucudaki dosya)</h3>
+   <p class="help">Excel'in yolunu yazıp Kaydet'e basın (ör. <span class="mono">Q:\\PLANLAMA\\TMS - Üretim Planı.xlsx</span>). Program açılışta ve 3 saatte bir okur; dosya değiştiyse plan güncellenir.</p>
+   <div class="bar"><input id="srvPath" style="flex:1;min-width:260px" value="${esc(sv.raw||'')}" placeholder="Q:\\PLANLAMA\\TMS - Üretim Planı.xlsx"><button class="btn pri" id="srvSave">Kaydet</button>${sv.raw?'<button class="btn" id="srvNow">Şimdi oku</button>':''}</div>
+   <div class="bar">${svst}<span class="tiny mute">${SRC.lastRead?'Son okuma: '+fDY(SRC.lastRead)+' '+fT(SRC.lastRead):''}${sv.on&&sv.mtime?' · Excel’in son kaydı: '+fDY(sv.mtime)+' '+fT(sv.mtime):''}</span></div>
+   ${sv.err?`<div class="tiny" style="color:var(--c-bad)">${esc(sv.err)}</div>`:''}
    <div class="tiny mute">${S.plan?`Mevcut plan: ${S.plan.rows.length} cihaz · ${esc(S.plan.source||'')} · ${esc((S.plan.importedAt||'').replace('T',' ').slice(0,16))}`:''}</div>
    ${(()=>{ const W=unitsWait(); if(!W.length) return ''; const by=new Map(); for(const u of W){ const k=u.pr; if(!by.has(k)) by.set(k,[]); by.get(k).push(u); }
      return `<details style="margin-top:8px"><summary><b>Takvime alınmayan ${W.length} cihaz</b> <span class="tiny mute">– Excel'de “Üretim Kalite HEDEF” tarihi boş veya geçersiz</span></summary><div class="tiny" style="max-height:260px;overflow:auto;margin-top:6px">${[...by.entries()].sort((a,b)=>String(a[0]).localeCompare(String(b[0]),'tr',{numeric:true})).map(([pr,L])=>`<div style="padding:3px 0;border-bottom:1px solid var(--line2)"><b>${esc(pr)}</b> · ${esc(L[0].mu||'')} · ${L.map(u=>esc(u.mo+' / '+u.sn)).join(', ')} · tarih: ${esc(L[0].why)}${L[0].sv?' · sevk '+esc(L[0].sv.split('-').reverse().join('.')):''}</div>`).join('')}</div></details>`; })()}</div>`;
@@ -1238,18 +1196,15 @@ document.addEventListener('click',async e=>{
   if(d.nav!=null){ const n=+d.nav; if(n===0) UI.anchor=sod(nowMs()); else if(UI.view==='month'&&UI.tab==='gantt'){ const x=new Date(UI.anchor); x.setDate(1); x.setMonth(x.getMonth()+n); UI.anchor=x.getTime(); } else UI.anchor+=n*7*DAY; UI.jump=true; render(); return; }
   if(d.close){ UI.drawer=null; renderDrawer(); return; }
   if(t.id==='addBtn'){ UI.drawer='__new'; renderDrawer(true); return; }
-  if(t.id==='srcBtn'){ if(SRC.unsup||!SRC.handle){ UI.tab='ayar'; render(); toast(SRC.unsup?'Otomatik okuma için Chrome veya Edge kullanın.':'Önce Ayarlar’dan sunucudaki Excel’e bağlanın.'); return; } if(SRC.perm!=='granted') return srcGrant(); SRC.lastMod=0; return srcPull(false); }
+  if(t.id==='srcBtn'){ SRC.lastMod=0; srvPull(true).then(ok=>{ if(!ok) toast('Plan okunamadı: '+((SRC.srv||{}).err||'dosya yolu yazılmadı')); render(); }); return; }
   if(d.askyes){ const a=UI.askDone; UI.askDone=null; renderAsk(); completeUnit(a.k,true); return; }
   if(d.askno){ const a=UI.askDone; UI.askDone=null; renderAsk(); if(d.askno==='keep') completeUnit(a.k,false); return; }
   if(d.test){ const u=unitsAll().find(x=>x.k===d.test); const pk=pairKey(u); const pp=(S.pairs[pk]=S.pairs[pk]||{}); const cur=testsOf(u); cur[d.t]=!cur[d.t]; pp.tests=cur; if(pp.dur) delete pp.dur.T; bump(); render(); persist(`${u.pr} · ${u.mo}: ${TESTS.find(x=>x[0]===d.t)[1]} ${cur[d.t]?'eklendi':'çıkarıldı'} · Test ${fh(getDur(u,'T'))} (${pairUnits(u).length} cihaz).`); renderDrawer(true); return; }
   if(d.tmsel&&!e.target.closest('input,select,.te,button')){ UI.tmSel=UI.tmSel===d.tmsel?null:d.tmsel; render(); setTimeout(()=>{ const c=document.querySelector('#app > .card:last-child'); if(c&&UI.tmSel) c.scrollIntoView({block:'nearest',behavior:'smooth'}); },50); return; }
   if(d.tmclose){ UI.tmSel=null; render(); return; }
   if(d.tfclr){ UI.tf[d.tfclr]={}; render(); return; }
-  if(t.id==='srcPick') return srcPick();
-  if(t.id==='srcGrant') return srcGrant();
   if(t.id==='srvNow'){ SRC.lastMod=0; srvPull(true).then(ok=>{ if(!ok) toast('Sunucu planı okuyamadı: '+((SRC.srv||{}).err||'')); render(); }); return; }
-  if(t.id==='srvSave'){ const v=(document.getElementById('srvPath')||{}).value||''; fetch('/api/planpath',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:v.trim()})}).then(r=>r.json()).then(async j=>{ if(j.err){ toast(j.err); return; } toast(j.found?'Kaydedildi; sunucu dosyayı buldu, plan okunuyor…':'Kaydedildi ama sunucu bu yolda dosya bulamadı.'); SRC.lastMod=0; await srvPull(true); render(); }).catch(e=>toast('Kaydedilemedi: '+e.message)); return; }
-  if(t.id==='srcRetry'||t.id==='srcNow'){ SRC.lastMod=0; return srcPull(false); }
+  if(t.id==='srvSave'){ const v=(document.getElementById('srvPath')||{}).value||''; fetch('/api/planpath',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:v.trim()})}).then(r=>r.json()).then(async j=>{ if(j.err){ toast(j.err); return; } toast(j.found?'Kaydedildi; dosya bulundu, plan okunuyor…':'Kaydedildi ama bu yolda dosya bulunamadı.'); SRC.lastMod=0; await srvPull(true); render(); }).catch(e=>toast('Kaydedilemedi: '+e.message)); return; }
   if(t.id==='chg-seen'){ S.seenAt=Date.now(); render(); persist(); return; }
   if(d.tns){ UI.tnS=d.tns; render(); return; }
   if(d.mmdel){ delete S.cfg.modelMap[d.mmdel]; cfgSave('Model otomatik eşleştirmeye döndü.'); return; }
