@@ -335,11 +335,11 @@ function orgImalat() { const P = ORGP(); if (!P || DATA.org.im) return null; con
   notes.unshift('İmalat bölümü eklendi: İmalat Sorumlusu, CNC Lazer, Abkant ve Kaynak operatörü kartları. Kişileri bu kartlara sürükleyin.');
   DATA.org.im = 1; DATA.org.notes = notes.concat(DATA.org.notes || []); return notes; }
 const PN = { m: 'Yönetir', e: 'Düzenler', v: 'Görür', n: 'Yetki yok' };   // menüde herkes her ekranı görür; "Yetki yok" olan tıklayınca "İzin gereklidir" uyarısı alır
-const TMSGOREV = (() => { let D = { org: {}, t: {}, d: {} }, ok = false, W = null; const L = [];
+const TMSGOREV = (() => { let D = { org: {}, t: {}, d: {}, e: {} }, ok = false, W = null; const L = [];
   const iso = d => { const x = new Date(d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
   const st = () => TMSSTORE('gorev');
-  function ingest(all) { const o = { org: {}, t: {}, d: {} }; for (const [k, v] of Object.entries(all || {})) { if (!v) continue; if (k === 'org') o.org = v; else if (k.startsWith('t_')) o.t[k] = v; else if (k.startsWith('d_')) o.d[k] = v; } D = o; }
-  async function load(force) { if (ok && !force) return D; try { ingest(await st().all()); ok = true; if (!W) { W = 1; st().watch(ch => { for (const x of ch) { const k = x.k; const tgt = k === 'org' ? null : k.startsWith('t_') ? D.t : k.startsWith('d_') ? D.d : null; if (k === 'org') D.org = x.del ? {} : x.v; else if (tgt) { if (x.del) delete tgt[k]; else tgt[k] = x.v; } } L.forEach(f => { try { f(); } catch (e) {} }); tick(); }); } } catch (e) {} return D; }
+  function ingest(all) { const o = { org: {}, t: {}, d: {}, e: {} }; for (const [k, v] of Object.entries(all || {})) { if (!v) continue; if (k === 'org') o.org = v; else if (k.startsWith('t_')) o.t[k] = v; else if (k.startsWith('d_')) o.d[k] = v; else if (k.startsWith('e_')) o.e[k] = v; } D = o; }
+  async function load(force) { if (ok && !force) return D; try { ingest(await st().all()); ok = true; if (!W) { W = 1; st().watch(ch => { for (const x of ch) { const k = x.k; const tgt = k === 'org' ? null : k.startsWith('t_') ? D.t : k.startsWith('d_') ? D.d : k.startsWith('e_') ? D.e : null; if (k === 'org') D.org = x.del ? {} : x.v; else if (tgt) { if (x.del) delete tgt[k]; else tgt[k] = x.v; } } L.forEach(f => { try { f(); } catch (e) {} }); tick(); }); } } catch (e) {} return D; }
   /* organizasyon ↔ personel: kişinin Ayarlar'daki unvanı (title) şemadaki pozisyonun İngilizce adıyla aynıysa o pozisyondadır; unvanı şemada olmayanlar için elle atama geçerli */
   const ppl = () => (typeof DATA !== 'undefined' && DATA && DATA.people || []).filter(p => p.active !== false);
   const inPos = k => { if (ORGP()) return ppl().filter(p => p.pos === k).map(p => p.id); const q = QORG.find(x => x[0] === k); if (!q) return []; const P = ppl(), T = new Set(QORG.map(x => x[2]));
@@ -360,7 +360,17 @@ const TMSGOREV = (() => { let D = { org: {}, t: {}, d: {} }, ok = false, W = nul
   const approvers = () => { const P = ORGP() || []; const ids = P.filter(x => /^quality control manager$/i.test(String(x.en || '').trim())).map(x => x.id); return ppl().filter(p => ids.includes(p.pos)).map(p => p.id); };
   const canApprove = pid => approvers().includes(pid) || (SESSION && SESSION.id === pid && SESSION.role === 'admin');
   const waiting = () => Object.entries(D.d).filter(([k, d]) => d && d.ok !== false && d.st === 'wait').map(([k, d]) => Object.assign({ key: k }, d)).sort((a, b) => a.at - b.at);
-  function itemsFor(pid, days) { const out = []; for (const t of Object.values(D.t)) { if (t.to !== pid) continue; for (let i = days; i >= 0; i--) { const day = iso(Date.now() - i * 864e5); if (occOn(t, day)) { const d0 = D.d[dKey(t, day)] || null, red = d0 && d0.st === 'red'; out.push({ t, day, done: red ? null : d0, red: red ? d0 : null, late: i > 0 }); } } } return out; }
+  /* erteleme: personel tarih + neden ile talep eder (e_<görev>_<gün>), yöneticisi kabul edince iş o güne taşınır; tamamlama kaydı yine asıl günün anahtarıyla (d_<görev>_<asıl gün>) tutulur */
+  const eKey = (t, day) => 'e_' + t.id + '_' + day;
+  const eDeciders = e => { const t = D.t['t_' + e.tid] || {}; return [...new Set(approvers().concat(mgrsOf(e.who), t.by ? [t.by] : []))].filter(x => x && x !== e.who); };
+  const canDecideE = (pid, e) => eDeciders(e).includes(pid) || (SESSION && SESSION.id === pid && SESSION.role === 'admin' && pid !== e.who);
+  const ewaiting = pid => Object.entries(D.e).filter(([k, e]) => e && e.st === 'wait' && canDecideE(pid, e)).map(([k, e]) => Object.assign({ key: k }, e)).sort((a, b) => a.at - b.at);
+  function itemsFor(pid, days) { const out = [], today = iso(Date.now()), from = iso(Date.now() - days * 864e5); for (const t of Object.values(D.t)) { if (t.to !== pid) continue;
+      for (let i = days; i >= 0; i--) { const day = iso(Date.now() - i * 864e5); if (!occOn(t, day)) continue; const e = D.e[eKey(t, day)]; if (e && e.st === 'ok' && e.to !== day) continue;
+        const d0 = D.d[dKey(t, day)] || null, red = d0 && d0.st === 'red'; out.push({ t, day, oday: day, done: red ? null : d0, red: red ? d0 : null, late: i > 0, post: e || null }); }
+      for (const e of Object.values(D.e)) { if (!e || e.tid !== t.id || e.st !== 'ok' || !e.to || e.to === e.day || e.to < from) continue;
+        const d0 = D.d[dKey(t, e.day)] || null, red = d0 && d0.st === 'red'; out.push({ t, day: e.to, oday: e.day, done: red ? null : d0, red: red ? d0 : null, late: e.to < today, post: e, moved: true }); } }
+    return out.sort((a, b) => a.day.localeCompare(b.day)); }
   function upcoming(pid, days) { const out = []; for (const t of Object.values(D.t)) { if (t.to !== pid || t.freq === 'daily') continue; for (let i = 1; i <= days; i++) { const day = iso(Date.now() + i * 864e5); if (occOn(t, day)) { out.push({ t, day }); break; } } } return out.sort((a, b) => a.day.localeCompare(b.day)); }
   const open = pid => itemsFor(pid, 7).filter(x => !x.done && (!x.late || x.t.freq !== 'daily' || true)).filter(x => !x.late || !D.d[dKey(x.t, x.day)]);
   const pname = id => { const p = (DATA && DATA.people || []).find(x => x.id === id); return p ? p.name : '?'; };
@@ -393,6 +403,10 @@ const TMSGOREV = (() => { let D = { org: {}, t: {}, d: {} }, ok = false, W = nul
     else if (v.ok === false && o.ok !== false) TMSPUSH.send(approvers().concat(mgrsOf(v.who)), 'Yapılamadı: ' + ti, pname(v.who) + (v.note ? ': ' + v.note : ''), 'gvx-' + k);
     else if (v.st === 'red' && o.st !== 'red') TMSPUSH.send([v.who], 'Reddedildi: ' + ti, (v.rnote || 'geri gönderildi') + ' · ' + pname(v.rby), 'gvr-' + k);
     else if (v.st === 'ok' && o.st !== 'ok') TMSPUSH.send([v.who], 'Onaylandı: ' + ti, pname(v.aby) + ' onayladı', 'gvo-' + k); }
+  function gvPushE(k, v, o) { if (!v || !k.startsWith('e_')) return; o = o || {}; const ti = (D.t['t_' + v.tid] || {}).title || 'İş';
+    if (v.st === 'wait' && o.st !== 'wait') TMSPUSH.send(eDeciders(v), 'Erteleme talebi: ' + ti, pname(v.who) + ' · ' + dTR(v.day) + ' → ' + dTR(v.to) + (v.note ? ' · ' + v.note : ''), 'gve-' + k);
+    else if (v.st === 'ok' && o.st !== 'ok') TMSPUSH.send([v.who], 'Erteleme kabul edildi: ' + ti, 'Yeni tarih ' + dTR(v.to) + ' · ' + pname(v.aby), 'gveo-' + k);
+    else if (v.st === 'red' && o.st !== 'red') TMSPUSH.send([v.who], 'Erteleme reddedildi: ' + ti, (v.rnote || '') + ' · ' + pname(v.rby), 'gver-' + k); }
   async function homeHtml() { await load(); if (!SESSION || SESSION.role === 'guest') return ''; const me = SESSION.id, today = iso(Date.now());
     let S5 = [], lead = false; try { const all = await TMSSTORE('s5').all() || {}; lead = ((all.cfg || {}).leaders || []).includes(me) || !!((SESSION.x || {}).s5lead); S5 = Object.entries(all).filter(([k, a]) => k.startsWith('a:') && a && a.status === 'open').map(x => x[1]); } catch (e) {}
     const O = itemsFor(me, 7).filter(x => !x.done), U = upcoming(me, 14), M5 = S5.filter(a => a.assignee === me).sort((a, b) => String(a.due || '9').localeCompare(String(b.due || '9')));
@@ -417,7 +431,7 @@ const TMSGOREV = (() => { let D = { org: {}, t: {}, d: {} }, ok = false, W = nul
     }
     if (feed.length) h += `<div style="background:#fff;border:1px solid #dbe3ec;border-radius:14px;padding:10px 16px;margin:0 0 16px;text-align:left"><b>Ekibimden son bildirimler</b>${feed.map(d => { const t = D.t['t_' + d.tid] || {}; return `<div style="display:flex;gap:8px;padding:4px 0;font-size:13px"><span style="color:${d.ok === false || d.st === 'red' ? '#b42318' : d.st === 'wait' ? '#b26a00' : '#1a7f37'};font-weight:700">${d.ok === false ? 'Yapılamadı' : d.st === 'red' ? 'Reddedildi' : d.st === 'wait' ? 'Onay bekliyor' : d.st === 'ok' ? 'Onaylandı' : 'Yapıldı'}</span><span>${esc(pname(d.who))}: ${esc(t.title || '')}</span><span style="color:#667">${new Date(d.at).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}</span></div>`; }).join('')}</div>`;
     return h; }
-  return { QORG, approvers, canApprove, waiting, load, data: () => D, inPos, orgIds: () => people(QORG.map(x => x[0])), posOf, subsOf, mgrsOf, occOn, dKey, itemsFor, upcoming, iso, pname, notify, tick, start, homeHtml, on: f => L.push(f), put: async (k, v) => { const o = D.t[k] || D.d[k]; const r = await st().put(k, v); try { gvPush(k, v, o); } catch (e) {} return r; }, del: k => st().del(k), blobPut: b => st().blobPut(b), blobUrl: id => st().blobUrl(id) };
+  return { QORG, approvers, canApprove, waiting, load, data: () => D, inPos, orgIds: () => people(QORG.map(x => x[0])), posOf, subsOf, mgrsOf, occOn, dKey, eKey, canDecideE, ewaiting, itemsFor, upcoming, iso, pname, notify, tick, start, homeHtml, on: f => L.push(f), put: async (k, v) => { const o = D.t[k] || D.d[k] || D.e[k]; const r = await st().put(k, v); if (k.startsWith('e_')) D.e[k] = v; try { gvPush(k, v, o); gvPushE(k, v, o); } catch (e) {} return r; }, del: k => st().del(k), blobPut: b => st().blobPut(b), blobUrl: id => st().blobUrl(id) };
 })();
 /* ================= sürüm kontrolü: ana ekrana eklenen uygulama eski sürümde kalmasın ================= */
 const TMSVER = (() => { let v0 = null, hidAt = 0; const BUILD = ((document.querySelector('meta[name="tms-build"]') || {}).content) || '';
@@ -703,6 +717,7 @@ const AG_NODES = {
   tel: ['Telefon bildirimi', 380, 560], ayar: ['Organizasyon ve yetkiler', 770, 60], srv: ['Sunucu', 500, 60]
 };
 const AG_EDGES = [
+  { a: 'gorev', b: 'home', w: 'Erteleme talebi / kabul / red bildirimi', h: 'gorev deposu e_<görev>_<gün> + Web Push', s: 'ag37', n: 'Erteleme yöneticinin onayından geçsin' },
   { a: 'home', b: 'ayar', w: 'Program iyileştirme isteği (metin, ekran görüntüsü / videosu)', h: 'ticket deposu + Web Push yöneticilere (rolü admin)', s: 'ag35', n: 'Geliştirme ve hata isteklerini yöneticiye tek yerden iletmek' },
   { a: 'plan', b: 'test', w: 'Cihaz listesi (proje, seri no, model)', h: 'Planlama listeyi yayınlar, Test Merkezi seri no seçiminde kullanır', s: '7639ecc', n: 'Seri noyu elle yazma hatasını önlemek' },
   { a: 'test', b: 'plan', w: 'Test durumu, seri no, test hataları → eksik listesi', h: 'Test Merkezi Planlama\'ya yazar (serSet / tmSet / eksikAdd)', s: '7639ecc', n: 'Planlama cihazın testten geçip geçmediğini görsün' },
@@ -729,6 +744,7 @@ const AG_EDGES = [
   { a: 'foto', b: 'plan', w: 'Paketleme fotoğrafı → Paketleme proses tamam → Tamamlananlar', h: 'tmSet(pak); paketleme formları da onaylıysa PAK işaretlenir', s: 'ag11', n: 'Paketleme belgelenmeden cihaz tamamlanmış sayılmasın' },
 ];
 const AG_REV = [
+  ['ag37', '15.12.2026 12:40', 'Görevlerde erteleme talebi', 'Personel atanan işte "Erteleme talep et" ile yeni tarih ve neden yazar; talep atayan kişiye, Kalite Kontrol Müdürü kartındakilere ve organizasyondaki yöneticilerine bildirim olarak düşer, Görevler › Onay sekmesinde "Erteleme talepleri" altında kabul / red edilir. Kabul edilince iş seçilen güne taşınır; red nedeni personele gider.', 'Personelin işi gerekçeli olarak, yönetici onayıyla ertelemesi.', ['gorev']],
   ['ag36', '10.12.2026 18:20', 'İmalat: klasöre yazma tekrar denenir', 'Proje klasöründeki durum dosyasına yazarken "InvalidStateError" (başka bilgisayar aynı anda yazıyor ya da ağ klasörü anlık koptu) olursa 4 kez beklemeli tekrar denenir; olmazsa Türkçe açıklama çıkar, onay bilgisayarda kalır ve sonraki taramada yazılır.', 'Atölye bilgisayarında İngilizce "An attempt was made to write…" hatası.', ['imalat']],
   ['ag35', '10.12.2026 18:10', 'Program iyileştirme isteği', 'Ana sayfanın en altına istek kutusu: metin, ekran görüntüsü (ekran yakalama ya da Ctrl+V), ekran videosu ve dosya eklenir; kayıt sunucudaki ticket deposuna gider, rolü yönetici olanlara bildirim düşer. Yöneticiler istekleri aynı yerde görür, Tamamlandı ile kapatır; isteyene bildirim gider.', 'Kullanıcıların geliştirme ve hata isteklerini doğrudan program yöneticisine iletmesi.', ['home','ayar']],
   ['ag34', '10.12.2026 18:05', 'Test Merkezi metinleri standart terimlerle', 'CoolZone grafik ve açıklamaları EN 12900 / EN 378 terimleriyle yeniden adlandırıldı: soğutma kapasitesi Q₀, kütle debisi ṁ, katalog şartı (SH 10 K, SC 0 K), emiş gazı sıcaklığı, akışkan tarafı / hava tarafı.', 'Önceki adlar açıklama gibi uzundu, standart terim kullanılmıyordu.', ['test']],
