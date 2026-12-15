@@ -2324,6 +2324,7 @@ async function syncProject(project){
   return localCh;
 }
 async function refreshStatus(){
+  if(window.__imNoFileWrite) return;   /* onaylar sunucuda ortak: proje klasörlerindeki eski durum dosyaları okunmaz (silinen / taşınan klasör "bulunamadı" hatası veriyordu) */
   if(!fsOK || syncing || statusBusy) return; const h=await kvGet("dir"); if(!h) return;
   let perm="denied"; try{ perm=await h.queryPermission({mode:"read"}); }catch(e){} if(perm!=="granted") return;
   statusBusy=true; let changed=false; const errs=[];
@@ -2702,7 +2703,7 @@ async function undoStep(p, only){
 async function syncNow(list){
   // Bu bilgisayarda yapılan işlemden sonra ABKANT/KAYNAK bekleme durumunu güncelle (parça bitti / parça geldi)
   try{ await tickWaits(new Set(list.flatMap(p=>[p.project, p.host||p.project]).filter(Boolean))); }catch(e){}
-  if(!fsOK || !(await kvGet("dir"))) return;
+  if(window.__imNoFileWrite || !fsOK || !(await kvGet("dir"))) return;   // sunucu varken klasördeki durum dosyalarına dokunulmaz
   const errs=[]; for(const pr of new Set(list.map(p=>p.project))){ try{ await syncProject(pr); }catch(e){ errs.push(e.message||String(e)); } }
   if(errs.length) failSync("Onay klasöre yazılamadı: "+errs.join(" | ")); else { const b=$("syncBar"); if(b.classList.contains("bad")){ setBar(); kvSet("lastError",null); document.title=baseTitle; } }
 }

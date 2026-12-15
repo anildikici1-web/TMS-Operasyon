@@ -190,6 +190,7 @@ legend{font-family:var(--f-disp);font-weight:700;text-transform:uppercase;letter
 @media (max-width:900px){.two{grid-template-columns:1fr}}
 @media (max-width:600px){.brand h1{font-size:20px}.gwrap{max-height:none}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.srctop{margin:0 0 10px;padding:6px 12px;border:1px solid var(--line,#d6dde6);border-radius:8px;background:var(--card,#fff)}.srctop>summary{cursor:pointer;font-size:13px}.srctop[open]>summary{margin-bottom:8px}
 </style></head><body>
 <header><div class="wrap">
   <div class="hd">
@@ -527,7 +528,7 @@ function doRender(){
   renderTabs(); renderKpis();
   const app=$('#app');
   const sx=document.querySelector('.gwrap'); const keep=sx?{l:sx.scrollLeft,t:sx.scrollTop}:null;
-  app.innerHTML=srcBanner()+({degisim:viewDegisim,tanim:viewTanim,takip:viewTakip,gantt:viewGantt,etiket:viewEtiket,tamam:viewTamam,gaz:viewGaz,eksik:viewEksik,personel:viewPersonel,cakisma:viewCakisma,ayar:viewAyar})[UI.tab]();
+  app.innerHTML=srcBanner()+(UI.tab==='takip'?srcTop():'')+({degisim:viewDegisim,tanim:viewTanim,takip:viewTakip,gantt:viewGantt,etiket:viewEtiket,tamam:viewTamam,gaz:viewGaz,eksik:viewEksik,personel:viewPersonel,cakisma:viewCakisma,ayar:viewAyar})[UI.tab]();
   if(UI.tab==='gantt'){ const g=document.querySelector('.gwrap'); if(g){ if(keep&&!UI.jump){g.scrollLeft=keep.l;g.scrollTop=keep.t} else { g.scrollLeft=Math.max(0,(UI.nowX||0)-200); g.scrollTop=0; } UI.jump=false; } }
   renderDrawer();
 }
@@ -937,7 +938,6 @@ function viewAyar(){
     ${(c.etTypes||[]).map((t,i)=>`<div class="bar"><input value="${esc(t.n)}" data-ett="${i}" id="ett-${i}" style="flex:1"><button class="btn sm danger" data-ettdel="${i}">Sil</button></div>`).join('')}
     <div class="bar"><input id="ett-new" placeholder="Yeni etiket türü" style="flex:1"><button class="btn sm" id="ett-add">+ Ekle</button></div>
    </div>
-   ${srcCard()}
    <div class="card"><h3>Kayıt ve yedek</h3>
     <p class="help">Veriler bu bilgisayardaki tarayıcıya kaydedilir. Düzenli yedek alın; başka bilgisayarda “Yedeği yükle” ile açın.</p>
     <div class="bar"><button class="btn pri" id="bk-dl">Yedek indir (.json)</button><button class="btn" id="bk-csv">Planı CSV indir</button></div>
@@ -1062,6 +1062,12 @@ function srcBanner(){
   if(SRC.err) return `<div class="banner bad"><b>Plan okunamadı</b><span>${esc(SRC.err)} <button class="btn sm" id="srcRetry">Tekrar dene</button></span></div>`;
   return '';
 }
+/* Plan kaynağı (Excel) Planlama'nın kendi sayfasında: herkes durumu görür, bağlama / yol / okuma yalnız yönetici (Ayarlar'dan kaldırıldı) */
+function srcTop(){ const sv=SRC.srv||{}, adm=srvAdm(), on=sv.on||(SRC.handle&&SRC.perm==='granted'&&!SRC.err);
+  const st=sv.on?`sunucu okuyor · <span class="mono">${esc((sv.path||'').split('/').pop())}</span>`:SRC.handle?`bu bilgisayardan · <span class="mono">${esc(SRC.handle.name)}</span>`:'bağlı değil';
+  const last=SRC.lastRead?' · son okuma '+fDY(SRC.lastRead)+' '+fT(SRC.lastRead):'';
+  return `<details class="srctop" id="srcDet" ${UI.srcOpen?'open':''}><summary>📄 <b>Plan kaynağı (Excel):</b> <span class="${on?'':'tiny'}" style="color:${on?'inherit':'var(--c-bad)'}">${st}</span><span class="tiny mute">${last}</span>${adm?' <span class="tiny mute">· ayarla ▾</span>':''}</summary>${adm?srcCard():'<p class="help">Plan kaynağını yalnız yönetici bağlar.</p>'}</details>`; }
+document.addEventListener('toggle',e=>{ if(e.target&&e.target.id==='srcDet') UI.srcOpen=e.target.open; },true);
 function srcCard(){
   const st=SRC.unsup?'<span class="pill p-warn">Bu tarayıcı desteklemiyor</span>':!SRC.handle?'<span class="pill p-mute">bağlı değil</span>':SRC.perm!=='granted'?'<span class="pill p-warn">izin bekliyor</span>':SRC.err?'<span class="pill p-bad">hata</span>':'<span class="pill p-ok">bağlı · otomatik</span>';
   const sv=SRC.srv||{}, svst=sv.on?'<span class="pill p-ok">sunucu okuyor</span>':sv.path?'<span class="pill p-bad">sunucu dosyayı bulamadı</span>':'<span class="pill p-mute">tanımlı değil</span>';
@@ -1072,7 +1078,7 @@ function srcCard(){
   if(sv.on) return srvCard;
   return srvCard+`<div class="card"><h3>Plan kaynağı · sunucudaki Excel</h3>
    <div class="bar">${st}${SRC.handle?`<span class="mono">${esc(SRC.handle.name)}</span>`:''}</div>
-   ${SRC.unsup?'<p class="help">Otomatik okuma için dosyayı Google Chrome veya Microsoft Edge ile açın. Bu tarayıcıda yalnızca elle içe aktarma çalışır.</p>':`<p class="help">“Excel’e bağlan” ile sunucudaki planlama listesini bir kez seçin (örn. <span class="mono">T:\\PLANLAMA\\TMS - Üretim Planı.xlsx</span>). Uygulama her açılışta ve açık kaldığı sürece 5 saatte bir dosyayı okur (istediğin an üstteki ⟳ Planı güncelle ile); dosya değiştiyse plan kendiliğinden güncellenir ve değişiklikler listelenir. Tarayıcı her yeni oturumda bir kez “izin ver” ister.</p>
+   ${SRC.unsup?'<p class="help">Otomatik okuma için dosyayı Google Chrome veya Microsoft Edge ile açın. Bu tarayıcıda yalnızca elle içe aktarma çalışır.</p>':`<p class="help">“Excel’e bağlan” ile sunucudaki planlama listesini bir kez seçin (örn. <span class="mono">T:\\PLANLAMA\\TMS - Üretim Planı.xlsx</span>). Uygulama her açılışta ve açık kaldığı sürece 3 saatte bir dosyayı okur (istediğin an üstteki ⟳ Planı güncelle ile); dosya değiştiyse plan kendiliğinden güncellenir ve değişiklikler listelenir. Tarayıcı her yeni oturumda bir kez “izin ver” ister.</p>
    <div class="bar"><button class="btn pri" id="srcPick">${SRC.handle?'Başka dosya seç':'Excel’e bağlan'}</button>${SRC.handle?`<button class="btn" id="srcNow">Şimdi oku</button>`:''}</div>
    <div class="tiny mute">${SRC.lastRead?'Son okuma: '+fDY(SRC.lastRead)+' '+fT(SRC.lastRead):''}${SRC.lastMod?' · Excel’in son kaydı: '+fDY(SRC.lastMod)+' '+fT(SRC.lastMod):''}</div>
    ${SRC.err?`<div class="tiny" style="color:var(--c-bad)">${esc(SRC.err)}</div>`:''}`}
