@@ -7119,8 +7119,10 @@ const tlUrl = id => '/api/kv/tlock/' + encodeURIComponent(id);
 async function tlGet(id) { try { const r = await fetch(tlUrl(id), { cache: 'no-store' }); return r.ok ? await r.json() : null; } catch (e) { return null; } }
 const tlOther = l => !!(l && l.st && l.st !== TL_ST && Date.now() - (l.at || 0) < TL_FRESH);
 const tlEditable = () => SRV.on && T && !(typeof WATCH !== 'undefined' && WATCH) && ROLE() !== 'guest' && can('edit');
+/* Test Merkezi arka planda (başka sekmede) açıkken kilit alınmaz; kayıt sürüyorsa alınır */
+const tlShown = () => { try { const fe = window.frameElement; return !fe || fe.getClientRects().length > 0; } catch (e) { return true; } };
 async function tlBeat() {
-  if (!tlEditable()) return;
+  if (!tlEditable() || (!rec.on && !tlShown())) return;
   const id = T.id, cur = await tlGet(id);
   /* başka bilgisayar testi devraldıysa: burada yazmayı bırak, izlemeye geç */
   if (tlMine.id === id && tlOther(cur) && (cur.at || 0) > tlMine.at) {
