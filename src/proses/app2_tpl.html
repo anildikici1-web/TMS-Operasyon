@@ -1968,14 +1968,17 @@ async function exportX(r, ret) { v29(r);
       if (is29) { x = putMark(x, 'G', ti.r, a, 'ok'); if (a === 'na') x = putMark(x, 'G', ti.r, a, 'na'); x = putMark(x, 'H', ti.r, a, 'red'); if (a === 'na') x = putMark(x, 'H', ti.r, a, 'na'); return; }
       ['ok', 'red', 'na'].forEach((k, j) => { if (cb[j]) x = putMark(x, cb[j], ti.r, a, k); }); });
     // eklenen sorular: son maddenin altına yeni satır
+    if (is29) { const i3 = f.items.findIndex(it => it.id === 'vak3'); if (i3 >= 0 && T.items[i3]) x = setCell(x, 'B' + T.items[i3].r, f.items[i3].en); }   // madde metni değişti (15.12.2026): şablondaki eski İngilizce metin yerine
     const added = its.filter(it => it.cq || f.items.indexOf(it) >= T.items.length); let shift = 0;
     if (added.length && T.items.length) { const last = T.items[T.items.length - 1].r; x = shiftRows(x, last + 1, added.length); shift = added.length;
       wb = wb.replace(/(\$[A-Z]+\$)(\d+)(<\/definedName>)/g, (a, p, n, q) => p + (+n > last ? +n + added.length : n) + q);
-      added.forEach((it, j) => { const rr = last + 1 + j; x = cloneRow(x, last, rr); x = setCell(x, 'A' + rr, String(T.items.length + j + 1)); x = setCell(x, 'B' + rr, it.tr + (it.en && it.en !== it.tr ? '\n(' + it.en + ')' : ''));
+      const src0 = is29 ? T.items[0].r : last;   /* FG-O-09.29: eklenen madde düz kontrol satırı (1. madde) gibi, B:F birleşik; son satır (şarj) değer sütunları taşıdığı için kopyalanmaz */
+      added.forEach((it, j) => { const rr = last + 1 + j; x = cloneRow(x, src0, rr); if (is29) { ['C', 'D', 'E', 'F'].forEach(c => { x = setCell(x, c + rr, ''); }); x = addMerge(x, `B${rr}:F${rr}`); } x = setCell(x, 'A' + rr, String(T.items.length + j + (is29 ? 2 : 1)));   /* 09.29 şablonunda numaralar 1–8 (7 kayıtlı satır + başlıklı satır) */ x = setCell(x, 'B' + rr, it.tr + (it.en && it.en !== it.tr ? '\n(' + it.en + ')' : ''));
         const a = r.ans[it.id]; const cb = T.items[T.items.length - 1].cb.length ? T.items[T.items.length - 1].cb : ['C', 'D', 'E']; if (is29) { x = putMark(x, 'G', rr, a, a === 'na' ? 'na' : 'ok'); x = putMark(x, 'H', rr, a, a === 'na' ? 'na' : 'red'); } else ['ok', 'red', 'na'].forEach((k, q) => { if (cb[q]) x = putMark(x, cb[q], rr, a, k); }); }); }
     // notlar (punch no ile), eksikler, genel sonuç
     const nl = [...(r.form === 'vak' ? [...VATT.filter(([k]) => (r.att || {})[k]).map(([k, tr, en]) => 'Ek / Attachment: ' + en + ' – ' + r.att[k].n), ...Object.entries(r.phs || {}).filter(([k, v]) => v.length).map(([k, v]) => 'Sniffing test: ' + v.length + ' photos (quality file PDF)')] : []), ...Object.entries(r.tools || {}).map(([k, d]) => 'Ölçüm aleti (' + ((allItems(f).find(x => x.id === k) || {}).en || k) + '): TMS ' + d.tms + ' ' + (d.name || '') + ' · Klb ' + (d.cal || '') + ' · ' + dTR(d.nx)), ...(r.notes || []).map(n => (n.pm ? n.pm.no + ' – ' : '') + n.t), ...(r.res === 'eksik' ? (r.miss || []).map(m => (m.pm ? m.pm.no + ' – ' : '') + 'Eksik malzeme: ' + m.m + (m.q ? ' × ' + m.q : '') + (m.n ? ' (' + m.n + ')' : '')) : [])];
-    let maxR = T.max + shift;
+    /* son satır: şablonun gerçek son satırı (birleşik hücreler dahil); T.max'tan aşağı uzanan birleşik alan varsa üstüne yazılıp Excel dosyayı bozuk sayıyordu */
+    let maxR = Math.max(T.max + shift, ...[...x.matchAll(/<row r="(\d+)"/g)].map(m => +m[1]), ...[...x.matchAll(/<mergeCell ref="[A-Z]+\d+:[A-Z]+(\d+)"/g)].map(m => +m[1]));
     if (T.list && T.list.length) { T.list.forEach((lr, i) => { if (nl[i] != null) x = setCell(x, 'B' + (lr + shift), nl[i]); }); }
     else if (T.notes) x = setCell(x, 'A' + (T.notes[0] + shift), (nl.length ? 'Notlar / Notes:\n' + nl.join('\n') : 'Notlar / Notes: —'));
     else if (nl.length) { maxR++; x = setCell(x, 'A' + maxR, 'Notlar / Notes:\n' + nl.join('\n')); const ns = T.items.length ? cellS(x, 'B' + T.items[0].r) : null; if (ns) x = x.replace(new RegExp(`<c r="A${maxR}"`), `<c r="A${maxR}" s="${ns}"`); x = addMerge(x, `A${maxR}:${is29 ? 'H' : isAtx ? 'E' : 'F'}${maxR}`); }
@@ -1985,9 +1988,10 @@ async function exportX(r, ret) { v29(r);
       x = x.replace('</sheetData>', rx + '</sheetData>'); };
     if (is29) { x = setCell(x, 'F' + (18 + shift), 'CONTROLLER: ' + (r.endBy || r.by) + '\nDATE: ' + dTR(r.end || r.start) + '\nSIGNATURE:'); }
     const rRes = maxR + 1, rBy = maxR + 2, rSig = maxR + 3;
-    put2(rRes, 'Genel Sonuç\n(Overall Result)', r.res ? RESN[r.res][1] + ' (' + RESN[r.res][2] + ')' : '');
+    const resTx = r.res ? RESN[r.res][1] + ' (' + RESN[r.res][2] + ')' : '';
+    if (is29) put2(rRes, 'Genel Sonuç / Overall Result: ' + resTx, ''); else put2(rRes, 'Genel Sonuç\n(Overall Result)', resTx);   // 09.29'da A sütunu dar (NO): etiket + sonuç tek hücrede A:H
     if (!is29 && !isAtx) { put2(rBy, 'Kontrolü Yapan Personel\n(Quality Personnel)', r.endBy || r.by); put2(rSig, 'İmza\n(Signature)', '', 48); }
-    for (const rr of is29 || isAtx ? [rRes] : [rRes, rBy, rSig]) x = addMerge(x, `B${rr}:${is29 ? 'H' : 'E'}${rr}`);
+    for (const rr of is29 || isAtx ? [rRes] : [rRes, rBy, rSig]) x = addMerge(x, is29 ? `A${rr}:H${rr}` : `B${rr}:${isAtx ? 'E' : 'E'}${rr}`);
     const endR = is29 || isAtx ? rRes : rSig;
     x = x.replace(/(<dimension ref="[A-Z]+\d+:[A-Z]+)(\d+)(")/, (a, p, n, q) => p + Math.max(+n, endR) + q);
     wb = wb.replace(/(_xlnm\.Print_Area[^>]*>[^<]*\$[A-Z]+\$)(\d+)(<\/definedName>)/, (a, p, n, q) => p + Math.max(+n, endR) + q);
