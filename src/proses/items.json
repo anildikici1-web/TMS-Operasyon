@@ -336,6 +336,11 @@
 "tr": "Dış ortam IP testi ve video çekilmesi",
 "en": "Outdoor IP test and video recording",
 "raw": []
+},
+{
+"tr": "Ürüne ait punch'lar kapatıldı mı?",
+"en": "Have all punches of the unit been closed?",
+"raw": []
 }
 ],
 "FG-O-09.06": [

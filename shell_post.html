@@ -717,6 +717,7 @@ const AG_NODES = {
   tel: ['Telefon bildirimi', 380, 560], ayar: ['Organizasyon ve yetkiler', 770, 60], srv: ['Sunucu', 500, 60]
 };
 const AG_EDGES = [
+  { a: 'punch', b: 'proses', w: 'Cihazın açık punch\'ları (son kontrol maddesi)', h: 'punchm deposu PM — proje + seri no', s: 'ag41', n: 'Son kontrolde açık punch kalmasın' },
   { a: 'gorev', b: 'home', w: 'Erteleme talebi / kabul / red bildirimi', h: 'gorev deposu e_<görev>_<gün> + Web Push', s: 'ag37', n: 'Erteleme yöneticinin onayından geçsin' },
   { a: 'home', b: 'ayar', w: 'Program iyileştirme isteği (metin, ekran görüntüsü / videosu)', h: 'ticket deposu + Web Push yöneticilere (rolü admin)', s: 'ag35', n: 'Geliştirme ve hata isteklerini yöneticiye tek yerden iletmek' },
   { a: 'plan', b: 'test', w: 'Cihaz listesi (proje, seri no, model)', h: 'Planlama listeyi yayınlar, Test Merkezi seri no seçiminde kullanır', s: '7639ecc', n: 'Seri noyu elle yazma hatasını önlemek' },
@@ -744,6 +745,8 @@ const AG_EDGES = [
   { a: 'foto', b: 'plan', w: 'Paketleme fotoğrafı → Paketleme proses tamam → Tamamlananlar', h: 'tmSet(pak); paketleme formları da onaylıysa PAK işaretlenir', s: 'ag11', n: 'Paketleme belgelenmeden cihaz tamamlanmış sayılmasın' },
 ];
 const AG_REV = [
+  ['ag42', '15.12.2026 13:25', 'Proses: proje kodu / model ile canlı arama', 'Proses Kontrol ve Dosya aramasında yazarken (Enter beklemeden) seri no, proje kodu ya da model adına uyan cihazlar listelenir; öneri listesinde proje kodları ve modeller de çıkar. (İST-261212-1213)', 'Telefonda yalnız seri no ile arama yapılabiliyor sanılıyordu; proje / model araması Enter isteyordu.', ['proses','plan']],
+  ['ag41', '15.12.2026 13:20', 'Son kontrol: "Ürüne ait punch\'lar kapatıldı mı?"', 'FG-O-09.05 Paketleme Öncesi Son Kalite Kontrol Formu\'na 33. madde; yanında cihazın açık punch\'ları (Punch listesinden, proje + seri no) gösterilir. Açık punch varken madde Uygun işaretlenip form tamamlanamaz. (İST-261211-1152)', 'Sevkiyat hazırlıkta cihazın punch\'larının kapandığı kontrol edilsin.', ['proses','punch']],
   ['ag40', '15.12.2026 13:00', 'İyileştirme isteği düzenlenebilir', 'İsteği yazan kişi tamamlanmamış isteğini düzenleyebilir (metin, yeni fotoğraf/video) ya da silebilir; personel kendi isteklerini "İsteklerim" altında görür. Düzenlenince yöneticilere bildirim gider. (İST-261211-1155)', 'Gönderilen istekte değişiklik yapılamıyordu.', ['home']],
   ['ag39', '15.12.2026 12:55', 'Fotoğraf büyütmede ✕ kapat', 'Bütün sekmeler için ortak tam ekran görüntüleyici (TMSLB): sağ üstte ✕, ‹ › ile önceki/sonraki, Esc ve kaydırma. Cihaz kilosu tartı fotoğrafı, punch fotoğrafları (Fotoğraf ve Punch sekmeleri), Görevler fotoğrafları ve Kalite fotoğrafları bunu kullanır; önceden bazıları yeni sekmede açılıyordu. (İST-261211-1636, İST-261214-1059)', 'Büyütülen fotoğrafı kapatma tuşu yoktu.', ['foto','punch','gorev','home']],
   ['ag38', '15.12.2026 12:50', 'İmalat: "Adet bilgisi girilmiştir" seçeneği', 'CNC LAZER / Araya giren işlerde adet artırırken 5. seçenek "Adet bilgisi girilmiştir": açıklama istemez, yalnız adet artar; hurda parça raporuna ve yeniden üretim kayıtlarına yazılmaz. (İST-261215-0842)', 'Adet düzeltmesi hurda raporuna düşüyordu.', ['imalat']],
