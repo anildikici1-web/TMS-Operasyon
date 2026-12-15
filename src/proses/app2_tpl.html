@@ -1959,21 +1959,28 @@ async function exportX(r, ret) { v29(r);
       if (it.v) { const vv = ((r.vals || {})[it.id] || []); if (f.code === 'FG-O-09.18') x = setCell(x, 'C' + ti.r, vv[0] || '');
         else if (is29) { const num = v => { const n = parseFloat(String(v || '').replace(',', '.')); return isNaN(n) ? null : n; };
           const W = (c, v) => { const n = num(v); x = n != null && String(v).trim().replace(',', '.') === String(n) ? setCell(x, c + ti.r, n, 'n') : setCell(x, c + ti.r, v || ''); };
-          /* basınç: psi seçildiyse "150 psi (10,34 bar)" yazılır (şablon sütunu bar); süreler şablon birimine çevrilir */
-          const pu = PU(r), WP = (c, v) => { const n = num(v); if (pu === 'bar' || n == null) return W(c, v); x = setCell(x, c + ti.r, String(v).trim() + ' psi (' + String(Math.round(n * BAR.psi * 100) / 100).replace('.', ',') + ' bar)'); };
-          const n2 = v => { const n = num(v); return n == null ? '' : String(Math.round(n * 1000) / 1000); };
-          if (it.id === 'vak5') { W('C', vv[0]); WP('D', vv[1]); W('E', vv[2]); WP('F', vv[3]); const p0 = num(vv[1]), p1 = num(vv[3]); x = p0 != null && p1 != null ? (pu === 'bar' ? setCell(x, 'G' + ti.r, Math.round(Math.abs(p1 - p0) * 100) / 100, 'n') : setCell(x, 'G' + ti.r, (Math.round(Math.abs(p1 - p0) * 100) / 100) + ' psi')) : setCell(x, 'G' + ti.r, ''); W('H', n2(toH(num(vv[4]), TU(r, 'vak5', 'h')))); }
-          else ['F', 'G', 'H'].forEach((c, j) => { if (it.id === 'vak7' && c === 'H') { const h = toH(num(vv[j]), TU(r, 'vak7', 'h')); x = h == null ? setCell(x, 'H' + ti.r, vv[j] || '') : setCell(x, 'H' + ti.r, h / 24, 'n'); } else if (it.id === 'vak6' && c === 'H') W(c, n2(toDk(num(vv[j]), TU(r, 'vak6', 'dk')))); else W(c, vv[j]); }); }
+          /* değerler birimiyle yazılır (ör. 256 psi, 24 °C, 2 hour, 10 min, 500 µ); şablon başlıklarındaki birimler kaldırılır (aşağıda) */
+          const pu = PU(r), fx = n => String(Math.round(n * 100) / 100).replace('.', ','), WU = (c, v, u) => { const n = num(v); x = setCell(x, c + ti.r, n == null ? (String(v || '').trim()) : fx(n) + (u ? ' ' + u : '')); };
+          const tU = (id, v, def) => { const u = TU(r, id, def), n = num(v); if (n == null) return String(v || ''); return fx(n) + (u === 'dk' ? ' min' : ' hour'); };
+          if (it.id === 'vak5') { WU('C', vv[0], '°C'); WU('D', vv[1], pu); WU('E', vv[2], '°C'); WU('F', vv[3], pu); const p0 = num(vv[1]), p1 = num(vv[3]); x = setCell(x, 'G' + ti.r, p0 != null && p1 != null ? fx(Math.abs(p1 - p0)) + ' ' + pu : ''); x = setCell(x, 'H' + ti.r, tU('vak5', vv[4], 'h')); }
+          else if (it.id === 'vak6') { WU('F', vv[0], 'µ'); WU('G', vv[1], 'µ'); x = setCell(x, 'H' + ti.r, tU('vak6', vv[2], 'dk')); }
+          else if (it.id === 'vak7') { x = setCell(x, 'F' + ti.r, String(vv[0] || '')); WU('G', vv[1], 'kg'); x = setCell(x, 'H' + ti.r, tU('vak7', vv[2], 'h')); }
+          else ['F', 'G', 'H'].forEach((c, j) => W(c, vv[j])); }
         return; }
       if (is29) { x = putMark(x, 'G', ti.r, a, 'ok'); if (a === 'na') x = putMark(x, 'G', ti.r, a, 'na'); x = putMark(x, 'H', ti.r, a, 'red'); if (a === 'na') x = putMark(x, 'H', ti.r, a, 'na'); return; }
       ['ok', 'red', 'na'].forEach((k, j) => { if (cb[j]) x = putMark(x, cb[j], ti.r, a, k); }); });
     // eklenen sorular: son maddenin altına yeni satır
+    if (is29) { /* başlıklarda birim yok: birim değerin yanında (psi/bar, °C, hour/min, µ, kg) */ const hr = id => { const k = f.items.findIndex(it => it.id === id); return k >= 0 && T.items[k] ? T.items[k].r - 1 : 0; };
+      const H5 = hr('vak5'), H6 = hr('vak6'), H7 = hr('vak7');
+      if (H5) [['C', 'Temperature while test start'], ['D', 'Pressure while test start'], ['E', 'Temperature while test finish'], ['F', 'Pressure while test finish'], ['G', 'ΔP'], ['H', 'Time']].forEach(([c, t]) => { x = setCell(x, c + H5, t); });
+      if (H6) [['F', 'Vacuum'], ['G', 'Vacuum after decay test'], ['H', 'Decay test time (min 10 min)']].forEach(([c, t]) => { x = setCell(x, c + H6, t); });
+      if (H7) [['F', 'Refrigerant type'], ['G', 'Charge amount'], ['H', 'Time']].forEach(([c, t]) => { x = setCell(x, c + H7, t); }); }
     if (is29) { const i3 = f.items.findIndex(it => it.id === 'vak3'); if (i3 >= 0 && T.items[i3]) x = setCell(x, 'B' + T.items[i3].r, f.items[i3].en); }   // madde metni değişti (15.12.2026): şablondaki eski İngilizce metin yerine
     const added = its.filter(it => it.cq || f.items.indexOf(it) >= T.items.length); let shift = 0;
     if (added.length && T.items.length) { const last = T.items[T.items.length - 1].r; x = shiftRows(x, last + 1, added.length); shift = added.length;
       wb = wb.replace(/(\$[A-Z]+\$)(\d+)(<\/definedName>)/g, (a, p, n, q) => p + (+n > last ? +n + added.length : n) + q);
       const src0 = is29 ? T.items[0].r : last;   /* FG-O-09.29: eklenen madde düz kontrol satırı (1. madde) gibi, B:F birleşik; son satır (şarj) değer sütunları taşıdığı için kopyalanmaz */
-      added.forEach((it, j) => { const rr = last + 1 + j; x = cloneRow(x, src0, rr); if (is29) { ['C', 'D', 'E', 'F'].forEach(c => { x = setCell(x, c + rr, ''); }); x = addMerge(x, `B${rr}:F${rr}`); } x = setCell(x, 'A' + rr, String(T.items.length + j + (is29 ? 2 : 1)));   /* 09.29 şablonunda numaralar 1–8 (7 kayıtlı satır + başlıklı satır) */ x = setCell(x, 'B' + rr, it.tr + (it.en && it.en !== it.tr ? '\n(' + it.en + ')' : ''));
+      added.forEach((it, j) => { const rr = last + 1 + j; x = cloneRow(x, src0, rr); if (is29) { ['C', 'D', 'E', 'F'].forEach(c => { x = setCell(x, c + rr, ''); }); x = addMerge(x, `B${rr}:F${rr}`); } x = setCell(x, 'A' + rr, String(T.items.length + j + (is29 ? 2 : 1)));   /* 09.29 şablonunda numaralar 1–8 (7 kayıtlı satır + başlıklı satır) */ x = setCell(x, 'B' + rr, is29 ? (it.en || it.tr) : it.tr + (it.en && it.en !== it.tr ? '\n(' + it.en + ')' : ''));
         const a = r.ans[it.id]; const cb = T.items[T.items.length - 1].cb.length ? T.items[T.items.length - 1].cb : ['C', 'D', 'E']; if (is29) { x = putMark(x, 'G', rr, a, a === 'na' ? 'na' : 'ok'); x = putMark(x, 'H', rr, a, a === 'na' ? 'na' : 'red'); } else ['ok', 'red', 'na'].forEach((k, q) => { if (cb[q]) x = putMark(x, cb[q], rr, a, k); }); }); }
     // notlar (punch no ile), eksikler, genel sonuç
     const nl = [...(r.form === 'vak' ? [...VATT.filter(([k]) => (r.att || {})[k]).map(([k, tr, en]) => 'Ek / Attachment: ' + en + ' – ' + r.att[k].n), ...Object.entries(r.phs || {}).filter(([k, v]) => v.length).map(([k, v]) => 'Sniffing test: ' + v.length + ' photos (quality file PDF)')] : []), ...Object.entries(r.tools || {}).map(([k, d]) => 'Ölçüm aleti (' + ((allItems(f).find(x => x.id === k) || {}).en || k) + '): TMS ' + d.tms + ' ' + (d.name || '') + ' · Klb ' + (d.cal || '') + ' · ' + dTR(d.nx)), ...(r.notes || []).map(n => (n.pm ? n.pm.no + ' – ' : '') + n.t), ...(r.res === 'eksik' ? (r.miss || []).map(m => (m.pm ? m.pm.no + ' – ' : '') + 'Eksik malzeme: ' + m.m + (m.q ? ' × ' + m.q : '') + (m.n ? ' (' + m.n + ')' : '')) : [])];
@@ -1986,7 +1993,8 @@ async function exportX(r, ret) { v29(r);
     const ls = cellS(x, is29 ? 'B8' : 'A4'), vs = cellS(x, is29 ? 'B8' : 'B4');
     const put2 = (row, a, b, h) => { const rx = `<row r="${row}"${h ? ` ht="${h}" customHeight="1"` : ''}><c r="A${row}"${ls ? ` s="${ls}"` : ''} t="inlineStr"><is><t xml:space="preserve">${xE(a)}</t></is></c><c r="B${row}"${vs ? ` s="${vs}"` : ''} t="inlineStr"><is><t xml:space="preserve">${xE(b)}</t></is></c></row>`;
       x = x.replace('</sheetData>', rx + '</sheetData>'); };
-    if (is29) { x = setCell(x, 'F' + (18 + shift), 'CONTROLLER: ' + (r.endBy || r.by) + '\nDATE: ' + dTR(r.end || r.start) + '\nSIGNATURE:'); }
+    if (is29) { for (let rr = 18 + shift; rr <= 20 + shift; rr++) for (const c of 'ABCDE') x = x.replace(new RegExp(`(<c r="${c}${rr}"[^>]*?)\\ss="\\d+"`), '$1 s="0"');   /* imza yanındaki boş alan: kenarlıksız */
+      x = setCell(x, 'F' + (18 + shift), 'CONTROLLER: ' + (r.endBy || r.by) + '\nDATE: ' + dTR(r.end || r.start) + '\nSIGNATURE:'); }
     const rRes = maxR + 1, rBy = maxR + 2, rSig = maxR + 3;
     const resTx = r.res ? RESN[r.res][1] + ' (' + RESN[r.res][2] + ')' : '';
     if (is29) put2(rRes, 'Genel Sonuç / Overall Result: ' + resTx, ''); else put2(rRes, 'Genel Sonuç\n(Overall Result)', resTx);   // 09.29'da A sütunu dar (NO): etiket + sonuç tek hücrede A:H
