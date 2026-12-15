@@ -17,7 +17,7 @@ i = s.index('<link rel="stylesheet" href="https://fonts.googleapis.com/'); j = s
 CSS = """<style id="tms-host">
 :root{--f-display:Arial,Helvetica,sans-serif;--f-body:Arial,Helvetica,sans-serif;--f-mono:Arial,Helvetica,sans-serif;--accent:#0064a8;--accent-soft:#e6f0f8;--ink:#0f1c2a;--muted:#46525e;--line:#d6dde5;--bg:#eef2f6}
 html.tmshost header.top .brand{display:none}
-html.tmshost body::before{display:none}html.tmshost #folderBtn{display:none!important}html.tmshost .imbanner{margin:10px 16px 0;padding:9px 12px;border:1px solid #d98200;border-left:5px solid #d98200;background:#fff2d6;font-size:13px;display:flex;flex-direction:column;gap:3px}html.tmshost .impill{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:9px;background:#eef2f6;color:#46525e}html.tmshost .impill.w{background:#fff2d6;color:#d98200}html.tmshost .impill.ok{background:#dcfce7;color:#166534}html.tmshost #ayarBtn{display:none}html.tmshost.imset body>*:not(#imSet):not(dialog):not(script):not(style){display:none!important}html.tmshost header.top,html.tmshost .panel,html.tmshost details{background:#fff;-webkit-backdrop-filter:none;backdrop-filter:none;border-color:var(--line)}
+html.tmshost body::before{display:none}html.tmshost #folderBtn{display:none!important}html.tmshost #folderInfo{display:none}#imBanner .imdir{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between;padding:8px 16px;background:#eef4fb;border-bottom:1px solid #cfdcea;font-size:13px}#imBanner .imdir.warn{background:#fff2d6;border-color:#e3b25c}#imBanner .imdb{display:flex;gap:6px;flex-wrap:wrap}#imBanner .imdb .btn{padding:4px 10px;font-size:13px}#imBanner .imw{color:#b26b00;font-weight:700}#imBanner .imh{color:#5b6b7b}html.tmshost .imbanner{margin:10px 16px 0;padding:9px 12px;border:1px solid #d98200;border-left:5px solid #d98200;background:#fff2d6;font-size:13px;display:flex;flex-direction:column;gap:3px}html.tmshost .impill{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:9px;background:#eef2f6;color:#46525e}html.tmshost .impill.w{background:#fff2d6;color:#d98200}html.tmshost .impill.ok{background:#dcfce7;color:#166534}html.tmshost #ayarBtn{display:none}html.tmshost.imset body>*:not(#imSet):not(dialog):not(script):not(style){display:none!important}html.tmshost header.top,html.tmshost .panel,html.tmshost details{background:#fff;-webkit-backdrop-filter:none;backdrop-filter:none;border-color:var(--line)}
 html.tmshost header.top{padding-top:10px;padding-bottom:10px}
 html.tmshost .imwho{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:4px 10px;border-radius:8px;background:#e6f0f8;color:#0b2545;font-weight:700}
 html.tmshost .imtbl{width:100%;border-collapse:collapse;font-size:14px}html.tmshost .imtbl td,html.tmshost .imtbl th{padding:6px 8px;border-bottom:1px solid #e3e8ee;text-align:left}
@@ -39,7 +39,8 @@ const IMH=(()=>{ let H=null; try{ H=parent!==window&&parent.TMSHUB; }catch(e){} 
   const load=()=>ld||(ld=ST.all().then(a=>(C=a||{})).catch(()=>(C={})));
   ST.watch(ch=>{ if(!C) return; let n=0; for(const x of ch){ if(x.local) continue; if(x.del) delete C[x.k]; else C[x.k]=x.v; n++; } if(n&&window.__imRemote){ clearTimeout(rt); rt=setTimeout(()=>window.__imRemote(),700); } });
   return {H, ST, SH, HEAVY, load, cache:()=>C}; })();
-if(IMH){ const L={get:IDB.get.bind(IDB), put:IDB.put.bind(IDB), all:IDB.all.bind(IDB), del:IDB.del.bind(IDB)};
+if(IMH){ window.__imNoFileWrite=true; kvSet("lastError",null);
+ const L={get:IDB.get.bind(IDB), put:IDB.put.bind(IDB), all:IDB.all.bind(IDB), del:IDB.del.bind(IDB)};
   const key=(st,k)=>(st==="parts"?"p:":"kv:")+k, shared=(st,k)=>st==="parts"||IMH.SH.has(k);
   const lite=v=>{ const o=Object.assign({},v); for(const h of IMH.HEAVY) delete o[h]; return o; };
   const hasHeavy=v=>!!(v&&(v.img||(v.imgs&&v.imgs.length)||v.dxf)), heavyOf=v=>({img:v.img||null, imgs:v.imgs||[], dxf:v.dxf||null});
@@ -86,10 +87,17 @@ if(IMH){
   /* Ayarlar › Üretim ayarları: proje klasörü (Planlama'daki "Plan kaynağı" kartıyla aynı düzen) */
   const DIRST={h:null,perm:"",last:""};
   const dirRead=async()=>{ DIRST.h=await kvGet("dir"); DIRST.last=await kvGet("lastSync")||""; DIRST.perm=""; if(DIRST.h){ try{ DIRST.perm=await DIRST.h.queryPermission({mode:"read"}); }catch(e){ DIRST.perm="prompt"; } } };
-  const bn=document.createElement("div"); bn.id="imBanner"; bn.hidden=true; { const nav=document.querySelector("nav.tabs"); if(nav) nav.after(bn); else document.body.prepend(bn); }
-  const banner=async()=>{ await dirRead(); const need=!!(fsOK&&DIRST.h&&DIRST.perm!=="granted"); bn.hidden=!need;
-    bn.innerHTML=need?`<div class="imbanner"><b>Proje klasörüne erişim izni gerekiyor</b><span>Tarayıcı güvenlik için her açılışta bir kez izin ister. <button class="btn pri" id="imGrant">Klasörü oku</button></span></div>`:"";
-    const g=bn.querySelector("#imGrant"); if(g) g.onclick=async()=>{ await scanFolder(true); banner(); }; };
+  /* sayfanın en üstünde proje klasörü çubuğu: herkes durumu görür; bağlama / okuma / bağlantıyı koparma yalnız yönetici */
+  const bn=document.createElement("div"); bn.id="imBanner"; document.body.prepend(bn);
+  const banner=async()=>{ await dirRead(); const h=DIRST.h, adm=isAdm(), si=await kvGet("scaninfo"), perm=DIRST.perm==="granted";
+    const st=h?`📁 <b>Proje klasörü: ${esc(h.name)}</b>${DIRST.last?` · son okuma ${esc(DIRST.last)}`:""}${!perm?' · <span class="imw">bu açılışta izin bekliyor</span>':""}`
+      : si?`📁 <b>Parçalar sunucudan</b> · son okuma ${esc(si.at)}${si.n?` · ${si.n} parça`:""} <span class="imh">(klasörü yönetici bağlar; bu bilgisayarda bağlamak gerekmez)</span>`
+      : `📁 <b>Proje klasörü bağlı değil</b>${adm?"":' <span class="imh">(yönetici bağlar)</span>'}`;
+    const bt=!adm||!fsOK?"":h?`${!perm?'<button class="btn pri" id="imGrant">İzin ver ve oku</button>':'<button class="btn" id="imScanT">Şimdi oku</button>'}<button class="btn" id="imPickT">Başka klasör seç</button><button class="btn" id="imDisc">Bağlantıyı kopar</button>`:'<button class="btn pri" id="imPickT">Klasöre bağlan</button>';
+    bn.innerHTML=`<div class="imdir${h&&!perm&&adm?" warn":""}"><span>${st}</span><span class="imdb">${bt}</span></div>`;
+    const on=(id,f)=>{ const b=bn.querySelector("#"+id); if(b) b.onclick=f; };
+    on("imGrant",async()=>{ await scanFolder(true); banner(); }); on("imScanT",async()=>{ await scanFolder(true); banner(); }); on("imPickT",async()=>{ await pickFolder(); banner(); });
+    on("imDisc",async e=>{ const b=e.target; if(b.dataset.c!=="1"){ b.dataset.c="1"; b.textContent="Emin misiniz? Tekrar basın"; return; } await kvSet("dir",null); await kvSet("lastSync",null); updateFolderInfo(); setBar("ok","Bu bilgisayarın klasör bağlantısı koparıldı; parçalar sunucudan gelmeye devam eder."); banner(); }); };
   { const sv=document.createElement("section"); sv.id="imSet"; sv.hidden=true; sv.className="panel"; sv.style.cssText="margin:16px;padding:16px"; document.body.appendChild(sv);
     const draw=async()=>{ await dirRead(); const h=DIRST.h, st=!fsOK?'<span class="impill w">Bu tarayıcı desteklemiyor</span>':!h?'<span class="impill">bağlı değil</span>':DIRST.perm!=="granted"?'<span class="impill w">izin bekliyor</span>':'<span class="impill ok">bağlı</span>';
       sv.innerHTML=`<h3 style="margin-top:0">Proje klasörü</h3><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${st}${h?`<b>${esc(h.name)}</b>`:""}</div>

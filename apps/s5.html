@@ -334,7 +334,7 @@ async function dirInit() { if (!DIRSUP || !isAdm()) return; try { DIR.h = await 
   if (DIR.h) { try { DIR.perm = await DIR.h.queryPermission({ mode: 'read' }); } catch (e) { DIR.perm = 'prompt'; } if (DIR.perm === 'granted' && dirDue()) dirScan(); }
   render(); setInterval(() => { if (dirDue()) dirScan(); }, 3600e3); }
 /* biri taradıysa (ortak kayıt) 12 saat boyunca kimse tekrar taramaz; elle “5S klasörünü tara” her zaman çalışır */
-const dirDue = () => !CFG.lastScan || Date.now() - CFG.lastScan.at > 12 * 3600e3;
+const dirDue = () => !CFG.lastScan || Date.now() - CFG.lastScan.at > 3 * 3600e3;
 async function dirPick() { try { DIR.h = await window.showDirectoryPicker({ mode: 'read' }); DIR.perm = 'granted'; try { await dSet('dir', DIR.h); await dSet('seen', {}); } catch (e) {} dirScan(true); } catch (e) { if (e.name !== 'AbortError') toast('Klasör seçilemedi: ' + e.message); } }
 async function dirGrant() { if (!DIR.h) return dirPick(); try { DIR.perm = await DIR.h.requestPermission({ mode: 'read' }); } catch (e) { DIR.perm = 'denied'; } if (DIR.perm === 'granted') dirScan(true); else render(); }
 /* yalnız bu yıl + geçen yıl ve yalnız bizim alan klasörlerimize girilir (ağ sürücüsünde bütün klasörü gezmek çok uzun sürüyordu) */

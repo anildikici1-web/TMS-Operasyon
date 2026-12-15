@@ -105,7 +105,7 @@ def users_doc():
 def scrub_users(v):
     """şifre özetlerini yanıttan çıkarır"""
     if isinstance(v, dict) and isinstance(v.get('people'), list):
-        v = dict(v); v['people'] = [dict(p, **{'pass': PW_MARK if p.get('pass') else ''}) if isinstance(p, dict) else p for p in v['people']]
+        v = dict(v); v['people'] = [{kk: vv for kk, vv in dict(p, **{'pass': PW_MARK if p.get('pass') else ''}).items() if kk not in ('pwv', 'pwNew')} if isinstance(p, dict) else p for p in v['people']]
     return v
 def merge_users(new, old):
     """yazılan kullanıcı listesinde: işaret / boş şifre → eskisi korunur; tarayıcı özeti (s2/f1) → PBKDF2'ye sarılır"""
@@ -113,10 +113,16 @@ def merge_users(new, old):
     oldp = {p.get('id'): p for p in ((old or {}).get('people') or []) if isinstance(p, dict)}
     for p in new['people']:
         if not isinstance(p, dict): continue
-        pw = p.get('pass') or ''; o = oldp.get(p.get('id')) or {}
+        pw = p.get('pass') or ''; o = oldp.get(p.get('id')) or {}; nw = p.pop('pwNew', None)
+        # görünür şifre (pwv): yöneticinin ya da kişinin yeni yazdığı düz şifre; yanıtlarda gönderilmez, yalnız /api/pwview ile yetkiliye
+        if isinstance(nw, str) and nw:
+            if nw == o.get('pwv') and o.get('pass') and check_pw(o.get('pass'), nw): p['pass'] = o['pass']; p['pwv'] = nw; p['pwvAt'] = o.get('pwvAt'); continue   # aynı şifre tekrar geldi
+            p['pass'] = wrap(s2(nw)); p['pwv'] = nw; p['pwvAt'] = time.time(); continue
+        p.pop('pwv', None); p.pop('pwvAt', None)
         if pw == PW_MARK or pw == '': p['pass'] = o.get('pass', '') if pw == PW_MARK or (pw == '' and o.get('pass') and p.get('role') in ('admin', 'tester', 'punch')) else ''
         elif pw.startswith('s2:') or pw.startswith('f1:'): p['pass'] = wrap(pw)
         elif not pw.startswith('p3$'): p['pass'] = o.get('pass', '')
+        if p.get('pass') and p.get('pass') == o.get('pass') and o.get('pwv'): p['pwv'] = o['pwv']; p['pwvAt'] = o.get('pwvAt')
     return new
 def migrate_users():
     u = users_doc()
@@ -480,6 +486,23 @@ class H(BaseHTTPRequestHandler):
                 if m: b = m.group(1).decode()
             except OSError: v = ''
             return self.send(200, json.dumps({'v': v, 'b': b}))
+        if p == ['api', 'pwview']:   # görünür şifreler: yönetici herkesinkini, birim yöneticisi şemada altındaki kişilerinkini görür
+            w = self.who()
+            if not w or w['uid'] == 'guest': return self.deny(401)
+            with LOCK: d = users_doc() or {}
+            P = [x for x in (d.get('people') or []) if isinstance(x, dict)]; POS = [x for x in ((d.get('org') or {}).get('pos') or []) if isinstance(x, dict)]
+            if w['role'] == 'admin': ids = set(x.get('id') for x in P)
+            else:
+                me = next((x for x in P if x.get('id') == w['uid']), None); ids = set()
+                if me and me.get('pos'):
+                    kids = {}; [kids.setdefault(x.get('parent'), []).append(x.get('id')) for x in POS]
+                    st, sub = [me['pos']], set()
+                    while st:
+                        c = st.pop()
+                        for k2 in kids.get(c, []):
+                            if k2 not in sub: sub.add(k2); st.append(k2)
+                    ids = set(x.get('id') for x in P if x.get('pos') in sub)
+            return self.send(200, json.dumps({x['id']: {'user': x.get('user') or '', 'pwv': x.get('pwv') or '', 'at': x.get('pwvAt') or 0, 'set': bool(x.get('pass'))} for x in P if x.get('id') in ids}, ensure_ascii=False))
         if p == ['api', 'planfile']:   # planlama Excel'i sunucunun kendisinden okunur (tarayıcı izni gerekmez); yol: Ayarlar › Planlama ayarları
             if self.gate(): return
             with LOCK: r = DB.execute("SELECT v FROM kv WHERE store='srvcfg' AND k='planPath'").fetchone()
@@ -640,6 +663,26 @@ self.addEventListener('notificationclick',e=>{e.notification.close();const u=(e.
             if tok:
                 with LOCK: DB.execute('DELETE FROM sess WHERE tok=?', (tok,)); DB.commit()
             return self.send(200, '{"ok":true}', headers={'Set-Cookie': self.cookie('', 0)})
+        if p == ['api', 'account']:   # kişi kendi kullanıcı adını / şifresini değiştirir
+            w = self.who()
+            if not w or w['uid'] == 'guest': return self.deny(401)
+            try: j = json.loads(self.body().decode('utf-8') or '{}')
+            except Exception: return self.send(400, '{"err":"istek"}')
+            nu = str(j.get('user') or '').strip(); npw = str(j.get('pass') or ''); old = str(j.get('old') or '')
+            with LOCK:
+                d = users_doc() or {}; P = [x for x in (d.get('people') or []) if isinstance(x, dict)]
+                me = next((x for x in P if x.get('id') == w['uid']), None)
+                if not me: return self.send(404, json.dumps({'err': 'kullanıcı bulunamadı'}, ensure_ascii=False))
+                if not check_pw(me.get('pass'), old): return self.send(403, json.dumps({'err': 'Mevcut şifre yanlış.'}, ensure_ascii=False))
+                if nu:
+                    if not re.match(r'^[A-Za-z0-9._-]{2,40}$', nu): return self.send(400, json.dumps({'err': 'Kullanıcı adı 2–40 karakter: harf, rakam, nokta, tire.'}, ensure_ascii=False))
+                    if any((x.get('user') or '').lower() == nu.lower() and x.get('id') != me.get('id') for x in P): return self.send(409, json.dumps({'err': 'Bu kullanıcı adı başkasında.'}, ensure_ascii=False))
+                    me['user'] = nu
+                if npw:
+                    if len(npw) < 4: return self.send(400, json.dumps({'err': 'Şifre en az 4 karakter olmalı.'}, ensure_ascii=False))
+                    me['pass'] = wrap(s2(npw)); me['pwv'] = npw; me['pwvAt'] = time.time()
+                DB.execute("UPDATE kv SET v=?, t=? WHERE store='hub' AND k='users'", (json.dumps(d, ensure_ascii=False), time.time())); DB.commit()
+            return self.send(200, json.dumps({'ok': True, 'user': me.get('user')}, ensure_ascii=False))
         if p == ['api', 'planpath']:
             if self.gate(admin=True): return
             try: j = json.loads(self.body().decode('utf-8') or '{}')

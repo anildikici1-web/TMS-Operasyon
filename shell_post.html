@@ -463,6 +463,24 @@ function logout() {
   $('lp').value = ''; $('lmsg').textContent = ''; $('login').hidden = false; Snow.start(); setTimeout(() => $('lu').focus(), 50);
   for (const k in FR) applyGuard(k);
 }
+/* Hesabım: herkes kendi kullanıcı adını ve şifresini değiştirir (mevcut şifre sorulur) */
+function acctOpen() { if (!SESSION || SESSION.role === 'guest') return; const me = (DATA.people || []).find(p => p.id === SESSION.id) || {};
+  const d = document.createElement('div'); d.className = 'acdlg'; d.innerHTML = `<div><h3 style="margin:0 0 4px">Hesabım</h3><div class="u" style="margin-bottom:6px">${esc(SESSION.name)}</div>
+    <label>Kullanıcı adı<input id="acU" value="${esc(me.user || '')}" autocomplete="username" spellcheck="false"></label>
+    <label>Yeni şifre <span class="u">(değiştirmeyecekseniz boş bırakın)</span><input id="acP1" type="password" autocomplete="new-password"></label>
+    <label>Yeni şifre (tekrar)<input id="acP2" type="password" autocomplete="new-password"></label>
+    <label>Mevcut şifre<input id="acP0" type="password" autocomplete="current-password"></label>
+    <p class="u" style="font-size:12px">Şifreniz program yöneticisi ve biriminizin yöneticisi tarafından görülebilir; başka yerde kullandığınız bir şifreyi kullanmayın.</p>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btnA" id="acX">Vazgeç</button><button type="button" class="btnA pri" id="acS">Kaydet</button></div></div>`;
+  document.body.appendChild(d); const close = () => d.remove(); d.addEventListener('click', e => { if (e.target === d) close(); }); d.querySelector('#acX').onclick = close; setTimeout(() => d.querySelector('#acP0').focus(), 50);
+  d.querySelector('#acS').onclick = async () => { const u = d.querySelector('#acU').value.trim(), p1 = d.querySelector('#acP1').value, p2 = d.querySelector('#acP2').value, p0 = d.querySelector('#acP0').value;
+    if (!p0) { toast('Mevcut şifrenizi yazın.', 'bad'); return; } if (p1 !== p2) { toast('Yeni şifreler aynı değil.', 'bad'); return; } if (p1 && p1.length < 4) { toast('Şifre en az 4 karakter olmalı.', 'bad'); return; }
+    if (u === (me.user || '') && !p1) { toast('Değişiklik yok.'); return; }
+    try { if (TMSSRV.on) { const r = await fetch('/api/account', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: u !== (me.user || '') ? u : '', pass: p1, old: p0 }) }); const j = await r.json().catch(() => ({}));
+        if (!r.ok) { toast(j.err || 'Kaydedilemedi.', 'bad'); return; } me.user = j.user || u; }
+      else { if (me.pass !== await hashPw(p0)) { toast('Mevcut şifre yanlış.', 'bad'); return; } if (u) { if ((DATA.people || []).some(x => x.id !== me.id && (x.user || '').toLowerCase() === u.toLowerCase())) { toast('Bu kullanıcı adı başkasında.', 'bad'); return; } me.user = u; } if (p1) { me.pass = await hashPw(p1); me.pwv = p1; me.pwvAt = Date.now() / 1000; } lsSet(USERS_KEY, DATA); }
+      PWV = null; close(); toast('Hesabınız güncellendi' + (u !== (me.user || '') ? '' : '') + '. Bir sonraki girişte yeni bilgileri kullanın.'); } catch (x) { toast('Kaydedilemedi: ' + x.message, 'bad'); } }; }
+document.addEventListener('click', e => { if (e.target && (e.target.id === 'acctBtn' || e.target.id === 'whoName')) acctOpen(); });
 function renderWho() { $('whoName').textContent = SESSION.name + (SESSION.title ? ' · ' + SESSION.title : ''); const r = $('whoRole'); r.textContent = ROLE_N[SESSION.role]; r.className = 'rl ' + SESSION.role; }
 
 /* ---------------- ortak depo: sunucu açıksa sunucu, değilse IndexedDB ---------------- */
@@ -745,6 +763,7 @@ const AG_EDGES = [
   { a: 'foto', b: 'plan', w: 'Paketleme fotoğrafı → Paketleme proses tamam → Tamamlananlar', h: 'tmSet(pak); paketleme formları da onaylıysa PAK işaretlenir', s: 'ag11', n: 'Paketleme belgelenmeden cihaz tamamlanmış sayılmasın' },
 ];
 const AG_REV = [
+  ['ag47', '15.12.2026 14:40', 'Hesabım; görünür şifreler; ekip hesapları; klasör çubuğu ve 3 saatlik okuma', 'Herkes üst çubuktaki "🔑 Hesabım" ile kendi kullanıcı adını ve şifresini değiştirir (mevcut şifre sorulur). Yeni belirlenen / değiştirilen şifreler görünür tutulur: yönetici herkesinkini, birim yöneticisi Ayarlar › Organizasyon\'da "Ekibimin hesapları" tablosunda şemada altındaki personelin kullanıcı adı ve şifresini görür (düzenleyemez). Şifreler sunucuda yalnız /api/pwview ile yetkiliye verilir, yedeğe ve genel yanıtlara girmez. İmalat: sayfanın en üstünde proje klasörü çubuğu; bağlama, şimdi okuma ve bağlantıyı koparma yalnız yönetici. Klasör açılışta ve 3 saatte bir okunur (önceden saatte bir tarama + dakikada bir durum kontrolü); onaylar sunucuda ortak olduğu için klasöre durum dosyası yazılmaz (ağ klasöründe "InvalidStateError" veren yazma kalktı). Planlama dosyası ve 5S klasörü de 3 saatte bir.', 'Kullanıcıların şifresini kendisinin değiştirmesi; birim yöneticilerinin ekibinin hesaplarını görmesi; klasörün sürekli güncellenmesi ve yazma hatası.', ['home','ayar','imalat','plan','s5']],
   ['ag46', '15.12.2026 14:00', 'İmalat: klasörü bir bilgisayar okur, resimler herkese sunucudan', 'Parçanın teknik resmi ve DXF açınımı, klasörü okuyan bilgisayar tarafından sunucuya bir kez yüklenir (daha önce taranmış parçalar açılışta arka planda yüklenir); diğer bilgisayarlar ekranda görünen parçaların resmini sunucudan indirir, klasör bağlamaları gerekmez. Tarama yalnız klasörü o taramada görülen projelerde kayıp parça işaretler (önceden bir bilgisayarın taraması başka projeleri herkeste gizleyebiliyordu). Klasörü olmayan bilgisayarda uyarı yerine "Parçalar sunucudan · son tarama" yazar.', 'Her bilgisayarda klasör okutmak gerekiyordu; DXF / PDF başka bilgisayarda görünmüyordu; projeler kayıp işaretlenip kayboluyordu.', ['imalat']],
   ['ag45', '15.12.2026 13:45', 'İyileştirme istekleri: geri açma ve Tamamlananlar ekranı', 'Tamamlanan istekler ana listeden kalkar, "Tamamlananlar" düğmesiyle ayrı ekranda görünür. İsteği yazan personel tamamlanmış isteğini "Yapılmadı, geri aç" ile açıklama yazarak geri açar; açıklama istek geçmişinde kalır ve program yöneticisine bildirim gider.', 'Yanlış tamamlanan isteğin personel tarafından geri bildirilmesi; tamamlananların listeyi kalabalıklaştırması.', ['home']],
   ['ag44', '15.12.2026 13:30', 'Azot · vakum · şarj formu: Devam ediyor; eksik kabulde arama; Azot hesabı sekmesi kaldırıldı', 'Soru sırası: azot → vakum (hazırlık maddeleri + test) → şarj → sniffing; hortumlar basma ve dönüş hattına. FG-O-09.29 formunun adı "Azot, Vakum, Gaz Şarjı ve Kaçak Testi Kontrol Formu" oldu. Bu formda "Devam ediyor" düğmesi zorunlu alan istemeden kaydedip çıkar; azot → vakum → şarj → sniffing kısım kısım yapılır, "Tamamlandı" denince bütün değerler, fotoğraflar ve 3 PDF istenir. Eksik kabulde malzeme listesinin üstünde arama kutusu: yazdıkça liste süzülür, listede yoksa yazılan eklenir. Azot hesabı artık formun içinde olduğu için ayrı Azot hesabı sekmesi (telefon dahil) menüden kaldırıldı.', 'Form kısım kısım dolduruluyor; uzun malzeme listesinde arama; mükerrer sekme.', ['proses','n2']],
@@ -1243,6 +1262,14 @@ const IMR = [['', '— yok'], ['lazer', 'CNC Lazer operatörü'], ['abkant', 'Ab
 function orgSave(msg) { applyOrg(); saveUsers(); if (SESSION && SESSION.role !== 'guest') { const ns = sessionFrom(SESSION.id); if (ns) { SESSION = ns; renderWho(); renderNav(); } } if (msg) toast(msg); }
 function orgDesc(id) { const P = ORGP() || [], out = []; const walk = k => P.filter(x => x.parent === k).forEach(x => { out.push(x.id); walk(x.id); }); walk(id); return out; }
 let OPAN = null, OPAN_ON = 0;
+/* görünür şifreler: yönetici herkesinkini, birim yöneticisi şemada altındaki personelinkini görür (sunucu /api/pwview) */
+let PWV = null, PWVL = false;
+async function pwLoad() { if (PWVL) return; PWVL = true; try { if (TMSSRV.on) { const r = await fetch('/api/pwview', { credentials: 'same-origin' }); PWV = r.ok ? await r.json() : {}; } else PWV = Object.fromEntries((DATA.people || []).filter(p => p.pwv).map(p => [p.id, { user: p.user, pwv: p.pwv, at: p.pwvAt || 0, set: !!p.pass }])); } catch (e) { PWV = {}; } PWVL = false; if (TAB === 'ayar' && (SUB === 'kisi' || !SUB)) renderAyar(); }
+function pwTxt(p) { if (PWV === null) { pwLoad(); return '✓ belirlendi'; } const v = PWV[p.id]; if (v && v.pwv) return `<code class="pwv">${esc(v.pwv)}</code> <span class="u">${v.at ? 'değiştirildi ' + new Date(v.at * 1000).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }) : ''}</span>`; return '✓ belirlendi <span class="u">(eski şifre görünmez; kişi değiştirince ya da yeniden belirleyince görünür)</span>'; }
+function pwTeam(el) { if (!SESSION || SESSION.role === 'admin') return; const S = TMSGOREV.subsOf(SESSION.id); if (!S.length) return;
+  if (PWV === null) pwLoad(); const pn = id => (DATA.people.find(p => p.id === id) || {}), pos = id => { const x = posById(pn(id).pos); return x ? (x.tr || x.en) : ''; };
+  const rows = S.map(id => { const p = pn(id), v = (PWV || {})[id] || {}; return `<tr><td><b>${esc(p.name || '')}</b>${p.active === false ? ' <span class="u">(pasif)</span>' : ''}</td><td>${esc(pos(id))}</td><td><code>${esc(p.user || v.user || '—')}</code></td><td>${PWV === null ? '…' : v.pwv ? `<code class="pwv">${esc(v.pwv)}</code>` : v.set || p.pass ? '<span class="u">eski şifre (görünmez)</span>' : '<span style="color:#b42318">yok</span>'}</td><td class="u">${v.at ? new Date(v.at * 1000).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }) : ''}</td></tr>`; }).join('');
+  el.insertAdjacentHTML('afterbegin', `<div class="card" style="margin-bottom:12px"><h3 style="margin-top:0">Ekibimin hesapları <span class="u">(${S.length} kişi · yalnız görüntüleme)</span></h3><div style="overflow:auto"><table class="tbl"><thead><tr><th>Personel</th><th>Pozisyon</th><th>Kullanıcı adı</th><th>Şifre</th><th>Değişiklik</th></tr></thead><tbody>${rows}</tbody></table></div><p class="u" style="margin-bottom:0">Ayarlar'ı yalnız program yöneticisi değiştirir. Şifre değişikliği için personel ana sayfadaki "Hesabım"ı kullanır.</p></div>`); }
 function renderOrg(el) {
   if (SESSION.role === 'admin' && ORGP() && !DATA.org.im) { const n = orgImalat(); if (n) orgSave('İmalat bölümü şemaya eklendi · ' + n.length + ' not'); }
   if (SESSION.role === 'admin' && ORGP() && !(DATA.org.ikv >= 2)) { const n = orgIk(); if (n) orgSave('İnsan Kaynakları sekmesi eklendi'); }
@@ -1291,7 +1318,7 @@ function renderOrg(el) {
       <label>Kullanıcı adı<input data-opf="user" value="${esc(p.user || '')}" autocomplete="off" spellcheck="false" ${dis}></label>
       <label>Planlama görevi<select data-opf="planRole" ${dis}>${PLAN_R.map(([k, n]) => `<option value="${k}"${(p.planRole || '') === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
       <label class="ogx" style="align-self:end"><input type="checkbox" data-opf="active" ${p.active !== false ? 'checked' : ''} ${dis}> Aktif (çalışıyor)</label></div>
-      ${adm ? `<div style="margin:6px 0 10px"><b>Şifre:</b> ${p.pass ? '✓ belirlendi' : '<span style="color:#b42318">yok</span>'} ${OPW ? `<input id="ogPw" class="inA" placeholder="yeni şifre" autocomplete="off" style="max-width:160px"> <button class="btnA pri" id="ogPwS">Kaydet</button>` : `<button class="btnA" id="ogPwO">${p.pass ? 'Değiştir' : 'Şifre belirle'}</button>`}</div>` : ''}
+      ${adm ? `<div style="margin:6px 0 10px"><b>Şifre:</b> ${p.pass ? pwTxt(p) : '<span style="color:#b42318">yok</span>'} ${OPW ? `<input id="ogPw" class="inA" placeholder="yeni şifre" autocomplete="off" style="max-width:160px"> <button class="btnA pri" id="ogPwS">Kaydet</button>` : `<button class="btnA" id="ogPwO">${p.pass ? 'Değiştir' : 'Şifre belirle'}</button>`}</div>` : ''}
       <h4>Yetkileri <span class="u">(pozisyondan gelir; değiştirmek için pozisyon kartına tıklayın)</span></h4>
       ${a === 'none' ? '<p class="u">Hesabı yok: giriş yapamaz.</p>' : !T ? '<p><b>Yönetici:</b> her şeyi görür ve düzenler.</p>' : `<div class="ogsum"><div><b>Düzenler:</b> ${PERM_TABS.filter(([k]) => T[k] === 'e').map(t => t[1]).join(', ') || '—'}</div><div><b>Görür:</b> ${PERM_TABS.filter(([k]) => T[k] === 'v').map(t => t[1]).join(', ') || '—'}</div><div><b>Punch:</b> ${PK_RIGHTS.filter(([k]) => (x && x.pk || {})[k]).map(t => t[1]).join(', ') || '—'}</div>${x && ((x.x || {}).s5lead || (x.x || {}).imr || (x.x || {}).imadm) ? `<div><b>Ek:</b> ${[(x.x || {}).s5lead ? '5S takım lideri' : '', (x.x || {}).imr ? 'İmalat: ' + (IMR.find(r => r[0] === x.x.imr) || [, ''])[1] : '', (x.x || {}).imadm ? 'İmalat yöneticisi' : ''].filter(Boolean).join(', ')}</div>` : ''}</div>`}
       ${adm && p.id !== SESSION.id ? `<button class="btnA" style="color:#b42318;margin-top:12px" id="ogPDel" data-pdel="${p.id}">Personeli sil</button>` : ''}`; } }
@@ -1386,7 +1413,7 @@ function renderOrg(el) {
       Pp[f] = v; if (f === 'acct' && v !== 'none' && (!Pp.user || !Pp.pass)) { if (!Pp.user) Pp.user = suggestUser(Pp.name); toast('Giriş yapabilmesi için şifre de belirleyin (kullanıcı adı: ' + Pp.user + ').'); }
       orgSave(); if (f !== 'name') renderAyar(); }));
     if ($('ogPwO')) $('ogPwO').onclick = () => { OPW = true; renderAyar(); setTimeout(() => $('ogPw') && $('ogPw').focus(), 30); };
-    if ($('ogPwS')) $('ogPwS').onclick = async () => { const v = $('ogPw').value; if (!v) { toast('Şifre boş olamaz.', 'bad'); return; } Pp.pass = await hashPw(v); if (!Pp.user) Pp.user = suggestUser(Pp.name); if (acctOf(Pp) === 'none') Pp.acct = 'user'; OPW = false; orgSave(Pp.name + ' için şifre belirlendi (kullanıcı adı: ' + Pp.user + ').'); renderAyar(); };
+    if ($('ogPwS')) $('ogPwS').onclick = async () => { const v = $('ogPw').value; if (!v) { toast('Şifre boş olamaz.', 'bad'); return; } Pp.pass = await hashPw(v); Pp.pwNew = v; Pp.pwv = v; Pp.pwvAt = Date.now() / 1000; setTimeout(() => { delete Pp.pwNew; }, 15000); PWV = null; if (!Pp.user) Pp.user = suggestUser(Pp.name); if (acctOf(Pp) === 'none') Pp.acct = 'user'; OPW = false; orgSave(Pp.name + ' için şifre belirlendi (kullanıcı adı: ' + Pp.user + ').'); renderAyar(); };
     if ($('ogPDel')) $('ogPDel').onclick = () => { delPerson(Pp.id); if (!DATA.people.some(q => q.id === Pp.id)) { OSEL = null; renderAyar(); } };
   }
 }
@@ -1395,7 +1422,7 @@ function renderAyar() {
   if (SUB === 'yedek') { renderYedek(el); return; }
   if (SUB === 'hata') { renderHata(el); return; }
   if (SUB === 'ag') { renderAg(el); return; }
-  if (SUB === 'kisi' || !SUB) { renderOrg(el); return; }
+  if (SUB === 'kisi' || !SUB) { renderOrg(el); pwTeam(el); return; }
   const R = SESSION.role, adm = R === 'admin', edit = adm;   // personel ve unvanları yalnız yönetici değiştirir
   const dsel = (p) => `<select data-pf="dept" data-id="${p.id}" ${edit ? '' : 'disabled'}><option value="">—</option>${deptsOf().map(d => `<option${p.dept === d.n ? ' selected' : ''}>${esc(d.n)}</option>`).join('')}</select>`;
   const tsel = (p) => { const d = deptsOf().find(x => x.n === p.dept), L = d ? d.titles : DATA.titles; return `<select data-pf="title" data-id="${p.id}" ${edit ? '' : 'disabled'}><option value="">—</option>${L.map(t => `<option${p.title === t ? ' selected' : ''}>${esc(t)}</option>`).join('')}${p.title && !L.includes(p.title) ? `<option selected>${esc(p.title)}</option>` : ''}</select>`; };
@@ -1481,7 +1508,7 @@ async function savePw(id) {
   if (SESSION.role !== 'admin') return toast('Şifreyi yalnız yönetici değiştirebilir.', 'bad');
   const p = DATA.people.find(x => x.id === id), v = $('pwNew') ? $('pwNew').value : '';
   if (!p) return; if (!v) { toast('Şifre boş olamaz.', 'bad'); return; }
-  p.pass = await hashPw(v); if (!p.user) p.user = suggestUser(p.name); if (p.role === 'none') p.role = 'tester';
+  p.pass = await hashPw(v); p.pwNew = v; p.pwv = v; p.pwvAt = Date.now() / 1000; setTimeout(() => { delete p.pwNew; }, 15000); PWV = null; if (!p.user) p.user = suggestUser(p.name); if (p.role === 'none') p.role = 'tester';
   saveUsers(); pwOpen = null; renderAyar(); toast(p.name + ' için şifre belirlendi (kullanıcı adı: ' + p.user + ').');
 }
 const suggestUser = n => { const t = String(n).toLocaleLowerCase('tr').replace(/ç/g, 'c').replace(/ğ/g, 'g').replace(/ı/g, 'i').replace(/ö/g, 'o').replace(/ş/g, 's').replace(/ü/g, 'u').split(/\s+/).filter(Boolean); let u = t.length > 1 ? t[0][0] + t[t.length - 1] : (t[0] || 'kullanici'); let k = u, i = 2; while (DATA.people.some(x => x.user === k)) k = u + i++; return k; };

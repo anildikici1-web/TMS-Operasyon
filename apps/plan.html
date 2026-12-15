@@ -1027,12 +1027,12 @@ async function srvPull(force){
     if(n) toast(`Plan güncellendi: ${n} değişiklik. Plan değişiklikleri sekmesine bakın.`); render(); return true;
   }catch(e){ SRC.srv=Object.assign(SRC.srv||{},{err:e.message}); return false; } finally{ SRC.srvBusy=false; } }
 async function srcInit(){
-  if(await srvPull(false)){ setInterval(()=>srvPull(false),30*60000); return; }
+  if(await srvPull(false)){ setInterval(()=>srvPull(false),3*3600000); return; }
   if(SRC.unsup) { render(); return; }
   try{ SRC.handle=await kvGet('planHandle')||null; }catch(e){ SRC.handle=null; }
   if(SRC.handle){ try{ SRC.perm=await pTO(SRC.handle.queryPermission({mode:'read'}),4000); }catch(e){ SRC.perm='prompt'; } if(SRC.perm==='granted') await srcPull(false); }
   render();
-  setInterval(()=>{ if(SRC.srv&&SRC.srv.on) srvPull(false); else srcPull(true); },30*60000);
+  setInterval(()=>{ if(SRC.srv&&SRC.srv.on) srvPull(false); else srcPull(true); },3*3600000);   // plan dosyası: açılışta ve 3 saatte bir
 }
 async function srcPick(){
   try{ const [h]=await window.showOpenFilePicker({types:[{description:'Excel planlama listesi',accept:{'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':['.xlsx','.xlsm']}}],multiple:false});

@@ -2058,7 +2058,7 @@ async function pickFolder(){
 }
 async function scanFolder(manual){
   if(!fsOK) return; if(syncing){ if(Date.now()-syncT0<20*60e3) return; syncing=false; } const h=await kvGet("dir");
-  if(!h){ if(manual) pickFolder(); else if(!PARTS.length) setBar("warn","Proje klasörü bağlı değil. Sağ üstteki 📁 Klasör düğmesiyle PROJELER klasörünü seçin."); return; }
+  if(!h){ if(manual) pickFolder(); else if(!PARTS.length && !window.__imNoFileWrite) setBar("warn","Proje klasörü bağlı değil. Sağ üstteki 📁 Klasör düğmesiyle PROJELER klasörünü seçin."); return; }
   let perm="denied"; try{ perm=await h.queryPermission({mode:"read"}); if(manual){ const w=await h.queryPermission({mode:"readwrite"}); if(w!=="granted"){ const r=await h.requestPermission({mode:"readwrite"}); if(r==="granted") perm="granted"; } } if(perm!=="granted" && manual) perm=await h.requestPermission({mode:"read"}); }catch(e){}
   if(perm!=="granted"){ failSync("Klasöre erişim izni gerekiyor. Sağ üstteki 📁 Klasör düğmesine basıp izin verin (çıkan pencerede “Her ziyarette izin ver” seçerseniz bir daha sormaz).");
     $("folderBtn").classList.add("needperm"); $("folderInfo").textContent="⚠ Klasör izni gerekiyor — 📁 Klasör düğmesine basın"; return; }
@@ -2269,7 +2269,7 @@ async function syncProject(project){
   const mt=mergeTimer(file.timer, TIMER[project]);
   if(JSON.stringify(mergeTimer(file.timer,{}))!==JSON.stringify(mt)){ file.timer=mt; fileCh=true; }
   if(JSON.stringify(mergeTimer(TIMER[project],{}))!==JSON.stringify(mt)){ TIMER[project]=mt; await kvSet("timer",TIMER); localCh=true; }
-  if(fileCh){
+  if(fileCh && !window.__imNoFileWrite){   /* sunucu varken onaylar sunucuda ortak: klasöre durum dosyası yazılmaz (ağ klasöründe yazma hatası veriyordu) */
     let w="granted"; try{ w=await dir.queryPermission({mode:"readwrite"}); if(w!=="granted") w=await dir.requestPermission({mode:"readwrite"}); }catch(e){ w="denied"; }
     if(w!=="granted") throw new Error("PROJELER klasörüne yazma izni yok — 📁 Klasör düğmesine basıp 'Düzenle/Kaydet' iznini verin. Onaylar bu bilgisayarda bekliyor");
     file.updated=new Date().toISOString(); file.project=project;
@@ -2323,7 +2323,7 @@ async function syncAyar(){
     catch(e){ if(e instanceof SyntaxError) throw new Error(AYAR_FILE+" bozuk"); if(!e||e.name!=="NotFoundError") throw e; } }
   const m=mergeAyar(file, AYAR), same=JSON.stringify(mergeAyar(file,{}))===JSON.stringify(m), changed=JSON.stringify(mergeAyar(AYAR,{}))!==JSON.stringify(m);
   AYAR=m; await kvSet("ayar",AYAR);
-  if(h && !same){ let w="denied"; try{ w=await h.queryPermission({mode:"readwrite"}); if(w!=="granted") w=await h.requestPermission({mode:"readwrite"}); }catch(e){}
+  if(h && !same && !window.__imNoFileWrite){ let w="denied"; try{ w=await h.queryPermission({mode:"readwrite"}); if(w!=="granted") w=await h.requestPermission({mode:"readwrite"}); }catch(e){}
     if(w!=="granted") throw new Error("Ayarlar klasöre yazılamadı (yazma izni yok)");
     const fh=await h.getFileHandle(AYAR_FILE,{create:true}), ws=await fh.createWritable(); await ws.write(JSON.stringify(Object.assign({not:"Abkant istasyon operatörleri - elle düzenlemeyin"},AYAR),null,1)); await ws.close(); }
   if(changed){ renderUserBox(); renderProjects(); }
@@ -3397,7 +3397,8 @@ $("ayarBtn").addEventListener("click",openSettings);
   if(!fsOK){ $("folderBtn").title="Klasör bağlama masaüstü programında (Chrome) çalışır"; }
   await updateFolderInfo();
   const le=await kvGet("lastError"); if(le) setBar("bad", le);
-  if(fsOK){ scanFolder(false); setInterval(()=>scanFolder(false), 60*60*1000); setInterval(refreshStatus, 60*1000); }
+  /* klasör: program açılınca bir kez, sonra 3 saatte bir okunur (onaylar sunucuda ortak olduğu için dakikalık kontrol gerekmez) */
+  if(fsOK){ scanFolder(false); setInterval(()=>scanFolder(false), 3*3600*1000); if(!window.__imNoFileWrite) setInterval(refreshStatus, 60*1000); }
 })();
 
 /* ================= BAŞLAT ================= */
