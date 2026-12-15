@@ -3146,6 +3146,7 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
     try{ const z=pkSnsOf(v); if(z) v.sns=z; }catch(e){} PMI[id]=v; await PMS.put(id,v); render(); return {id,no:v.no}; };
   window.__tmsProsSet=(k,s)=>{ const u=unitsAll().find(x=>x.k===k); if(!u) return false; const ov=ovOf(k);
     if(s==='TH'){ ov.done=ov.done||{}; if(ov.done.TH||stepDone(u,'TH')) return true; ov.done.TH=Date.now(); saveOv(k,ov,u.pr+'/'+u.sn+': Test Hazırlık işaretlendi (09.29 Vakum ve Azot Testi formu onaylandı)'); return true; }
+    if(s==='SH'){ ov.done=ov.done||{}; if(ov.done.SH||stepDone(u,'SH')) return true; ov.done.SH=Date.now(); saveOv(k,ov,u.pr+'/'+u.sn+': Sevkiyat Hazırlık tamamlandı (Son kontrol formu onaylandı)'+(prosOf(u).PAK?' · Tamamlananlar\'a geçti':'')); return true; }
     if(!PROSN[s]) return false; ov.pros=Object.assign({},ov.pros);
     if(s==='PAK'){ if(ov.pros.PAK||(ov.prosF&&ov.prosF.PAK&&!tmOf(u).pak)) return true; ov.prosF=Object.assign({},ov.prosF,{PAK:1}); if(!tmOf(u).pak){ saveOv(k,ov,u.pr+'/'+u.sn+': paketleme formları onaylandı, paketleme fotoğrafı bekleniyor'); return true; } }
     if(ov.pros[s]) return true; ov.pros[s]=Date.now(); saveOv(k,ov,u.pr+'/'+u.sn+': '+PROSN[s]+' onaylandı (Proses Kontrol)'+(s==='PAK'&&stepDone(u,'SH')?' · Tamamlananlar\'a geçti':'')); return true; };

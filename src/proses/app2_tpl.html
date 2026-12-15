@@ -1672,8 +1672,8 @@ function effRes(r) { if (r.status !== 'done') return { k: 'open', t: 'Devam ediy
 /* cihaz rotası: modelden; ATEX ise ATEX çeklistleri; formu olmayan adım görünmez */
 const ROUTE = ['mek', 'bor', 'pano', 'elk', 'atx', 'atxe', 'atxp', 'vak', 'dwe', 'yag', 'son', 'pak'];
 /* Planlama'ya proses adımı: ilgili bütün formlar (cihazın rotasında olanlar) onaylanınca (Red dışında) MK / BR / EL / PAK işaretlenir.
-   PAK yalnız Paketleme kontrol çeklistine (FG-O-09.06) bağlı (+ paketleme fotoğrafı); Son kontrol formu PAK'ı bekletmez. */
-const PGRP = { MK: ['mek'], BR: ['bor'], TH: ['vak'], EL: ['pano', 'elk'], PAK: ['pak'] }, PSENT = new Set();
+   PAK yalnız Paketleme kontrol çeklistine (FG-O-09.06) bağlı (+ paketleme fotoğrafı); Son kontrol formu Sevkiyat Hazırlık (SH) tamamlandı tikini atar. */
+const PGRP = { MK: ['mek'], BR: ['bor'], TH: ['vak'], EL: ['pano', 'elk'], SH: ['son'], PAK: ['pak'] }, PSENT = new Set();
 function prosSync() { try { if (!HUB || !HUB.prosSet) return; const by = {};
   for (const r of Object.values(R)) { if (!r || r.status !== 'done' || r.res === 'red' || !r.k) continue; (by[r.k] = by[r.k] || new Set()).add(r.form); }
   for (const [k, done] of Object.entries(by)) { const u = (UNITS || []).find(x => x.k === k); if (!u) continue; const route = routeOf(u).map(f => f.id);
