@@ -86,7 +86,7 @@ tr.det td{background:var(--bg)}.dg{display:grid;grid-template-columns:1fr 1fr 32
  .lb{grid-template-columns:1fr}.modal{padding:12px}
 }
 </style></head><body>
-<div class="wrap" id="app"></div>
+<div class="wrap" id="qhost" style="padding-bottom:0" hidden></div><div class="wrap" id="app"></div>
 <div id="prt"></div>
 <input type="file" id="fFiles" accept=".pptx" multiple hidden>
 <input type="file" id="fDir" webkitdirectory multiple hidden>
@@ -488,8 +488,10 @@ function viewSet() {
   return h;
 }
 function render() {
-  const sy = scrollY; document.documentElement.classList.toggle('isadm', isAdm()); $('app').innerHTML = VIEW === 'set' ? viewSet() : viewMain(); hydrate(); scrollTo(0, sy);
-  const q = $('q'); if (q) q.oninput = () => { F.q = q.value; clearTimeout(q._t); q._t = setTimeout(() => { render(); const e = $('q'); e.focus(); e.setSelectionRange(e.value.length, e.value.length); }, 250); };
+  /* arama kutusu #app dışında durur ve yeniden çizilmez: telefonda her harfte klavye sıfırlanmasın */
+  const sy = scrollY; document.documentElement.classList.toggle('isadm', isAdm()); let H = VIEW === 'set' ? viewSet() : viewMain(); const qm = H.match(/<input id="q"[^>]*>/), qh = $('qhost');
+  if (qm) { H = H.replace(qm[0], ''); if (!$('q')) { qh.innerHTML = qm[0]; const q = $('q'); q.style.width = '100%'; q.oninput = () => { F.q = q.value; clearTimeout(q._t); q._t = setTimeout(render, 250); }; } qh.hidden = false; } else qh.hidden = true;
+  $('app').innerHTML = H; hydrate(); scrollTo(0, sy);
 }
 
 /* ---------------- PowerPoint (FG-Y-05.05 5S Öncesi Sonrası Formu) ---------------- */
