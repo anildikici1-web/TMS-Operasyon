@@ -267,18 +267,38 @@ function camFlashUi() { const C = CAM, b = $('camFl'); if (!C || !b) return; if 
   if (C.fm === 'torch' && !C.torch) C.fm = 'on'; b.textContent = FLN[C.fm] || FLN.off; b.classList.toggle('on', C.fm !== 'off'); }
 async function camTorch(on) { const C = CAM; if (!C || !C.torch) return; const v = on != null ? on : C.fm === 'torch'; try { await C.tr.applyConstraints({ advanced: [{ torch: v }] }); } catch (e) {} }
 function camFlash() { const C = CAM; if (!C || !camCanFlash(C)) return; const L = ['off', 'on'].concat(C.torch ? ['torch'] : []); C.fm = L[(L.indexOf(C.fm) + 1) % L.length]; try { localStorage.setItem('tms-flash', C.fm); } catch (e) {} camFlashUi(); camTorch(); }
-function camCount() { const el = $('camN'); if (el && CAM) el.textContent = CAM.n + ' çekildi' + (CAM.n - CAM.ok - CAM.err > 0 ? ' · ' + (CAM.n - CAM.ok - CAM.err) + ' yükleniyor' : ' · hepsi kaydedildi') + (CAM.err ? ' · ' + CAM.err + ' hata' : ''); const m = $('camE'); if (m) { m.hidden = !CAM.lastErr; m.textContent = CAM.lastErr ? '⚠ ' + CAM.lastErr : ''; } }
+function camCount() { const C = CAM, el = $('camN'); if (!C) return; const skip = (C.bl || 0) + (C.black || 0), up = C.n - C.ok - C.err - skip;
+  if (el) el.innerHTML = `${C.n} çekildi · <b>${C.ok} kaydedildi</b>${up > 0 ? ' · ' + up + ' yükleniyor' : ''}${C.bl ? ' · ' + C.bl + ' bulanık' : ''}${C.black ? ' · ' + C.black + ' siyah' : ''}${C.err ? ' · ' + C.err + ' hata' : ''}`;
+  const m = $('camE'); if (m) { m.hidden = !C.lastErr; m.innerHTML = C.lastErr ? '⚠ ' + esc(C.lastErr) + (C.lastBlur ? ' <button type="button" id="camKeep" style="margin-left:8px">Yine de kaydet</button>' : '') : ''; const k = $('camKeep'); if (k) k.onclick = camKeepBlur; } }
 function camShot() { const C = CAM; if (!C) return; C.n++; camCount(); const f = $('camF'); if (f) { f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); }
   C.busy = C.busy.then(async () => { let blob = null;
     const useFlash = C.fm === 'on' && C.fl.includes('flash'), pulse = C.fm === 'on' && !useFlash && C.torch;
     if (pulse) { await camTorch(true); await new Promise(r => setTimeout(r, 450)); }
     if (C.ic) { const o = C.fl.length ? { fillLightMode: useFlash ? 'flash' : C.fl.includes('off') && C.fm !== 'torch' ? 'off' : undefined } : {}; if (!o.fillLightMode) delete o.fillLightMode;
       try { blob = await C.ic.takePhoto(o); } catch (e) { try { blob = await C.ic.takePhoto(); } catch (e2) { blob = null; } } }
-    if (!blob) { const v = $('camV') || document.createElement('video'); const c = document.createElement('canvas'); c.width = v.videoWidth || 1920; c.height = v.videoHeight || 1080; c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.95)); }
+    if (!blob) blob = await camFrame(C);
     if (pulse) camTorch(false); else if (C.fm === 'torch') camTorch(true);
+    if (!blob) { C.black = (C.black || 0) + 1; C.lastErr = 'Kamera görüntü vermedi (siyah kare) — kaydedilmedi, kamera yeniden başlatıldı; tekrar çekin.'; camCount(); camRestart(C); return; }
+    /* bulanıklık: seri çekimde de ölçülür; bulanık kare kaydedilmez, "Yine de kaydet" ile kaydedilebilir */
+    let sc = null; try { if (parent && parent.blurScore) sc = await parent.blurScore(blob); } catch (e) {}
+    try { if (sc && parent.TMSBLURLOG) parent.TMSBLURLOG({ app: 'foto-seri', v: sc.v, mean: sc.mean, w: sc.w, h: sc.h, err: sc.err, flag: !!(sc.blur || sc.dark) }); } catch (e) {}
+    if (sc && !sc.err && (sc.blur || sc.dark)) { C.bl = (C.bl || 0) + 1; C.lastBlur = blob; C.lastErr = (sc.blur ? 'Son fotoğraf bulanık (keskinlik ' + sc.v + ')' : 'Son fotoğraf çok karanlık') + ' — kaydedilmedi, tekrar çekin.'; camCount(); return; }
+    C.lastErr = ''; C.lastBlur = null;
     addPhoto(C.u, C.kind, blob, /png/.test(blob.type) ? '.png' : '.jpg').then(() => { C.ok++; camCount(); if (!CAM) { render(); thumbs(); } }, e => { C.err++; C.lastErr = e.code === 'too_large' ? 'Sunucu programı güncel değil (büyük dosya parça parça gönderilemedi)' : (e.message || String(e)); camCount(); }); }); }
+/* video karesi: görüntü hazır değilse (iPhone'da arka plana atınca / ışık değişince video duruyor) bekler; siyah kare kaydedilmez */
+async function camFrame(C) { const v = $('camV'); if (!v) return null;
+  for (let k = 0; k < 6; k++) { if (v.paused) { try { await v.play(); } catch (e) {} } if (v.readyState >= 2 && v.videoWidth && C.tr.readyState === 'live' && !C.tr.muted) {
+      const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(v, 0, 0, c.width, c.height);
+      const t = document.createElement('canvas'); t.width = 32; t.height = 24; const tg = t.getContext('2d'); tg.drawImage(c, 0, 0, 32, 24); const d = tg.getImageData(0, 0, 32, 24).data; let m = 0; for (let i = 0; i < d.length; i += 4) m += d[i] + d[i + 1] + d[i + 2]; m /= d.length / 4 * 3;
+      if (m > 6) return await new Promise(r => c.toBlob(r, 'image/jpeg', 0.95)); }
+    await new Promise(r => setTimeout(r, 200)); }
+  return null; }
+async function camRestart(C) { if (!CAM || CAM !== C) return; try { C.st.getTracks().forEach(t => t.stop()); } catch (e) {} try { const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 4096 }, height: { ideal: 3072 } }, audio: false }); C.st = st; C.tr = st.getVideoTracks()[0]; try { C.ic = window.ImageCapture ? new ImageCapture(C.tr) : null; } catch (e) { C.ic = null; } const v = $('camV'); if (v) { v.srcObject = st; try { await v.play(); } catch (e) {} } } catch (e) { C.lastErr = 'Kamera yeniden açılamadı: ' + (e.message || e.name); camCount(); } }
+async function camKeepBlur() { const C = CAM; if (!C || !C.lastBlur) return; const b = C.lastBlur; C.lastBlur = null; C.lastErr = ''; C.bl = Math.max(0, (C.bl || 0) - 1); camCount();
+  addPhoto(C.u, C.kind, b, '.jpg').then(() => { C.ok++; camCount(); }, e => { C.err++; C.lastErr = e.message || String(e); camCount(); }); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && CAM) { const v = $('camV'); if (CAM.tr.readyState !== 'live') camRestart(CAM); else if (v && v.paused) v.play().catch(() => {}); } });
 function camClose() { const C = CAM; if (!C) return; try { C.st.getTracks().forEach(t => t.stop()); } catch (e) {} const o = $('cam'); if (o) o.remove(); CAM = null;
-  render(); thumbs(); const w = C.n - C.ok - C.err; toast(C.n + ' fotoğraf çekildi' + (w > 0 ? '; ' + w + ' tanesi arka planda yükleniyor' : '') + '.'); }
+  render(); thumbs(); const sk = (C.bl || 0) + (C.black || 0), w = C.n - C.ok - C.err - sk; toast(C.n + ' fotoğraf çekildi · ' + C.ok + ' kaydedildi' + (w > 0 ? ' · ' + w + ' tanesi arka planda yükleniyor' : '') + (C.bl ? ' · ' + C.bl + ' bulanık kaydedilmedi' : '') + (C.black ? ' · ' + C.black + ' siyah kare kaydedilmedi' : '') + (C.err ? ' · ' + C.err + ' hata' : '') + '.'); }
 async function b64Of(id) { const url = await PS.blobUrl(id); const buf = new Uint8Array(await (await fetch(url)).arrayBuffer()); let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000)); return btoa(s); }
 async function makeZip(r) {
   if (!HUB || !HUB.zipDownload) { toast('ZIP hazırlanamadı (program güncel değil).'); return; }
