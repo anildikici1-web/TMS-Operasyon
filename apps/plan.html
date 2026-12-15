@@ -2429,7 +2429,7 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
     if(t.classList.contains('pklb')){ t.remove(); return; }
     if(t.dataset.pkst){ if(UI.__pk.st!==t.dataset.pkst) UI.__pk.sub=''; UI.__pk.st=t.dataset.pkst; render(); return; }
     if(t.dataset.pkxlang){ UI.__pk.xlang=t.dataset.pkxlang; try{ localStorage.setItem('tms-pk-xlang',t.dataset.pkxlang); }catch(e){} render(); return; }
-    if(t.dataset.pmb){ const d=document.createElement('div'); d.className='pklb'; d.innerHTML=`<img src="${t.src}" alt="">`; document.body.appendChild(d); return; }
+    if(t.dataset.pmb){ const box=t.closest('.pkph')||t.parentNode, L=[...box.querySelectorAll('img[data-pmb]')].map(x=>x.src).filter(Boolean); try{ if(parent.TMSLB){ parent.TMSLB(L, L.indexOf(t.src)); return; } }catch(x){} const d=document.createElement('div'); d.className='pklb'; d.innerHTML=`<img src="${t.src}" alt="">`; document.body.appendChild(d); return; }
     if(t.dataset.pmtog&&PMS&&PMI[t.dataset.pmtog]&&Array.isArray(PMI[t.dataset.pmtog].sns)&&PMI[t.dataset.pmtog].sns.length){ pkSnClose(t.dataset.pmtog,true); return; }
     if(t.dataset.pmtog&&PMS){ const v=PMI[t.dataset.pmtog]; if(!v) return; const op=v.status!=='closed'; const nv=Object.assign({},v,{status:op?'closed':'open',closedAt:op?Date.now():null}); PMI[t.dataset.pmtog]=nv; render(); try{ await PMS.put(t.dataset.pmtog,nv); toast(op?'Punch kapatıldı.':'Punch tekrar açıldı.'); }catch(x){ toast('Kaydedilemedi'); } } });
   /* ---- 3 arama çubuğu (proje / model / seri) ---- */

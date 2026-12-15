@@ -2385,18 +2385,19 @@ const QTY_REASONS=[
   "Parçada Kaynak hatası mevcut, yeniden üretilecektir.",
   "Parçada Taşlama hatası mevcut, yeniden üretilecektir."];
 // Sebep seçilince altında açıklama alanı açılır; hatanın detayını kullanıcı yazar (zorunlu)
-const reasonHtml=()=>`<div class="qreasons">${QTY_REASONS.map((r,i)=>`<label><input type="radio" name="qr" value="${i}"> ${i+1}. ${esc(r)}</label>`).join("")}</div>
+const reasonHtml=info=>`<div class="qreasons">${QTY_REASONS.map((r,i)=>`<label><input type="radio" name="qr" value="${i}"> ${i+1}. ${esc(r)}</label>`).join("")}${info?`<label><input type="radio" name="qr" value="info"> ${QTY_REASONS.length+1}. Adet bilgisi girilmiştir. <span class="hint">(hata yok; yalnızca adet artar, hurda raporuna yazılmaz)</span></label>`:""}</div>
     <label class="f qdesc" id="qrDW" hidden>Açıklama — hatanın detayını yazın<textarea id="qrD" rows="3" maxlength="400" placeholder="Örn: büküm yönü ters yapıldı, 2. büküm 90° yerine 120° olmuş…"></textarea></label>
     <p class="err" id="qrErr" hidden></p>`;
-function reasonWire(d){ d.querySelectorAll('input[name="qr"]').forEach(r=>r.addEventListener("change",()=>{ $("qrDW").hidden=false; $("qrErr").hidden=true; setTimeout(()=>$("qrD").focus(),20); })); }
+function reasonWire(d){ d.querySelectorAll('input[name="qr"]').forEach(r=>r.addEventListener("change",()=>{ const inf=r.value==="info"; $("qrDW").hidden=inf; $("qrErr").hidden=true; if(!inf) setTimeout(()=>$("qrD").focus(),20); })); }
 function reasonGet(d){ const s=d.querySelector('input[name="qr"]:checked'), E=$("qrErr");
   if(!s){ E.hidden=false; E.textContent="Bir sebep seçin."; return null; }
+  if(s.value==="info") return {info:true, ri:-1, r:"Adet bilgisi girilmiştir.", d:""};
   const t=$("qrD").value.trim(); if(t.length<3){ E.hidden=false; E.textContent="Açıklama yazın: hatanın detayı nedir?"; $("qrD").classList.add("need"); $("qrD").focus(); return null; }
   return {ri:+s.value, r:QTY_REASONS[+s.value], d:t}; }
-function askQtyReason(p, from, to){ return new Promise(res=>{
+function askQtyReason(p, from, to, info){ return new Promise(res=>{
   const d=dlg(`<h2>Parça adetini neden artırmak istiyorsunuz?</h2>
     <p class="hint">${esc(p.stem)} · ${from} → <b>${to}</b> adet (+${to-from})</p>
-    ${reasonHtml()}
+    ${reasonHtml(info)}
     <div class="row" style="margin-top:10px"><button class="btn pri" id="qrOk">Adedi artır</button> <button class="btn" id="qrNo">Vazgeç</button></div>`);
   let done=false; const fin=v=>{ if(done) return; done=true; if(d.open) d.close(); res(v); };
   onDlgClose(d,()=>fin(null)); reasonWire(d);
@@ -2494,7 +2495,7 @@ function rwListHtml(p){ const l=liveRw(p); if(!l.length) return "";
   return `<div class="qlog"><b>Hasar bildirimleri (yeniden üretim)</b>${l.map(e=>{ const v=vpart(p,e), sg=stageOf(v);
     return `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span>${esc(e.at)} · ${esc(e.by)} · ${STN[e.from]?STN[e.from].n:""} · <b>${e.n} adet</b> — ${esc(rShort(e.r,e.ri))}${e.d?` <span class="hint">(${esc(e.d)})</span>`:""} · <i>${sg==="tamam"?"yeniden üretildi":"şu an: "+STN[sg].n}</i></span>
       <button class="btn" data-rwc="${esc(e.id)}" style="padding:2px 10px;font-size:13px;border-color:#c0392b;color:#c0392b">✕ Yanlış bildirim — sil</button></div>`; }).join("")}</div>`; }
-function qlogHtml(p){ const l=p.qlog||[]; if(!l.length) return "";
+function qlogHtml(p){ const l=(p.qlog||[]).filter(e=>!e.info); if(!l.length) return "";
   return `<div class="qlog"><b>Yeniden üretim kayıtları</b>${l.map(e=>`<div>${esc(e.at)} · ${esc(e.by)} · ${e.from} → ${e.to} adet — ${esc(rShort(e.r,e.ri))}${e.d?` <span class="hint">(${esc(e.d)})</span>`:""}</div>`).join("")}</div>`; }
 function openLogin(st, msg){
   const ops=liveOps().filter(o=>!st||o.st===st||isLead(o.st));
@@ -2909,7 +2910,7 @@ ${sheet("Tüm kayıtlar",["Tarih","Proje","Sac","En (mm)","Boy (mm)","Adet","kg"
 const HP={from:RP.from, to:RP.to, proj:"", ri:""};
 function hurdaRows(){ const out=[];
   PARTS.filter(p=>inMode(p.project)).forEach(p=>{ const g=grpOf(p), w=partKg(p), base={proj:projLabel(p.project), stem:p.stem, name:(p.title&&p.title.name)||"", sac:grpLabel(g), unit:w, noW:!w};
-    (p.qlog||[]).forEach(e=>{ const n=(e.to||0)-(e.from||0); if(n<=0) return; const ri=e.ri!=null&&e.ri>=0?e.ri:QTY_REASONS.indexOf(e.r);
+    (p.qlog||[]).forEach(e=>{ const n=(e.to||0)-(e.from||0); if(n<=0||e.info) return; const ri=e.ri!=null&&e.ri>=0?e.ri:QTY_REASONS.indexOf(e.r);
       out.push(Object.assign({}, base, {t:e.t, n, kg:w*n, ri, why:rShort(e.r,ri), desc:e.d||"", st:"CNC LAZER", by:e.by, durum:"Adet artırıldı"})); });
     (p.rw||[]).filter(e=>!e.del).forEach(e=>{ const v=vpart(p,e), sg=stageOf(v), ri=e.ri!=null&&e.ri>=0?e.ri:QTY_REASONS.indexOf(e.r);
       out.push(Object.assign({}, base, {t:e.t, n:e.n, kg:w*e.n, ri, why:rShort(e.r,ri), desc:e.d||"", st:STN[e.from]?STN[e.from].n:"", by:e.by, durum:sg==="tamam"?"Yeniden üretildi":`Bekliyor: ${STN[sg].n}`})); }); });
@@ -3243,7 +3244,7 @@ function renderProjects(){ KP_CACHE=new Map();
         ? (p.dxf&&p.dxf.img?`<img src="${p.dxf.img}" alt="DXF açınım" class="dxfimg">`:`<div class="hint" style="height:130px;display:flex;align-items:center;justify-content:center">DXF yok</div>`)
         : (p.img?`<img src="${p.img}" alt="">`:`<div class="hint" style="height:130px;display:flex;align-items:center;justify-content:center">PDF yok</div>`)}
       ${p.rwOf?`<div class="rwhead">↻ YENİDEN ÜRETİM · ${p.rwE.n} adet · ${esc(rShort(p.rwE.r,p.rwE.ri))}${p.rwE.d?` — ${esc(p.rwE.d)}`:""} <span>(${esc(STN[p.rwE.from]?STN[p.rwE.from].n:"")} · ${esc(p.rwE.by)})</span></div>`:""}
-      <b>${esc(p.stem)}${!p.rwOf&&((p.qlog||[]).length||(p.rw||[]).some(e=>!e.del))?`<span class="rework" title="${esc([...(p.qlog||[]).map(e=>e.from+" → "+e.to+": "+e.r),...(p.rw||[]).filter(e=>!e.del).map(e=>e.n+" adet: "+e.r)].join("\n"))}">↻ yeniden üretim</span>`:""}</b><span class="hint">${(()=>{ const sm=stockMat(t.material,t.thickness), om=normMat(t.material); const diff=(sm==="GALVANİZ"&&!/GALVAN/i.test(om.normalize("NFKD")))||(sm==="DKP"&&!/DKP/.test(om)); return t.material&&diff?`${esc(sm)} (çizimde ${esc(t.material)})`:esc(t.material||"?"); })()} · ${t.thickness?fmt(t.thickness,t.thickness%1?1:0)+" mm":"kalınlık ?"}${m?` · K ${String(m.k).replace(".",",")}`:""}${p.dxf?` · ${fmt(p.dxf.w,0)}×${fmt(p.dxf.h,0)}`:""}</span>
+      <b>${esc(p.stem)}${!p.rwOf&&((p.qlog||[]).some(e=>!e.info)||(p.rw||[]).some(e=>!e.del))?`<span class="rework" title="${esc([...(p.qlog||[]).map(e=>e.from+" → "+e.to+": "+e.r),...(p.rw||[]).filter(e=>!e.del).map(e=>e.n+" adet: "+e.r)].join("\n"))}">↻ yeniden üretim</span>`:""}</b><span class="hint">${(()=>{ const sm=stockMat(t.material,t.thickness), om=normMat(t.material); const diff=(sm==="GALVANİZ"&&!/GALVAN/i.test(om.normalize("NFKD")))||(sm==="DKP"&&!/DKP/.test(om)); return t.material&&diff?`${esc(sm)} (çizimde ${esc(t.material)})`:esc(t.material||"?"); })()} · ${t.thickness?fmt(t.thickness,t.thickness%1?1:0)+" mm":"kalınlık ?"}${m?` · K ${String(m.k).replace(".",",")}`:""}${p.dxf?` · ${fmt(p.dxf.w,0)}×${fmt(p.dxf.h,0)}`:""}</span>
       <span style="display:flex;gap:4px;flex-wrap:wrap">${chips.join("")}</span></div>`; };
   const lazerView = curSt==="lazer" && !q;
   $("partArea").innerHTML = lazerView ? lazerHtml(cur, card, bar)
@@ -3264,8 +3265,9 @@ function renderProjects(){ KP_CACHE=new Map();
     if(v===old){ i.value=v; return; }
     // Adet artışında sebep sorulur; araya giren işlerde sadece ilk elle giriş (adet henüz hiç yazılmamışken) sorulmaz
     const firstAraya=isAraya(p.project) && !manualQty(p);
-    if(v>old && !firstAraya){ const a=await askQtyReason(p, old, v); if(!a){ i.value=old; return; }
-      p.qlog=(p.qlog||[]).concat([{from:old, to:v, r:a.r, ri:a.ri, d:a.d, by, at:nowStr(), t:Date.now()}]); }
+    if(v>old && !firstAraya){ const a=await askQtyReason(p, old, v, true); if(!a){ i.value=old; return; }
+      /* "Adet bilgisi girilmiştir": hata değil, kayıt izlenebilirlik için tutulur ama hurda / yeniden üretim sayılmaz */
+      p.qlog=(p.qlog||[]).concat([Object.assign({from:old, to:v, r:a.r, ri:a.ri, d:a.d, by, at:nowStr(), t:Date.now()}, a.info?{info:true}:{})]); }
     p.qty=v; p.qtyT=Date.now(); i.value=v; await IDB.put("parts",p); renderProjects(); syncNow([p]); }); });
   // Diğer istasyonlarda adet artırma = hasar bildirimi: sebep sorulur, fark kadar yeniden üretim kartı açılır
   A.querySelectorAll("[data-qtyr]").forEach(i=>{ i.addEventListener("keydown",e=>e.stopPropagation()); i.addEventListener("change",async()=>{

@@ -147,7 +147,7 @@ document.addEventListener('change', async e => { const t = e.target;
     else { if (p.title === q[2]) { H.setTitle(id, ''); toast(p.name + ' bu pozisyondan çıkarıldı; Ayarlar › Personel’de unvanı boşaldı.'); } }
     await G.put('org', org); D.org = org; render(); } });
 document.addEventListener('click', async e => { const t = e.target.closest('button,img[data-blob],.lb'); if (!t) return;
-  if (t.classList.contains('lb')) { t.remove(); return; } if (t.matches('img[data-blob]')) { const d = document.createElement('div'); d.className = 'lb'; d.innerHTML = `<img src="${t.src}" alt="">`; document.body.appendChild(d); return; }
+  if (t.classList.contains('lb')) { t.remove(); return; } if (t.matches('img[data-blob]')) { const L = [...t.closest('.ph').querySelectorAll('img')].map(x => x.src); try { if (parent.TMSLB) { parent.TMSLB(L, L.indexOf(t.src)); return; } } catch (x) {} const d = document.createElement('div'); d.className = 'lb'; d.innerHTML = `<img src="${t.src}" alt="">`; document.body.appendChild(d); return; }
   if (t.dataset.tab) { TAB = t.dataset.tab; EDIT = null; render(); scrollTo(0, 0); return; }
   if (t.dataset.done) { const [tid, day] = t.dataset.done.split('|'), tk = D.t['t_' + tid]; if (!tk) return; const ok = t.dataset.ok === '1', key = t.dataset.done;
     const note = (document.querySelector(`[data-note="${CSS.escape(key)}"]`) || {}).value || '';

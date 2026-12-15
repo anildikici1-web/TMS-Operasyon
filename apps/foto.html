@@ -238,6 +238,7 @@ async function viewShow() { if (!VW) return; const r = recOf(VW.u, VW.kind), L =
   if (isVid(x)) { im.hidden = true; vv = document.createElement('video'); vv.id = 'vwV'; vv.controls = true; vv.playsInline = true; vv.style.cssText = 'max-width:100%;max-height:100%;background:#000'; im.parentNode.insertBefore(vv, im); try { vv.src = await PS.blobUrl(x.b); } catch (e) {} return; }
   im.hidden = false; try { im.src = await PS.blobUrl(x.b); } catch (e) {} }
 function viewGo(k) { if (VW) { VW.i += k; viewShow(); } }
+function lbOpen(L, i) { try { if (parent && parent.TMSLB) return parent.TMSLB(L, i); } catch (e) {} window.open(L[i], '_blank'); }
 function viewClose() { const o = $('vw'); if (o) o.remove(); VW = null; }
 document.addEventListener('keydown', e => { if (!VW) return; if (e.key === 'ArrowRight') viewGo(1); else if (e.key === 'ArrowLeft') viewGo(-1); else if (e.key === 'Escape') viewClose(); });
 /* ---------------- seri çekim: uygulama içi kamera; her deklanşörde fotoğraf arka planda yüklenir ---------------- */
@@ -430,7 +431,7 @@ document.addEventListener('click', async e => { const t = e.target.closest('[dat
   if (d.kf === 'pick') { KP = d.k; render(); scrollTo(0, 0); return; }
   if (d.kf === 'back') { KP = ''; render(); return; }
   if (d.kf === 'cam' || d.kf === 'gal') { KADD = d.k; const i = $(d.kf === 'cam' ? 'kIn' : 'kgIn'); i.value = ''; i.click(); return; }
-  if (d.kf === 'kview') { try { window.open(await KS.blobUrl(KW[d.k].ph[+d.i].b), '_blank'); } catch (x) {} return; }
+  if (d.kf === 'kview') { try { const L = await Promise.all((KW[d.k].ph || []).map(x => KS.blobUrl(x.b))); lbOpen(L, +d.i); } catch (x) {} return; }
   if (d.kf === 'kdel') { const r = KW[d.k]; if (!r) return; if (t.dataset.sure !== '1') { t.dataset.sure = '1'; t.textContent = 'Sil?'; t.style.width = 'auto'; t.style.padding = '0 8px'; t.style.borderRadius = '13px'; t.style.background = '#c8372d'; setTimeout(() => { if (t.isConnected) render(); }, 3000); return; }
     const ph = r.ph.slice(), x = ph.splice(+d.i, 1)[0]; if (x && KS.blobDel) KS.blobDel(x.b); await kSave(d.k, { ph }); render(); toast('Fotoğraf silindi.'); return; }
   if (d.kf === 'rep') { kReport(); return; } });
@@ -592,9 +593,9 @@ document.addEventListener('click', async e => { const t = e.target.closest('[dat
   if (d.pf === 'prx') { PPR = ''; try { localStorage.setItem('tms-punch-pr', ''); } catch (x) {} render(); return; }
   if (d.pf === 'pph') { $('pIn').click(); return; }
   if (d.pf === 'pnx') { const tx = $('pTxt') ? $('pTxt').value : ''; PNEW.splice(+d.i, 1); render(); if ($('pTxt')) $('pTxt').value = tx; return; }
-  if (d.pf === 'pva') { try { window.open(await PM.blobUrl(PU[d.id].phAfter[+d.i]), '_blank'); } catch (x) {} return; }
+  if (d.pf === 'pva') { try { lbOpen(await Promise.all((PU[d.id].phAfter || []).map(b => PM.blobUrl(b))), +d.i); } catch (x) {} return; }
   if (d.pf === 'pcl' || d.pf === 'paf') { pCloseDlg(d.id, d.pf === 'paf' ? 'after' : 'close'); return; }
-  if (d.pf === 'pv') { try { window.open(await PM.blobUrl(PU[d.id].ph[+d.i]), '_blank'); } catch (x) {} return; }
+  if (d.pf === 'pv') { try { lbOpen(await Promise.all((PU[d.id].ph || []).map(b => PM.blobUrl(b))), +d.i); } catch (x) {} return; }
   if (d.pf === 'add') {
     const txt = ($('pTxt') ? $('pTxt').value : '').trim(); if (!txt) { toast('Punch açıklamasını yazın.'); $('pTxt') && $('pTxt').focus(); return; }
     if (!PM) return toast('Kayıt deposu yok.');
