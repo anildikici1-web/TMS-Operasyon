@@ -3150,6 +3150,11 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
     if(!PROSN[s]) return false; ov.pros=Object.assign({},ov.pros);
     if(s==='PAK'){ if(ov.pros.PAK||(ov.prosF&&ov.prosF.PAK&&!tmOf(u).pak)) return true; ov.prosF=Object.assign({},ov.prosF,{PAK:1}); if(!tmOf(u).pak){ saveOv(k,ov,u.pr+'/'+u.sn+': paketleme formları onaylandı, paketleme fotoğrafı bekleniyor'); return true; } }
     if(ov.pros[s]) return true; ov.pros[s]=Date.now(); saveOv(k,ov,u.pr+'/'+u.sn+': '+PROSN[s]+' onaylandı (Proses Kontrol)'+(s==='PAK'&&stepDone(u,'SH')?' · Tamamlananlar\'a geçti':'')); return true; };
+  /* Proses Kontrol programı açılmasa da: Planlama proses kayıtlarını kendisi okur. Son kontrol formu onaylı → SH, Paketleme çeklisti onaylı → PAK */
+  (async()=>{ try{ const PR=H.store('proses'); let R={}; const seen=new Set();
+    const sync=()=>{ for(const r of Object.values(R)){ if(!r||r.status!=='done'||r.res==='red'||!r.k) continue; const st=r.form==='son'?'SH':r.form==='pak'?'PAK':''; if(!st) continue;
+        const key=r.k+'|'+st; if(seen.has(key)) continue; try{ if(window.__tmsProsSet(r.k,st)) seen.add(key); }catch(e){} } };
+    R=(await PR.all())||{}; sync(); setInterval(sync,60000); PR.watch(ch=>{ for(const x of ch){ if(x.del) delete R[x.k]; else R[x.k]=x.v; } sync(); }); }catch(e){ console.warn('prosWatch',e); } })();
   window.__tmsTmSet=(k,f)=>{ const u=unitsAll().find(x=>x.k===k); if(!u) return false; const ov=ovOf(k); ov.tm=Object.assign(tmOf({ov}),ov.tm||{}); if(f==='pak'&&ov.prosF&&ov.prosF.PAK&&!(ov.pros||{}).PAK){ ov.pros=Object.assign({},ov.pros,{PAK:Date.now()}); } if(ov.tm[f]&&!(f==='pak'&&ov.pros&&ov.pros.PAK&&ov.prosF&&ov.prosF.PAK)) return true; ov.tm[f]=true; saveOv(k,ov,u.pr+'/'+u.sn+': '+(f==='pak'?'paketleme fotoğrafı':'fotoğraf')+' yüklendi'); return true; };
   window.__tmsSerHtml=u=>{ const [sr,sm]=serOf(u), p=pairOf(u), M=SER[sr];
     return `<label class="fld"><span>Ürün serisi${p.ser?'':' (otomatik)'}</span><select data-pser="${esc(u.k)}" id="cl-ser"><option value="">—</option>${SER_L.map(k=>`<option ${sr===k?'selected':''}>${k}</option>`).join('')}</select></label>
