@@ -52,6 +52,12 @@ table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid var(--li
 .recs{display:flex;flex-wrap:wrap;gap:6px}.recs button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:7px 10px}
 .sig{height:46px;max-width:180px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:6px}
 @media (max-width:640px){.it{grid-template-columns:24px 1fr}.it .seg{grid-column:2}.note{grid-template-columns:1fr}}
+
+.usel{padding:2px 4px;font-size:12px;border:1px solid var(--line,#ccd);border-radius:6px;background:inherit;color:inherit}
+.n2c{margin-top:6px;padding:8px 10px;border-radius:8px;border:2px solid;font-size:13px}.n2c.ok{border-color:#1a7f37;color:#1a7f37}.n2c.warn{border-color:#b26b00;color:#b26b00}.n2c.bad{border-color:#b42318;color:#b42318}.n2c.mute{border:1px dashed var(--line,#ccd)}
+.attr{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--line,#e3e8ef)}.attr>span:first-child{flex:1;min-width:200px;font-weight:600}
+.attb{display:inline-block;cursor:pointer;border:1px solid var(--line,#ccd);border-radius:6px;padding:4px 10px}
+.sphg{display:flex;gap:6px;flex-wrap:wrap}.sphi{position:relative}.sphi img{width:84px;height:64px;object-fit:cover;border-radius:6px;border:1px solid var(--line,#ccd);cursor:zoom-in;background:#eee}.sphi button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:0;background:#b42318;color:#fff;font-size:13px;line-height:1;padding:0;cursor:pointer}
 </style></head><body><div class="wrap" id="app"></div>
 <input type="file" id="sigIn" accept="image/*" hidden>
 <script>
@@ -125,12 +131,41 @@ function utOf(u) { const t = String((u && (u.mo || u.model)) || '').toLocaleUppe
   if (/İÇ ÜN|IC ÜN|IÇ ÜN|INDOOR|IC UNIT/.test(t)) return 'ic'; if (/DIŞ ÜN|DIS ÜN|OUTDOOR/.test(t)) return 'dis';
   if (MK.some(m => c.startsWith(m))) return 'dis'; for (const a in ALIAS) if (c.startsWith(a)) return ALIAS[a] === 'IC' ? 'ic' : 'dis'; return 'dis'; }
 const itemOn = (it, col) => !!col && mxOf(it).includes(col);
-const itemsFor = (f, r) => allItems(f).filter(it => (!it.c || (it.c === 'atex' && r.atex)) && itemOn(it, colOf(r)));
+const VAK_ORD = ['vak1', 'vak2', 'vak3', 'vak8', 'vak4', 'vak5', 'vak9', 'vak6', 'vak7'];
+const itemsFor = (f, r) => { const L = allItems(f).filter(it => (!it.c || (it.c === 'atex' && r.atex)) && itemOn(it, colOf(r))); if (f.id !== 'vak') return L; const o = id => { const i = VAK_ORD.indexOf(id); return i < 0 ? 99 : i; }; return L.slice().sort((a, b) => o(a.id) - o(b.id)); };
+/* vakum / azot formu (15.12.2026): basınç psi ya da bar (öncelik psi), süreler dakika ya da saat; eski kayıtlar bar / form birimiyle kalır */
+const PU = r => r.pu || (r.v30 ? 'psi' : 'bar');
+const TU = (r, id, def) => ((r.tu || {})[id]) || def;
+function vUnit(r, it, j) { const u = it.v[j][0]; if (r.form !== 'vak') return u; if (u === 'bar') return PU(r); if (u === 'h' || u === 'dk') return TU(r, it.id, u); return u; }
+const BAR = { psi: 1 / 14.5038, bar: 1 }, ATMU = { psi: 14.696, bar: 1.01325 };
+const toBar = (v, r) => v == null ? null : v * BAR[PU(r)];
+const toH = (v, u) => v == null ? null : u === 'dk' ? v / 60 : v, toDk = (v, u) => v == null ? null : u === 'h' ? v * 60 : v;
+function unitSel(r, it, j, ro) { const u = it.v[j][0]; if (r.form !== 'vak' || ro) return esc(vUnit(r, it, j));
+  if (u === 'bar') return `<select data-pu="1" class="usel">${['psi', 'bar'].map(x => `<option ${PU(r) === x ? 'selected' : ''}>${x}</option>`).join('')}</select>`;
+  if (u === 'h' || u === 'dk') return `<select data-tu="${it.id}" class="usel">${[['dk', 'dk'], ['h', 'saat']].map(([k, n]) => `<option value="${k}" ${TU(r, it.id, u) === k ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
+  return esc(u); }
+/* azot hesabı (Azot hesabı sayfasıyla aynı formül): yalnız ekranda, rapora ve Excel'e yazılmaz */
+function n2Html(r) { const vv = ((r.vals || {}).vak5) || [], t0 = fnum(vv[0]), p0 = fnum(vv[1]), t1 = fnum(vv[2]), p1 = fnum(vv[3]), u = PU(r), A = ATMU[u], lim = 1;
+  if ([t0, p0, t1, p1].some(v => v == null)) return '<div class="n2c mute">Azot hesabı: başlangıç ve bitiş basınç / sıcaklığını girin.</div>';
+  const exp = (p0 + A) * (t1 + 273.15) / (t0 + 273.15) - A, dT = exp - p0, diff = exp - p1, pct = diff / (p0 + A) * 100, leak = pct > lim, warn = !leak && pct > lim * .6, f = (x, d) => x.toFixed(d).replace('.', ',');
+  return `<div class="n2c ${leak ? 'bad' : warn ? 'warn' : 'ok'}"><b>Azot hesabı (rapora girmez): ${leak ? 'KAÇAK VAR' : warn ? 'ŞÜPHELİ — tekrar ölçün' : 'KAÇAK YOK'}</b><br>Sıcaklıktan gelen değişim ${dT >= 0 ? '+' : ''}${f(dT, 2)} ${u} · beklenen ${f(exp, 1)} ${u} · ölçülen ${f(p1, 1)} ${u} · fark ${f(diff, 2)} ${u} (%${f(pct, 2)}, sınır %${lim})</div>`; }
+/* vakum formu ekleri: 3 PDF rapor */
+const VATT = [['n2u', 'Üretim azot test raporu (2 saat)', 'Production nitrogen test report (2 h)'], ['n2q', 'Kalite azot test raporu (5 dakika)', 'Quality nitrogen test report (5 min)'], ['vac', 'Vakum raporu', 'Vacuum report']];
+function attHtml(r, ro) { const A = r.att || {};
+  return `<h2>${L('Ekler — PDF raporlar', 'Attachments — PDF reports')}</h2><div class="card">${VATT.map(([k, tr, en]) => { const a = A[k];
+    return `<div class="attr"><span>${esc(L(tr, en))}</span>${a ? `<button type="button" class="sm" data-attv="${k}">📄 ${esc(a.n || 'PDF')}</button>` : `<span class="pill ${ro ? '' : 'warn'}">${L('eklenmedi', 'missing')}</span>`}${ro ? '' : `<label class="sm attb">${a ? L('Değiştir', 'Replace') : L('PDF ekle', 'Add PDF')}<input type="file" accept="application/pdf,.pdf" data-att="${k}" hidden></label>`}</div>`; }).join('')}
+    <div class="mute" style="margin-top:4px">${L('Üç rapor da eklenmeden form tamamlanmaz. Raporlar Kalite dosyası PDF\'inin sonuna eklenir.', 'All three reports are required to complete the form.')}</div></div>`; }
+/* sniffing testi: en az 10 fotoğraf, kaçak dedektörünün ekranı ve ölçüm noktası görünsün */
+function phHtml(r, it, ro) { const P = ((r.phs || {})[it.id]) || [], n = it.ph || 0;
+  return `<div class="sph"><div class="mute" style="margin:4px 0">${L('Her fotoğrafta kaçak dedektörünün ekranı ve ölçüm yapılan nokta görünsün.', 'Each photo must show the leak detector display and the measuring point.')} <b style="color:${P.length >= n ? '#1a7f37' : '#b42318'}">${P.length} / en az ${n}</b></div>
+    <div class="sphg">${P.map((b, j) => `<span class="sphi"><img data-sph="${it.id}" data-j="${j}" data-blob="${esc(b)}" alt="">${ro ? '' : `<button type="button" data-sphx="${it.id}|${j}" title="Sil">×</button>`}</span>`).join('')}</div>
+    ${ro ? '' : `<label class="sm attb" style="margin-top:6px">📷 ${L('Fotoğraf çek / ekle', 'Take / add photo')}<input type="file" accept="image/*" capture="environment" multiple data-sphadd="${it.id}" hidden></label>`}</div>`; }
+async function sphFill() { for (const im of document.querySelectorAll('img[data-sph]:not([src])')) { try { im.src = await ST.blobUrl(im.dataset.blob); } catch (e) {} } }
 const recsOf = (k, fid) => Object.values(R).filter(r => r.k === k && (!fid || r.form === fid)).sort((a, b) => (b.start || 0) - (a.start || 0));
 
 /* ---------- görünüm ---------- */
 function render() { const el = $('app'); if (!el) return; const y = window.scrollY;
-  el.innerHTML = MODE === 'set' ? viewSet() : (CUR ? viewForm() : viewMain()); window.scrollTo(0, y);
+  el.innerHTML = MODE === 'set' ? viewSet() : (CUR ? viewForm() : viewMain()); window.scrollTo(0, y); if (CUR) sphFill();
   if (MODE !== 'set' && !CUR && TAB === 'dosya' && DQ) { const u = unitOfSn(DQ); if (u) qrInfo(u, true); } }
 const propN = () => Object.values(PROP).filter(p => p.status === 'wait').length;
 function viewMain() {
@@ -203,6 +238,9 @@ function viewAna() { const D = Object.values(R).filter(r => r.status === 'done' 
   const pn = propN(); h += `<div class="sub" style="margin-top:10px">Tekrarlayan hatalar için soru önerin: formdaki "Soru öner" ile. ${pn ? pn + ' önerge onay bekliyor (Ayarlar › Soru önergeleri).' : ''}</div>`;
   return h; }
 /* ================= Kalite dosyası PDF (seri no başına tek dosya) ================= */
+async function stImg(ref) { try { if (!ST || !ST.blobUrl) return null; const u = await ST.blobUrl(ref); if (!u) return null; const bl = await (await fetch(u)).blob();
+  let b = bl; if (!/jpe?g|png/.test(bl.type)) { const bm = await createImageBitmap(bl), c = document.createElement('canvas'), k = Math.min(1, 900 / Math.max(bm.width, bm.height)); c.width = bm.width * k; c.height = bm.height * k; c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height); b = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.8)); }
+  return { key: 's:' + ref, bytes: new Uint8Array(await b.arrayBuffer()), type: /png/.test(b.type) ? 'png' : 'jpg' }; } catch (e) { return null; } }
 async function pmImg(ref) { try { if (!PMST || !PMST.blobUrl || String(ref).startsWith('fat:')) return null; const u = await PMST.blobUrl(ref); if (!u) return null; const bl = await (await fetch(u)).blob();
   let b = bl; if (!/jpe?g|png/.test(bl.type)) { const bm = await createImageBitmap(bl), c = document.createElement('canvas'), k = Math.min(1, 900 / Math.max(bm.width, bm.height)); c.width = bm.width * k; c.height = bm.height * k; c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height); b = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.8)); }
   return { key: ref, bytes: new Uint8Array(await b.arrayBuffer()), type: /png/.test(b.type) ? 'png' : 'jpg' }; } catch (e) { return null; } }
@@ -1530,12 +1568,20 @@ async function dosyaPdf(u, btn, ret) { if (!window.PDFW || !window.PDFLib) { toa
         [{ t: 'Başlangıç', b: true, fill: 'F0F4F8' }, (r.start ? dTR(r.start) + ' ' + hm(r.start) : '—') + (r.by ? ' · ' + r.by : ''), { t: 'Bitiş', b: true, fill: 'F0F4F8' }, (r.end ? dTR(r.end) + ' ' + hm(r.end) : 'devam ediyor') + (r.endBy ? ' · ' + r.endBy : '')],
         [{ t: 'Sonuç', b: true, fill: 'F0F4F8' }, { t: er.t, b: true, color: er.c === 'ok' ? '1A7F37' : er.c === 'bad' ? 'B42318' : '946200' }, { t: 'Form rev.', b: true, fill: 'F0F4F8' }, String(r.rev || '')]], { size: 9 });
       w.gap(6);
+      const PHI = {}; for (const it of its) if (it.ph) { PHI[it.id] = []; for (const b of ((r.phs || {})[it.id] || [])) { try { const im = await stImg(b); if (im) PHI[it.id].push(im); } catch (e) {} } }
       await w.table([{ w: 0.5 }, { w: 5.6 }, { w: 1.1 }, { w: 3.4 }], [['#', 'Kontrol maddesi', 'Sonuç', 'Değer / alet / red açıklaması']].concat(its.map((it, i) => { const vv = ((r.vals || {})[it.id] || []), a = (r.ans || {})[it.id] || '', x = (r.red || {})[it.id], tl = (r.tools || {})[it.id];
-        const val = [it.v ? it.v.map((q, j) => vv[j] ? q[1] + ' ' + vv[j] + (q[0] ? ' ' + q[0] : '') : '').filter(Boolean).join('; ') : '', tl ? 'Alet: TMS ' + tl.tms + ' (Klb ' + (tl.cal || '') + ')' : '', x ? [x.d ? deptN(x.d) : '', x.t || '', x.pm ? 'Punch ' + x.pm.no + (pmClosed(x.pm) ? ' (düzeltildi)' : ' (açık)') : ''].filter(Boolean).join(' · ') : ''].filter(Boolean).join('\n');
+        const val = [it.v ? it.v.map((q, j) => vv[j] ? q[1] + ' ' + vv[j] + (vUnit(r, it, j) ? ' ' + (vUnit(r, it, j) === 'h' ? 'saat' : vUnit(r, it, j)) : '') : '').filter(Boolean).join('; ') : '', PHI[it.id] ? PHI[it.id].length + ' fotoğraf (aşağıda)' : '', tl ? 'Alet: TMS ' + tl.tms + ' (Klb ' + (tl.cal || '') + ')' : '', x ? [x.d ? deptN(x.d) : '', x.t || '', x.pm ? 'Punch ' + x.pm.no + (pmClosed(x.pm) ? ' (düzeltildi)' : ' (açık)') : ''].filter(Boolean).join(' · ') : ''].filter(Boolean).join('\n');
         return [String(i + 1), it.tr + (it.en && it.en !== it.tr ? '\n' + it.en : ''), { t: AN[a] || '—', b: true, align: 'center', color: a === 'red' ? 'B42318' : a === 'ok' ? '1A7F37' : '445566' }, val]; })), { head: 1, size: 8.4 });
+      for (const [id, L0] of Object.entries(PHI)) if (L0.length) { w.gap(6); w.text((allItems(f).find(x => x.id === id) || {}).tr + ' — fotoğraflar', { size: 9.5, bold: true }); w.gap(2); for (let k = 0; k < L0.length; k += 4) await w.table([{ w: 1 }, { w: 1 }, { w: 1 }, { w: 1 }], [[0, 1, 2, 3].map(q => L0[k + q] ? { imgs: [L0[k + q]], imgH: 110 } : '')], { size: 8 }); }
+      if (r.form === 'vak' && r.att) { const ex = VATT.filter(([k]) => r.att[k]); if (ex.length) { w.gap(4); w.text('Ekler (dosyanın sonunda): ' + ex.map(([k, tr]) => tr).join(' · '), { size: 8.6, flow: true }); } }
       const nl = (r.notes || []).filter(x => String(x.t || '').trim()); if (nl.length) { w.gap(4); w.text('Notlar: ' + nl.map(x => (x.pm ? x.pm.no + ' – ' : '') + x.t).join(' · '), { size: 8.6, flow: true }); }
       if ((r.miss || []).length) { w.gap(2); w.text('Eksik malzeme: ' + r.miss.map(x => x.m + (x.q ? ' × ' + x.q : '')).join(', '), { size: 8.6, flow: true }); }
       w.gap(8); w.text(`Kontrol eden: ${r.endBy || r.by || '—'} · ${r.end ? dTR(r.end) + ' ' + hm(r.end) : ''}`, { size: 9, bold: true }); }
+    /* vakum formu ekleri (PDF raporlar) dosyanın sonuna eklenir */
+    for (const s of forms) { const r = s.r; if (r.form !== 'vak' || !r.att) continue;
+      for (const [k, tr] of VATT) { const a = r.att[k]; if (!a) continue; try { const src = await window.PDFLib.PDFDocument.load(await (await fetch(await ST.blobUrl(a.id))).arrayBuffer(), { ignoreEncryption: true });
+          w.page(false); w.text(s.f.code + ' eki: ' + tr, { size: 14, bold: true, color: '0B2545' }); w.gap(2); w.text(a.n || '', { size: 9, color: '55606B' });
+          (await w.doc.copyPages(src, src.getPageIndices())).forEach(pg => w.doc.addPage(pg)); } catch (e) { console.warn('ek pdf', e); w.page(false); w.text(tr + ': PDF eklenemedi (' + (a.n || '') + ')', { size: 11 }); } } }
     /* bağlantılar: rotadaki satır → formun sayfası; her form sayfasında “rotaya dön” */
     const L = window.PDFLib, ctx = w.doc.context, PG = w.doc.getPages(), H = w.H, X0 = w.m, X1 = w.W - w.m;
     const link = (pi, x0, yTop, x1, yBot, ti) => { const pg = PG[pi], a = ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Link', Rect: [x0, H - yBot, x1, H - yTop], Border: [0, 0, 0], Dest: [PG[ti].ref, 'XYZ', null, H, null] })); pg.node.addAnnot(a); };
@@ -1571,10 +1617,11 @@ function viewForm() {
     <div><span>${L('Başlangıç', 'Start')}</span><b>${hm(r.start)}</b></div><div><span>${L('Bitiş', 'Finish')}</span><b>${done ? hm(r.end) : '—'}</b></div><div><span>${L('Kontrol personeli', 'Quality personnel')}</span><b>${esc(r.by)}</b></div></div>`;
   const nA = its.filter(it => r.ans[it.id]).length;
   h += `<div class="sub" style="margin:8px 0">${nA} / ${its.length} ${L('madde cevaplandı', 'items answered')}</div><div class="card" style="padding:4px 10px">${its.map((it, i) => { const v = r.ans[it.id] || '';
-    return `<div class="it ${!v && r.tried ? 'miss' : ''}"><div class="n">${i + 1}</div><div class="q"><div>${esc(LANG === 'en' ? it.en : it.tr)}${it.cq ? ' <span class="pill acc">eklenen soru</span>' : ''}${it.id === 'son33' ? unitPunchHint(r) : ''}</div>${it.v ? `<div class="vals">${it.v.map((w, j) => `<label>${esc(LANG === 'en' ? w[2] : w[1])} ${ro ? `<b>${esc(((r.vals || {})[it.id] || [])[j] || '—')}</b>` : `<input data-val="${it.id}" data-j="${j}" inputmode="${w[0] ? 'decimal' : 'text'}" value="${esc(((r.vals || {})[it.id] || [])[j] || '')}">`} ${esc(w[0])}</label>`).join('')}</div>${LIMDEF[it.id] ? (() => { const L0 = limOf(it.id), set = LIMDEF[it.id].filter(([k]) => fnum(L0[k]) != null), av = autoV(it, r);
-        return `<div class="mute" style="margin-top:4px">Kabul kriteri: ${set.length ? set.map(([k, n, u]) => esc(n) + ' ' + esc(L0[k]) + ' ' + u).join(' · ') + (CFG.lim && CFG.lim.ref ? ' <span>(' + esc(CFG.lim.ref) + ')</span>' : '') : '<b>belirlenmedi</b> (Ayarlar › Kabul kriterleri)'}</div>${av ? `<div style="margin-top:4px;font-weight:600;color:${av.res === 'red' ? '#b42318' : av.res === 'ok' ? '#1a7f37' : 'inherit'}">Otomatik karar: ${av.res === 'ok' ? 'Kabul' : av.res === 'red' ? 'Red' : '—'} <span class="mute" style="font-weight:400">${esc(av.why)}</span></div>` : ''}`; })() : ''}${toolSel(it, r, ro)}` : ''}</div>
+    return `<div class="it ${!v && r.tried ? 'miss' : ''}"><div class="n">${i + 1}</div><div class="q"><div>${esc(LANG === 'en' ? it.en : it.tr)}${it.cq ? ' <span class="pill acc">eklenen soru</span>' : ''}${it.id === 'son33' ? unitPunchHint(r) : ''}</div>${it.v ? `<div class="vals">${it.v.map((w, j) => `<label>${esc(LANG === 'en' ? w[2] : w[1])} ${ro ? `<b>${esc(((r.vals || {})[it.id] || [])[j] || '—')}</b>` : `<input data-val="${it.id}" data-j="${j}" inputmode="${w[0] ? 'decimal' : 'text'}" value="${esc(((r.vals || {})[it.id] || [])[j] || '')}">`} ${unitSel(r, it, j, ro)}</label>`).join('')}</div>${it.id === 'vak5' && !ro ? `<div id="n2box">${n2Html(r)}</div>` : ''}${LIMDEF[it.id] ? (() => { const L0 = limOf(it.id), set = LIMDEF[it.id].filter(([k]) => fnum(L0[k]) != null), av = autoV(it, r);
+        return `<div class="mute" style="margin-top:4px">Kabul kriteri: ${set.length ? set.map(([k, n, u]) => esc(n) + ' ' + esc(L0[k]) + ' ' + u).join(' · ') + (CFG.lim && CFG.lim.ref ? ' <span>(' + esc(CFG.lim.ref) + ')</span>' : '') : '<b>belirlenmedi</b> (Ayarlar › Kabul kriterleri)'}</div>${av ? `<div style="margin-top:4px;font-weight:600;color:${av.res === 'red' ? '#b42318' : av.res === 'ok' ? '#1a7f37' : 'inherit'}">Otomatik karar: ${av.res === 'ok' ? 'Kabul' : av.res === 'red' ? 'Red' : '—'} <span class="mute" style="font-weight:400">${esc(av.why)}</span></div>` : ''}`; })() : ''}${toolSel(it, r, ro)}` : ''}${it.ph ? phHtml(r, it, ro) : ''}</div>
       <div class="seg">${[['ok', L('Kabul', 'OK')], ['red', L('Red', 'Reject')], ['na', L('U.D.', 'N/A')]].map(([k, n]) => `<button type="button" class="${v === k ? 'on ' + k : ''}" ${ro || (autoV(it, r) && k !== 'na') ? 'disabled' : ''} data-ans="${it.id}" data-v="${k}">${n}</button>`).join('')}</div>${v === 'red' ? (() => { const x = (r.red || {})[it.id] || {};
         return `<div class="redp" style="grid-column:2/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:2px 0 8px">${x.pm ? `${pmPill(x.pm)} <span class="mute">${esc(deptN(x.dept || 'Production'))}${x.t ? ' · ' + esc(x.t) : ''}${pmClosed(x.pm) ? ' · <b style="color:#1a7f37">Düzeltildi / yeniden kontrol edildi</b> ' + esc(pmWho(x.pm)) : ' · punch açık'}</span>` : ro ? '' : `<span class="mute">Red → punch:</span><select data-redd="${it.id}">${DEPTS.map(([k, t]) => `<option value="${k}" ${(x.dept || 'Production') === k ? 'selected' : ''}>${t}</option>`).join('')}</select><input data-redt="${it.id}" value="${esc(x.t || '')}" placeholder="Ne bulundu? (punch açıklaması)" style="flex:1;min-width:180px">${pmExtra('r|' + it.id, x)}`}</div>${(x.more || []).map((y, j) => `<div class="redp" style="grid-column:2/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px">${y.pm ? `${pmPill(y.pm)} <span class="mute">${esc(deptN(y.dept || 'Production'))}${y.t ? ' · ' + esc(y.t) : ''}${pmClosed(y.pm) ? ' · <b style="color:#1a7f37">Düzeltildi</b>' : ' · punch açık'}</span>` : ro ? '' : `<span class="mute">Punch ${j + 2}:</span><select data-redmd="${it.id}|${j}">${DEPTS.map(([k, t]) => `<option value="${k}" ${(y.dept || 'Production') === k ? 'selected' : ''}>${t}</option>`).join('')}</select><input data-redmt="${it.id}|${j}" value="${esc(y.t || '')}" placeholder="Ne bulundu?" style="flex:1;min-width:180px">${pmExtra('m|' + it.id + '|' + j, y)}<button type="button" class="sm" data-redmx="${it.id}|${j}">Sil</button>`}</div>`).join('')}${ro ? '' : `<div style="grid-column:2/-1;margin:0 0 8px"><button type="button" class="sm" data-redma="${it.id}">+ Bu maddeye punch ekle</button></div>`}`; })() : ''}</div>`; }).join('') || `<div class="mute" style="padding:10px">${L('Bu model / ünite için soru işaretli değil (Ayarlar › Model matrisi).', 'No items for this model / unit.')}</div>`}</div>`;
+  if (r.form === 'vak' && r.v30) h += attHtml(r, ro);
   h += `<h2>${L('Notlar (her not bir punch olur)', 'Notes (each note becomes a punch)')}</h2><div class="card">${(r.notes || []).map((n, i) => `<div class="note">${ro || n.pm ? `<div>${esc(n.t)}</div>` : `<textarea data-note="${i}" data-k="t" placeholder="${L('Not', 'Note')}">${esc(n.t)}</textarea>`}
       ${ro || n.pm ? `<div class="mute">${esc(deptN(n.dept))}</div>` : `<select data-note="${i}" data-k="dept">${DEPTS.map(([k, t]) => `<option value="${k}" ${n.dept === k ? 'selected' : ''}>${t}</option>`).join('')}</select> ${pmExtra('n|' + i, n)}`}
       <div>${n.pm ? pmPill(n.pm) : ro ? '' : `<button type="button" class="sm" data-notedel="${i}">Sil</button>`}</div></div>`).join('') || `<div class="mute">${L('Not yok.', 'No notes.')}</div>`}
@@ -1688,11 +1735,17 @@ document.addEventListener('input', e => { const t = e.target;
     const it = allItems(FM[r.form]).find(x => x.id === t.dataset.val), av = it && autoV(it, r);
     if (av && r.ans[it.id] !== 'na') { const before = r.ans[it.id] || ''; if (av.res) r.ans[it.id] = av.res; else delete r.ans[it.id]; r.auto = r.auto || {}; r.auto[it.id] = av.why;
       const p = t.selectionStart, id = t.dataset.val, j = t.dataset.j, sy = scrollY; render(); scrollTo(0, sy); const x = document.querySelector(`[data-val="${id}"][data-j="${j}"]`); if (x) { x.focus(); try { x.setSelectionRange(p, p); } catch (e) {} } }
+    if (t.dataset.val === 'vak5') { const b = $('n2box'); if (b) b.innerHTML = n2Html(r); }
     saveLater(); }
   else if (t.dataset.note != null) { r.notes[+t.dataset.note][t.dataset.k] = t.value; saveLater(); }
   else if (t.dataset.mi != null) { r.miss[+t.dataset.mi][t.dataset.k] = t.value; saveLater(); } });
 document.addEventListener('keydown', e => { if (e.target.id === 'sq' && e.key === 'Enter') { e.preventDefault(); findSn(); } if (e.target.id === 'dq' && e.key === 'Enter') { e.preventDefault(); DQ = e.target.value.trim(); render(); } });
 document.addEventListener('change', async e => { const t = e.target;
+  if ((t.dataset.pu || t.dataset.tu) && CUR && CUR.status !== 'done') { const r = CUR; if (t.dataset.pu) r.pu = t.value; else { r.tu = Object.assign({}, r.tu, { [t.dataset.tu]: t.value }); } const sy = scrollY; saveRec(r); render(); scrollTo(0, sy); return; }
+  if (t.dataset.att && CUR && CUR.status !== 'done') { const r = CUR, f = t.files[0]; t.value = ''; if (!f || !ST) return; if (!/pdf$/i.test(f.type) && !/\.pdf$/i.test(f.name)) { toast('PDF dosyası seçin.'); return; }
+    toast('PDF yükleniyor…'); try { const id = await ST.blobPut(f, 'application/pdf'); const old = (r.att || {})[t.dataset.att]; r.att = Object.assign({}, r.att, { [t.dataset.att]: { id, n: f.name, s: f.size, at: Date.now() } }); if (old && old.id && ST.blobDel) ST.blobDel(old.id); saveRec(r); render(); toast('PDF eklendi: ' + f.name); } catch (x) { toast('PDF yüklenemedi: ' + x.message); } return; }
+  if (t.dataset.sphadd && CUR && CUR.status !== 'done') { const r = CUR, id = t.dataset.sphadd, fs = [...t.files]; t.value = ''; if (!fs.length || !ST) return; toast(fs.length + ' fotoğraf yükleniyor…');
+    try { r.phs = r.phs || {}; const L0 = (r.phs[id] = r.phs[id] || []); for (const f of fs) L0.push(await ST.blobPut(await shrinkPh(f))); const sy = scrollY; saveRec(r); render(); scrollTo(0, sy); toast(fs.length + ' fotoğraf eklendi (' + L0.length + ').'); } catch (x) { toast('Fotoğraf yüklenemedi: ' + x.message); } return; }
   if ((t.dataset.pdue || t.dataset.pph) && CUR && CUR.status !== 'done') { const r = CUR, o = pmObj(r, t.dataset.pdue || t.dataset.pph); if (!o) return;
     if (t.dataset.pdue) { o.due = t.value; saveRec(r); return; }
     const fs = [...t.files]; t.value = ''; if (!fs.length || !PMST) return; toast('Fotoğraf yükleniyor…');
@@ -1721,7 +1774,10 @@ let sigFor = '';
 $('sigIn').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f || !sigFor || !ST) return;
   try { const b = await shrinkSig(f); const id = await ST.blobPut(b); SIG = Object.assign({}, SIG, { [sigFor]: id }); put('sig', SIG); render(); sigThumbs(); toast(sigFor + ' imzası kaydedildi.'); } catch (x) { toast('İmza kaydedilemedi: ' + x.message); } };
 async function shrinkSig(f) { const bm = await createImageBitmap(f); const k = Math.min(1, 600 / bm.width, 220 / bm.height); const c = document.createElement('canvas'); c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bm, 0, 0, c.width, c.height); return await new Promise(r => c.toBlob(r, 'image/png')); }
-document.addEventListener('click', async e => { const t = e.target.closest('button,[data-proj]'); if (!t) return;
+document.addEventListener('click', async e => { const im = e.target.closest && e.target.closest('img[data-sph]'); if (im && CUR) { const P = ((CUR.phs || {})[im.dataset.sph]) || []; try { const U = await Promise.all(P.map(b => ST.blobUrl(b))); if (parent.TMSLB) parent.TMSLB(U, +im.dataset.j); else window.open(U[+im.dataset.j], '_blank'); } catch (x) {} return; }
+  const t = e.target.closest('button,[data-proj]'); if (!t) return;
+  if (t.dataset.attv && CUR) { const a = (CUR.att || {})[t.dataset.attv]; if (a) { try { window.open(await ST.blobUrl(a.id), '_blank'); } catch (x) { toast('PDF açılamadı.'); } } return; }
+  if (t.dataset.sphx && CUR && CUR.status !== 'done') { const [id, j] = t.dataset.sphx.split('|'), L0 = ((CUR.phs || {})[id]) || []; if (t.dataset.c !== '1') { t.dataset.c = '1'; t.textContent = 'Sil?'; return; } const b = L0.splice(+j, 1)[0]; if (b && ST.blobDel) ST.blobDel(b); const sy = scrollY; saveRec(CUR); render(); scrollTo(0, sy); return; }
   if (t.dataset.tab) { TAB = t.dataset.tab; FOUND = SQ ? FOUND : null; UTSEL = ''; render(); return; }
   if (t.dataset.stab) { STAB = t.dataset.stab; render(); sigThumbs(); return; }
   if (t.dataset.proj) { OPENP[t.dataset.proj] = !OPENP[t.dataset.proj]; render(); return; }
@@ -1776,12 +1832,16 @@ function atexBox(u, mm, ut) { const L3 = FORMS.filter(f => f.c === 'atex');
 function createRec(fid) { const u = FOUND, f = FM[fid || TAB]; if (!u || !f || !canAdd()) return; UTSEL = utOf(u);
   const m = modelOf(u) || u.mx || ''; if (!m || !itemsFor(f, { model: m, ut: UTSEL, atex: atexOf(u.mo).atex }).length) { toast('Bu form bu cihaz için kullanılmıyor.'); return; }
   if (f.id === 'son' || f.id === 'pak') { const D = dosyaOf(u), bad = D.steps.filter(s => s.f.id !== f.id && (s.e.k === 'red')).length; if (D.po || bad) { toast('Kapı: ' + (D.po ? D.po + ' açık punch' : '') + (D.po && bad ? ' ve ' : '') + (bad ? bad + ' red form' : '') + ' varken ' + f.tr + ' başlatılamaz.'); return; } }
-  const r = { id: 'pk' + uid(), k: u.k, pr: u.pr, sn: u.sn, mo: u.mo, model: m, ...atexOf(u.mo), v29: 1, ut: UTSEL, form: f.id, rev: cfgOf(f.code).rev, lang: LANG, start: Date.now(), end: null, by: ME().name || '', ans: {}, vals: {}, notes: [], miss: [], res: '', status: 'open' };
+  const r = { id: 'pk' + uid(), k: u.k, pr: u.pr, sn: u.sn, mo: u.mo, model: m, ...atexOf(u.mo), v29: 1, v30: f.id === 'vak' ? 1 : undefined, ut: UTSEL, form: f.id, rev: cfgOf(f.code).rev, lang: LANG, start: Date.now(), end: null, by: ME().name || '', ans: {}, vals: {}, notes: [], miss: [], res: '', status: 'open' };
   saveRec(r); CUR = r; render(); scrollTo(0, 0); toast('Form başladı: ' + hm(r.start)); }
 async function complete(r, btn) {
   const f = FM[r.form], its = itemsFor(f, r), miss = its.filter(it => !r.ans[it.id]);
   if (miss.length) { r.tried = true; render(); toast(miss.length + ' madde cevaplanmadı.'); return; }
-  const needT = its.filter(it => it.v && r.ans[it.id] && r.ans[it.id] !== 'na' && LIMDEF[it.id] && !(r.tools || {})[it.id]);
+  const needT = r.form === 'vak' ? [] : its.filter(it => it.v && r.ans[it.id] && r.ans[it.id] !== 'na' && LIMDEF[it.id] && !(r.tools || {})[it.id]);
+  if (r.form === 'vak' && r.v30) { const its9 = its.filter(it => it.ph && r.ans[it.id] && r.ans[it.id] !== 'na' && (((r.phs || {})[it.id]) || []).length < it.ph);
+    if (its9.length) { toast(its9.map(it => it.tr).join(', ') + ': en az ' + its9[0].ph + ' fotoğraf gerekli (' + ((((r.phs || {})[its9[0].id]) || []).length) + ' var).'); return; }
+    const miss = VATT.filter(([k]) => !(r.att || {})[k]); if (miss.length) { toast('PDF rapor eksik: ' + miss.map(x => x[1]).join(', ') + '.'); return; }
+    const dk = toDk(fnum(((r.vals || {}).vak6 || [])[2]), TU(r, 'vak6', 'dk')); if (r.ans.vak6 && r.ans.vak6 !== 'na' && dk != null && dk < 10) { toast('Decay test süresi en az 10 dk olmalı (' + dk + ' dk).'); return; } }
   if (needT.length && CAL && Object.keys(CAL).length) { toast('Ölçüm aleti seçilmedi: ' + needT.map(it => it.tr).join(', ') + '.'); return; }
   if (r.form === 'son' && r.ans.son33 === 'ok' && PMST && unitPunchOpen(r).length) { toast('“Ürüne ait punch\'lar kapatıldı mı?” Uygun işaretli ama cihazda ' + unitPunchOpen(r).length + ' açık punch var. Önce punch\'ları kapatın ya da maddeyi Red işaretleyin.'); return; }
   if (r.res === 'kabul' && hasPunch(r)) { toast('Red verilen madde ya da punch notu varken genel sonuç Kabul olamaz (punch kapanınca kendiliğinden kabule geçer). Şartlı kabul, Eksik kabul ya da Red seçin.'); return; }
@@ -1846,11 +1906,11 @@ const fnum = v => { const n = parseFloat(String(v == null ? '' : v).replace(',',
 function autoV(it, r) { const L0 = limOf(it.id), vv = ((r.vals || {})[it.id]) || [], has = k => fnum(L0[k]) != null, F = []; let need = false, ok = true;
   const chk = (cond, okTxt, badTxt) => { need = true; if (cond === null) { ok = null; return; } if (!cond) { ok = ok === null ? null : false; F.push(badTxt); } else F.push(okTxt); };
   const f2 = n => String(Math.round(n * 100) / 100);
-  if (it.id === 'vak5') { const p0 = fnum(vv[1]), p1 = fnum(vv[3]), h = fnum(vv[4]);
+  if (it.id === 'vak5') { const p0 = toBar(fnum(vv[1]), r), p1 = toBar(fnum(vv[3]), r), h = toH(fnum(vv[4]), TU(r, 'vak5', 'h'));
     if (has('p')) chk(p0 == null ? null : p0 >= fnum(L0.p), `başlangıç ${f2(p0)} ≥ ${L0.p} bar`, `başlangıç ${f2(p0)} < ${L0.p} bar`);
     if (has('h')) chk(h == null ? null : h >= fnum(L0.h), `süre ${f2(h)} ≥ ${L0.h} h`, `süre ${f2(h)} < ${L0.h} h`);
     if (has('dp')) { const d = p0 == null || p1 == null ? null : Math.abs(p1 - p0); chk(d == null ? null : d <= fnum(L0.dp), `ΔP ${d == null ? '' : f2(d)} ≤ ${L0.dp} bar`, `ΔP ${d == null ? '' : f2(d)} > ${L0.dp} bar`); } }
-  else if (it.id === 'vak6') { const m = fnum(vv[0]), a = fnum(vv[1]), dk = fnum(vv[2]);
+  else if (it.id === 'vak6') { const m = fnum(vv[0]), a = fnum(vv[1]), dk = toDk(fnum(vv[2]), TU(r, 'vak6', 'dk'));
     if (has('mic')) chk(m == null ? null : m <= fnum(L0.mic), `vakum ${m} ≤ ${L0.mic} micron`, `vakum ${m} > ${L0.mic} micron`);
     if (has('rise')) { const d = m == null || a == null ? null : a - m; chk(d == null ? null : d <= fnum(L0.rise), `artış ${d} ≤ ${L0.rise} micron`, `artış ${d} > ${L0.rise} micron`); }
     if (has('dk')) chk(dk == null ? null : dk >= fnum(L0.dk), `decay ${dk} ≥ ${L0.dk} dk`, `decay ${dk} < ${L0.dk} dk`); }
@@ -1860,7 +1920,7 @@ let CAL = null; async function loadCal() { try { const sv = window.parent && win
 const addD = (iso, n) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
 const calNx = d => d.nextDate || (d.calDate ? addD(d.calDate, 365) : '');
 const calOk = d => { const nx = calNx(d); return !!nx && nx >= new Date().toISOString().slice(0, 10) && !/hurda|kay[ıi]p|ar[ıi]zal/i.test(d.status || ''); };
-function toolSel(it, r, ro) { const cur = (r.tools || {})[it.id]; if (ro) return cur ? `<div class="mute" style="margin-top:4px">Ölçüm aleti: <b>TMS ${esc(cur.tms)}</b> ${esc(cur.name || '')} · Klb ${esc(cur.cal || '')} · geçerlilik ${dTR(cur.nx)}</div>` : '';
+function toolSel(it, r, ro) { if (r.form === 'vak') return ''; const cur = (r.tools || {})[it.id]; if (ro) return cur ? `<div class="mute" style="margin-top:4px">Ölçüm aleti: <b>TMS ${esc(cur.tms)}</b> ${esc(cur.name || '')} · Klb ${esc(cur.cal || '')} · geçerlilik ${dTR(cur.nx)}</div>` : '';
   if (CAL == null) return '<div class="mute" style="margin-top:4px">Kalibrasyon listesi yükleniyor…</div>';
   const L0 = Object.entries(CAL).map(([id, d]) => Object.assign({ id }, d)).filter(d => d.tmsNo).sort((a, b) => (+a.tmsNo || 0) - (+b.tmsNo || 0));
   if (!L0.length) return '<div class="mute" style="margin-top:4px">Kalibrasyon listesinde alet yok; ölçüm aleti seçilemiyor.</div>';
@@ -1893,19 +1953,22 @@ async function exportX(r, ret) { v29(r);
       if (it.v) { const vv = ((r.vals || {})[it.id] || []); if (f.code === 'FG-O-09.18') x = setCell(x, 'C' + ti.r, vv[0] || '');
         else if (is29) { const num = v => { const n = parseFloat(String(v || '').replace(',', '.')); return isNaN(n) ? null : n; };
           const W = (c, v) => { const n = num(v); x = n != null && String(v).trim().replace(',', '.') === String(n) ? setCell(x, c + ti.r, n, 'n') : setCell(x, c + ti.r, v || ''); };
-          if (it.id === 'vak5') { ['C', 'D', 'E', 'F'].forEach((c, j) => W(c, vv[j])); const p0 = num(vv[1]), p1 = num(vv[3]); x = p0 != null && p1 != null ? setCell(x, 'G' + ti.r, Math.round(Math.abs(p1 - p0) * 100) / 100, 'n') : setCell(x, 'G' + ti.r, ''); W('H', vv[4]); }
-          else ['F', 'G', 'H'].forEach((c, j) => { if (it.id === 'vak7' && c === 'H') { const h = parseFloat(String(vv[j] || '').replace(',', '.')); x = isNaN(h) ? setCell(x, 'H' + ti.r, vv[j] || '') : setCell(x, 'H' + ti.r, h / 24, 'n'); } else W(c, vv[j]); }); }
+          /* basınç: psi seçildiyse "150 psi (10,34 bar)" yazılır (şablon sütunu bar); süreler şablon birimine çevrilir */
+          const pu = PU(r), WP = (c, v) => { const n = num(v); if (pu === 'bar' || n == null) return W(c, v); x = setCell(x, c + ti.r, String(v).trim() + ' psi (' + String(Math.round(n * BAR.psi * 100) / 100).replace('.', ',') + ' bar)'); };
+          const n2 = v => { const n = num(v); return n == null ? '' : String(Math.round(n * 1000) / 1000); };
+          if (it.id === 'vak5') { W('C', vv[0]); WP('D', vv[1]); W('E', vv[2]); WP('F', vv[3]); const p0 = num(vv[1]), p1 = num(vv[3]); x = p0 != null && p1 != null ? (pu === 'bar' ? setCell(x, 'G' + ti.r, Math.round(Math.abs(p1 - p0) * 100) / 100, 'n') : setCell(x, 'G' + ti.r, (Math.round(Math.abs(p1 - p0) * 100) / 100) + ' psi')) : setCell(x, 'G' + ti.r, ''); W('H', n2(toH(num(vv[4]), TU(r, 'vak5', 'h')))); }
+          else ['F', 'G', 'H'].forEach((c, j) => { if (it.id === 'vak7' && c === 'H') { const h = toH(num(vv[j]), TU(r, 'vak7', 'h')); x = h == null ? setCell(x, 'H' + ti.r, vv[j] || '') : setCell(x, 'H' + ti.r, h / 24, 'n'); } else if (it.id === 'vak6' && c === 'H') W(c, n2(toDk(num(vv[j]), TU(r, 'vak6', 'dk')))); else W(c, vv[j]); }); }
         return; }
       if (is29) { x = putMark(x, 'G', ti.r, a, 'ok'); if (a === 'na') x = putMark(x, 'G', ti.r, a, 'na'); x = putMark(x, 'H', ti.r, a, 'red'); if (a === 'na') x = putMark(x, 'H', ti.r, a, 'na'); return; }
       ['ok', 'red', 'na'].forEach((k, j) => { if (cb[j]) x = putMark(x, cb[j], ti.r, a, k); }); });
     // eklenen sorular: son maddenin altına yeni satır
-    const added = its.filter(it => it.cq); let shift = 0;
+    const added = its.filter(it => it.cq || f.items.indexOf(it) >= T.items.length); let shift = 0;
     if (added.length && T.items.length) { const last = T.items[T.items.length - 1].r; x = shiftRows(x, last + 1, added.length); shift = added.length;
       wb = wb.replace(/(\$[A-Z]+\$)(\d+)(<\/definedName>)/g, (a, p, n, q) => p + (+n > last ? +n + added.length : n) + q);
       added.forEach((it, j) => { const rr = last + 1 + j; x = cloneRow(x, last, rr); x = setCell(x, 'A' + rr, String(T.items.length + j + 1)); x = setCell(x, 'B' + rr, it.tr + (it.en && it.en !== it.tr ? '\n(' + it.en + ')' : ''));
         const a = r.ans[it.id]; const cb = T.items[T.items.length - 1].cb.length ? T.items[T.items.length - 1].cb : ['C', 'D', 'E']; if (is29) { x = putMark(x, 'G', rr, a, a === 'na' ? 'na' : 'ok'); x = putMark(x, 'H', rr, a, a === 'na' ? 'na' : 'red'); } else ['ok', 'red', 'na'].forEach((k, q) => { if (cb[q]) x = putMark(x, cb[q], rr, a, k); }); }); }
     // notlar (punch no ile), eksikler, genel sonuç
-    const nl = [...Object.entries(r.tools || {}).map(([k, d]) => 'Ölçüm aleti (' + ((allItems(f).find(x => x.id === k) || {}).en || k) + '): TMS ' + d.tms + ' ' + (d.name || '') + ' · Klb ' + (d.cal || '') + ' · ' + dTR(d.nx)), ...(r.notes || []).map(n => (n.pm ? n.pm.no + ' – ' : '') + n.t), ...(r.res === 'eksik' ? (r.miss || []).map(m => (m.pm ? m.pm.no + ' – ' : '') + 'Eksik malzeme: ' + m.m + (m.q ? ' × ' + m.q : '') + (m.n ? ' (' + m.n + ')' : '')) : [])];
+    const nl = [...(r.form === 'vak' ? [...VATT.filter(([k]) => (r.att || {})[k]).map(([k, tr, en]) => 'Ek / Attachment: ' + en + ' – ' + r.att[k].n), ...Object.entries(r.phs || {}).filter(([k, v]) => v.length).map(([k, v]) => 'Sniffing test: ' + v.length + ' photos (quality file PDF)')] : []), ...Object.entries(r.tools || {}).map(([k, d]) => 'Ölçüm aleti (' + ((allItems(f).find(x => x.id === k) || {}).en || k) + '): TMS ' + d.tms + ' ' + (d.name || '') + ' · Klb ' + (d.cal || '') + ' · ' + dTR(d.nx)), ...(r.notes || []).map(n => (n.pm ? n.pm.no + ' – ' : '') + n.t), ...(r.res === 'eksik' ? (r.miss || []).map(m => (m.pm ? m.pm.no + ' – ' : '') + 'Eksik malzeme: ' + m.m + (m.q ? ' × ' + m.q : '') + (m.n ? ' (' + m.n + ')' : '')) : [])];
     let maxR = T.max + shift;
     if (T.list && T.list.length) { T.list.forEach((lr, i) => { if (nl[i] != null) x = setCell(x, 'B' + (lr + shift), nl[i]); }); }
     else if (T.notes) x = setCell(x, 'A' + (T.notes[0] + shift), (nl.length ? 'Notlar / Notes:\n' + nl.join('\n') : 'Notlar / Notes: —'));
@@ -1914,7 +1977,7 @@ async function exportX(r, ret) { v29(r);
     const ls = cellS(x, is29 ? 'B8' : 'A4'), vs = cellS(x, is29 ? 'B8' : 'B4');
     const put2 = (row, a, b, h) => { const rx = `<row r="${row}"${h ? ` ht="${h}" customHeight="1"` : ''}><c r="A${row}"${ls ? ` s="${ls}"` : ''} t="inlineStr"><is><t xml:space="preserve">${xE(a)}</t></is></c><c r="B${row}"${vs ? ` s="${vs}"` : ''} t="inlineStr"><is><t xml:space="preserve">${xE(b)}</t></is></c></row>`;
       x = x.replace('</sheetData>', rx + '</sheetData>'); };
-    if (is29) { x = setCell(x, 'F18', 'CONTROLLER: ' + (r.endBy || r.by) + '\nDATE: ' + dTR(r.end || r.start) + '\nSIGNATURE:'); }
+    if (is29) { x = setCell(x, 'F' + (18 + shift), 'CONTROLLER: ' + (r.endBy || r.by) + '\nDATE: ' + dTR(r.end || r.start) + '\nSIGNATURE:'); }
     const rRes = maxR + 1, rBy = maxR + 2, rSig = maxR + 3;
     put2(rRes, 'Genel Sonuç\n(Overall Result)', r.res ? RESN[r.res][1] + ' (' + RESN[r.res][2] + ')' : '');
     if (!is29 && !isAtx) { put2(rBy, 'Kontrolü Yapan Personel\n(Quality Personnel)', r.endBy || r.by); put2(rSig, 'İmza\n(Signature)', '', 48); }
@@ -1926,7 +1989,7 @@ async function exportX(r, ret) { v29(r);
     // imza resmi
     const sid = SIG[r.endBy || r.by];
     if (sid && ST) { try { const blob = await (await fetch(await ST.blobUrl(sid))).blob(); const bm = await createImageBitmap(blob); const hpx = 56, wpx = Math.round(bm.width * hpx / bm.height);
-        const at = is29 ? { col: 6, row: 17 } : isAtx ? { col: 3, row: +ATXC[f.code].slice(1) - 1 } : { col: 1, row: rSig - 1 };
+        const at = is29 ? { col: 6, row: 17 + shift } : isAtx ? { col: 3, row: +ATXC[f.code].slice(1) - 1 } : { col: 1, row: rSig - 1 };
         x = await addPic(z, T.sheet, x, blob, at, wpx * 9525, hpx * 9525); } catch (e) { console.warn('imza', e); } }
     z.file(T.sheet, x); z.file('xl/workbook.xml', wb); if (z.file('xl/calcChain.xml')) { z.remove('xl/calcChain.xml'); let ct = await z.file('[Content_Types].xml').async('string'); ct = ct.replace(/<Override PartName="\/xl\/calcChain.xml"[^>]*\/>/, ''); z.file('[Content_Types].xml', ct); let wr = await z.file('xl/_rels/workbook.xml.rels').async('string'); wr = wr.replace(/<Relationship [^>]*calcChain[^>]*\/>/, ''); z.file('xl/_rels/workbook.xml.rels', wr); }
     const out = await z.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });

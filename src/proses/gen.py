@@ -51,6 +51,11 @@ for fid,code,rev,proc,proce,tr,en,cond,base in F:
         if fid=='vak' and i==5: it['tr'],it['en'],it['v']='Vakum testi','Vacuum Test',[['micron','Vakum','Micron'],['micron','Decay testi sonrası','After decay test'],['dk','Decay test süresi','Decay test time']]
         its.append(it)
         if fid=='vak' and i==5: its.append({'id':'vak7','tr':'Soğutucu akışkan şarjı','en':'Refrigerant Charge','m':list(it['m']),'v':[['','Akışkan tipi','Refrigerant type'],['kg','Şarj miktarı','Charge amount'],['h','Süre','Time']]})
+    if fid=='vak':  # 15.12.2026: hortum basma + sıvı hattı, decay min 10 dk, özel vakum hortumu, sniffing (≥10 foto)
+        for x in its:
+            if x['id']=='vak3': x['tr'],x['en']='Hortumlar basma hattına ve sıvı hattına bağlanıp selenoid valf manyetiği takıldı mı ?','Are the hoses connected to the discharge line and the liquid line, and is the solenoid valve coil installed?'
+            if x['id']=='vak6': x['v'][2]=['dk','Decay test süresi (min 10 dk)','Decay test time (min 10 min)']
+        mm=list(its[0]['m']); its.append({'id':'vak8','tr':'Vakum işlemine özel vakum hortumu kullanıldı mı? (Soğutucu akışkan şarj hortumu kullanılmadı)','en':'Was a dedicated vacuum hose used for evacuation (not the refrigerant charging hose)?','m':mm}); its.append({'id':'vak9','tr':'Sniffing testi (kaçak dedektörü ile)','en':'Sniffing test (with leak detector)','m':mm,'ph':10})
     d={'id':fid,'code':code,'rev':rev,'proc':proc,'procE':proce,'tr':tr,'en':en,'base':[m for m in M if m in base],'items':its}
     if cond: d['c']=cond
     if fid in ('pak','yag'): d['foto']=1
