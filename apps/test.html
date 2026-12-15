@@ -1602,7 +1602,6 @@ function makeSummary(samples) {
    Hava/su debisi ve elektrik girişi elle girildiği için bu hesaba dahil değildir (debi standardı bekleniyor). */
 const UNC_DEV = [   // testo Smart Probes veri sayfası (doğruluk ± yarı genişlik; 1 dijit = çözünürlük)
   { re: /549|552/, n: 'testo 549i', P: { a: () => 0.005 * 60 + 0.01, d: ['±%0,5 tam skala (60 bar) ±1 dijit', '±0.5 % of full scale (60 bar) ±1 digit'] } },
-  { re: /55[07]s?|570/, n: 'testo 557s', P: { a: v => 0.005 * Math.abs(v) + 0.01, d: ['±%0,5 okuma ±1 dijit', '±0.5 % of reading ±1 digit'] }, T: { a: () => 0.5, d: ['±0,5 °C', '±0.5 °C'] } },
   { re: /115/, n: 'testo 115i', T: { a: () => 1.3, d: ['±1,3 °C (−20…+85 °C)', '±1.3 °C (−20…+85 °C)'], rng: [-20, 85] } },
   { re: /915/, n: 'testo 915i', T: { a: v => (v >= -50 && v <= 100) ? 1.0 : 0.01 * Math.abs(v), d: ['±1,0 °C (−50…+100 °C), dışında ±%1 okuma', '±1.0 °C (−50…+100 °C), otherwise ±1 % of reading'] } },
   { re: /605/, n: 'testo 605i', T: { a: v => v < 0 ? 0.8 : 0.5, d: ['±0,8 °C (−20…0 °C), ±0,5 °C (0…+60 °C)', '±0.8 °C (−20…0 °C), ±0.5 °C (0…+60 °C)'] }, RH: { a: v => v < 10 || v > 90 ? 5 : v < 35 || v > 65 ? 3 : 2, d: ['±2 %RH (35…65), ±3 %RH (10…35, 65…90), ±5 %RH (dışında)', '±2 %RH (35…65), ±3 %RH (10…35, 65…90), ±5 %RH (otherwise)'] } },
@@ -1613,7 +1612,7 @@ const UNC_DEV = [   // testo Smart Probes veri sayfası (doğruluk ± yarı geni
 const UNC_GUESS = { RH: 'testo 605i', P: 'testo 549i', DP: 'testo 510i', V: 'testo 410i', T: 'testo 115i' };
 const uncDev = (s, qs) => { let d = String((live[s] && live[s].dev) || (cfg.probes[s] && cfg.probes[s].dev) || (T.pdev && T.pdev[s]) || ''), g = false;
   if (!d && qs && qs.size) { d = UNC_GUESS[['RH', 'P', 'DP', 'V', 'T'].find(q => qs.has(q))] || ''; g = !!d; }
-  const D = UNC_DEV.find(x => x.re.test(d)) || null; return D && g ? Object.assign({}, D, { n: D.n + ' ' + _('(ölçülen büyüklüğe göre varsayıldı)', '(assumed from measured quantity)') }) : D; };
+  return UNC_DEV.find(x => x.re.test(d)) || null; };
 /** ham anahtarın büyüklüğü ve SI'ya çevirme (Pa yalnız 510i) */
 function uncQty(k, u) {
   if (/dew|wet|enthal|abs/i.test(k)) return null;
@@ -1635,7 +1634,8 @@ function uncProbes(samples, tEnd) {
   for (const sk of keys) { const [s, k] = sk.split('|'); const u0 = units[sk] ?? guessUnit(k), Q = uncQty(k, u0); if (!Q) continue;
     let D = uncDev(s, QS[s]), sp = D && D[Q.q];
     /* cihaz modeli tabloda yoksa ya da o büyüklüğü vermiyorsa (ör. manifold, CoolZone girişi) ölçülen büyüklüğe göre varsayılır: grafiklerin hepsinde ±U olsun */
-    if (!sp) { const G0 = UNC_DEV.find(x => x.re.test(UNC_GUESS[Q.q] || '')); if (G0 && G0[Q.q]) { D = Object.assign({}, G0, { n: G0.n + ' ' + _('(ölçülen büyüklüğe göre varsayıldı)', '(assumed from measured quantity)') }); sp = D[Q.q]; } } const vals = W.map(x => x.p[s] && x.p[s][k]).filter(isNum).map(Q.si); if (!vals.length) continue;
+    /* TMS'nin probları: testo 549i (basınç), 115i (boru sıcaklığı), 605i (hava sıcaklığı + nem). Cihaz adı gelmeyen / tanınmayan probda, probun ölçtüklerine göre bu üçünden biri alınır: nem ölçüyorsa 605i, basınç 549i, yalnız sıcaklık 115i */
+    if (!sp) { const qs = QS[s] || new Set([Q.q]), nm = qs.has('RH') ? 'testo 605i' : qs.has('P') ? 'testo 549i' : UNC_GUESS[Q.q] || '', G0 = UNC_DEV.find(x => x.re.test(nm)); if (G0 && G0[Q.q]) { D = G0; sp = G0[Q.q]; } } const vals = W.map(x => x.p[s] && x.p[s][k]).filter(isNum).map(Q.si); if (!vals.length) continue;
     const m = vals.reduce((x, y) => x + y, 0) / vals.length, A = sdev(vals), a = sp ? sp.a(m) : null, B = a != null ? a / Math.sqrt(3) : null, uc = B != null ? Math.sqrt(A * A + B * B) : null;
     out.push({ s, k, u0, q: Q.q, un: Q.un, si: Q.si, n: vals.length, mean: m, A, a, B, u: uc, U: uc != null ? 2 * uc : null, dev: D ? D.n : ((live[s] && live[s].dev) || ''), d: sp ? (Array.isArray(sp.d) ? _(sp.d[0], sp.d[1]) : sp.d) : '', out: sp && sp.rng ? (m < sp.rng[0] || m > sp.rng[1]) : false }); }
   return out.sort((x, y) => String(probeLabel(x.s)).localeCompare(String(probeLabel(y.s)), 'tr') || x.q.localeCompare(y.q));
