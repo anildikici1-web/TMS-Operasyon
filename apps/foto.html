@@ -51,7 +51,7 @@ button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--lin
 .th{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:4px;margin-top:8px}.th img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;background:var(--chip)}
 .big1{min-height:56px;flex:1;min-width:160px;font-size:16px;font-weight:700;border:2px solid var(--acc);color:var(--acc);border-radius:12px;background:transparent}.big1.p2{border-color:var(--ok);color:var(--ok)}
 .seg2{display:flex;gap:0;margin:8px 0;border:1px solid var(--line);border-radius:10px;overflow:hidden;width:max-content;max-width:100%}.seg2 button{border:0;border-radius:0;padding:8px 16px;background:var(--card)}.seg2 button.on{background:var(--acc);color:#fff}.seg2.top{margin:0 0 12px}
-.tc .vtag{position:absolute;left:4px;bottom:3px;font-size:14px;pointer-events:none}.tc{position:relative}.tx{position:absolute;top:2px;right:2px;width:26px;height:26px;padding:0;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:13px;line-height:26px;min-height:0}.tx.sure{width:auto;padding:0 8px;border-radius:13px;background:var(--bad)}
+.tc .btag{position:absolute;left:0;right:0;bottom:0;background:#c8372de6;color:#fff;font-size:11px;font-weight:700;text-align:center;padding:2px 0;pointer-events:none}.tc img.blr{outline:3px solid #c8372d;outline-offset:-3px}.tc .vtag{position:absolute;left:4px;bottom:3px;font-size:14px;pointer-events:none}.tc{position:relative}.tx{position:absolute;top:2px;right:2px;width:26px;height:26px;padding:0;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:13px;line-height:26px;min-height:0}.tx.sure{width:auto;padding:0 8px;border-radius:13px;background:var(--bad)}
 .seg2.flt{flex-wrap:wrap;width:auto;margin-top:12px}.seg2.flt button{padding:7px 10px;font-size:13px}.seg2 .cn{opacity:.75;font-size:11.5px}.pill.miss{background:color-mix(in srgb,var(--bad) 12%,var(--card));color:var(--bad)}
 #cam{position:fixed;top:0;left:0;right:0;height:100dvh;z-index:50;background:#000;display:flex;flex-direction:column}#cam video{flex:1;min-height:0;width:100%;object-fit:contain;background:#000}
 .camtop{position:absolute;top:0;left:0;right:0;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;color:#fff;background:linear-gradient(#0009,#0000);font-size:14px}
@@ -150,7 +150,7 @@ async function purgeOld() { if (!PS || !PS.blobDel || (me().role || 'guest') ===
     nr.purged = { at: Date.now(), n: nr.ph.length, nv: nr.ph.filter(isVid).length }; nr.ph = []; PH[key] = nr; try { await PS.put(key, nr); n++; } catch (e) {} }
   if (n) { render(); toast(n + ' cihazın yüklenmiş fotoğraf/videoları (5 günü dolan) programdan silindi.'); } }
 const purgeNote = r => r.purged ? `<div class="sub" style="margin-top:6px">${r.purged.n} dosya şirket sunucusuna yüklendikten 5 gün sonra programdan silindi (${fD(r.purged.at)}).</div>` : r.up && (r.ph || []).length ? `<div class="sub" style="margin-top:6px">Yüklendi; fotoğraf/videolar ${fD(r.up.at + KEEP)} tarihinde programdan silinecek.</div>` : '';
-function tile(x, kind, i, r) { return `<div class="tc">${isVid(x) ? `<video data-bid="${esc(x.b)}" muted playsinline preload="metadata" data-f="view" data-k="${kind}" data-i="${i}"></video><span class="vtag">🎬</span>` : `<img data-bid="${esc(x.b)}" alt="${i + 1}. fotoğraf" data-f="view" data-k="${kind}" data-i="${i}">`}${r.up ? '' : `<button type="button" class="tx" data-f="phdel" data-k="${kind}" data-i="${i}" title="Sil" aria-label="Sil">✕</button>`}</div>`; }
+function tile(x, kind, i, r) { return `<div class="tc">${isVid(x) ? `<video data-bid="${esc(x.b)}" muted playsinline preload="metadata" data-f="view" data-k="${kind}" data-i="${i}"></video><span class="vtag">🎬</span>` : `<img data-bid="${esc(x.b)}" alt="${i + 1}. fotoğraf" data-f="view" data-k="${kind}" data-i="${i}"${x.blur ? ' class="blr"' : ''}>${x.blur ? `<span class="btag" title="Bulanık çekilmiş olabilir (${x.blur === 'k' ? 'karanlık' : 'sallantı'})">⚠ ${x.blur === 'k' ? 'Karanlık' : 'Bulanık'}</span>` : ''}`}${r.up ? '' : `<button type="button" class="tx" data-f="phdel" data-k="${kind}" data-i="${i}" title="Sil" aria-label="Sil">✕</button>`}</div>`; }
 function pendList() { const L = Object.values(PH).filter(r => r.done && !r.up && (r.ph || []).length).sort((a, b) => a.done.at - b.done.at);
   const blk = kind => { const A = L.filter(r => r.kind === kind); return `<div class="pl"><div class="plh">${KN[kind]} <span class="pill">${A.length}</span></div>${A.map(r => `<div class="pi"><div><b>${esc(r.pr)}</b> · ${esc(r.model)} <span class="sub">${esc(r.sn)}</span><div class="sub">${r.ph.length} foto · tamamlandı ${fD(r.done.at)} · ${esc(r.done.by || '')}</div><div class="sub mono">${esc(folderOf(r))}${kind === 'pak' ? '\\PAKETLEME' : ''}</div></div>
       <div class="row" style="gap:6px;margin-top:6px"><button type="button" data-f="zip" data-r="${esc(r.key)}">📁 Klasör oluştur</button><button type="button" class="pri" data-f="up" data-r="${esc(r.key)}">✓ Yüklendi</button></div></div>`).join('') || '<div class="sub">Bekleyen yok</div>'}</div>`; };
@@ -215,11 +215,11 @@ function annotate(file,opts){ opts=opts||{}; return new Promise(async res=>{ let
       else if(a==='cancel'){ d.remove(); res(null); } else if(a==='rm'){ d.remove(); res({remove:true}); }
       else if(a==='ok'){ draw(); cv.toBlob(bl=>{ d.remove(); res({blob:bl||file}); },'image/jpeg',.88); } });
     draw(); }); }
-function addPhoto(u, kind, blob, ext) { const at = Date.now(), by = me().name;
+function addPhoto(u, kind, blob, ext, meta) { const at = Date.now(), by = me().name;
   const vid = /^video\//.test(blob.type || '') || /^\.(mp4|mov|m4v|webm|3gp|avi)$/i.test(ext || ''); const upP = slot().then(() => vid ? blob : stampPhoto(blob)).then(b => { if (b !== blob) { blob = b; ext = '.jpg'; } return PS.blobPut(blob); }).finally(free);
   const p = ADDQ.then(() => upP).then(async id => { const key = pk(u, kind); const r = PH[key] ? JSON.parse(JSON.stringify(PH[key])) : { key, id: u.id, pr: u.pr, sn: u.sn, model: u.model, kind, ph: [] };
     if (r.done) { r.done = null; r.up = null; }   // tamamlandıktan sonra yeni fotoğraf: yeniden tamamlanmalı
-    r.ph.push({ b: id, at, by, ext: ext || '.jpg', size: blob.size }); PH[key] = r; await PS.put(key, r); });
+    r.ph.push(Object.assign({ b: id, at, by, ext: ext || '.jpg', size: blob.size }, meta || {})); PH[key] = r; await PS.put(key, r); });
   ADDQ = p.catch(() => {}); return p; }
 async function upload(kind, files) {
   const u = SEL; if (!u || !PS) return; files = [...files]; if (!files.length) return; const pk = window.__tmsPick && Date.now() - window.__tmsPick.at < 60000 ? window.__tmsPick : null; window.__tmsPick = null; UP = { n: 0, t: files.length, ok: 0, e: 0, sel: pk ? pk.sel : files.length, drop: pk ? pk.drop : 0 }; upDraw(); render(); let ok = 0;
@@ -235,7 +235,7 @@ function viewOpen(u, kind, i) { const r = recOf(u, kind); if (!r || !(r.ph || []
   let x0 = null; o.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true }); o.addEventListener('touchend', e => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 50) viewGo(dx < 0 ? 1 : -1); x0 = null; });
   viewShow(); }
 async function viewShow() { if (!VW) return; const r = recOf(VW.u, VW.kind), L = r ? r.ph : []; if (!L.length) return viewClose(); VW.i = (VW.i + L.length) % L.length; const x = L[VW.i];
-  $('vwT').textContent = `${KN[VW.kind]} · ${VW.i + 1} / ${L.length} · ${fD(x.at)} ${fT(x.at)}${x.by ? ' · ' + x.by : ''}`; const im = $('vwI'); im.removeAttribute('src'); let vv = $('vwV'); if (vv) vv.remove();
+  $('vwT').textContent = `${KN[VW.kind]} · ${VW.i + 1} / ${L.length} · ${fD(x.at)} ${fT(x.at)}${x.by ? ' · ' + x.by : ''}${x.blur ? ' · ⚠ ' + (x.blur === 'k' ? 'karanlık' : 'bulanık') + ' çekilmiş olabilir' : ''}`; const im = $('vwI'); im.removeAttribute('src'); let vv = $('vwV'); if (vv) vv.remove();
   if (isVid(x)) { im.hidden = true; vv = document.createElement('video'); vv.id = 'vwV'; vv.controls = true; vv.playsInline = true; vv.style.cssText = 'max-width:100%;max-height:100%;background:#000'; im.parentNode.insertBefore(vv, im); try { vv.src = await PS.blobUrl(x.b); } catch (e) {} return; }
   im.hidden = false; try { im.src = await PS.blobUrl(x.b); } catch (e) {} }
 function viewGo(k) { if (VW) { VW.i += k; viewShow(); } }
@@ -267,10 +267,10 @@ function camFlashUi() { const C = CAM, b = $('camFl'); if (!C || !b) return; if 
   if (C.fm === 'torch' && !C.torch) C.fm = 'on'; b.textContent = FLN[C.fm] || FLN.off; b.classList.toggle('on', C.fm !== 'off'); }
 async function camTorch(on) { const C = CAM; if (!C || !C.torch) return; const v = on != null ? on : C.fm === 'torch'; try { await C.tr.applyConstraints({ advanced: [{ torch: v }] }); } catch (e) {} }
 function camFlash() { const C = CAM; if (!C || !camCanFlash(C)) return; const L = ['off', 'on'].concat(C.torch ? ['torch'] : []); C.fm = L[(L.indexOf(C.fm) + 1) % L.length]; try { localStorage.setItem('tms-flash', C.fm); } catch (e) {} camFlashUi(); camTorch(); }
-function camCount() { const C = CAM; if (!C) return; const skip = (C.bl || 0) + (C.black || 0), up = C.q - C.ok - C.err, wait = C.n - C.q - skip;
-  const t = `<b>${C.n} çekildi</b> · <b style="color:#7ee2a8">${C.ok} kaydedildi</b>${up > 0 ? ' · ⏳ ' + up + ' yükleniyor' : ''}${wait > 0 ? ' · ' + wait + ' işleniyor' : ''}${C.bl ? ' · <b style="color:#ffb4ab">' + C.bl + ' bulanık</b>' : ''}${C.black ? ' · ' + C.black + ' siyah' : ''}${C.err ? ' · <b style="color:#ffb4ab">' + C.err + ' hata</b>' : ''}`;
+function camCount() { const C = CAM; if (!C) return; const skip = C.black || 0, up = C.q - C.ok - C.err, wait = C.n - C.q - skip;
+  const t = `<b>${C.n} çekildi</b> · <b style="color:#7ee2a8">${C.ok} kaydedildi</b>${up > 0 ? ' · ⏳ ' + up + ' yükleniyor' : ''}${wait > 0 ? ' · ' + wait + ' işleniyor' : ''}${C.bl ? ' · <b style="color:#ffb4ab">⚠ ' + C.bl + ' bulanık (kaydedildi)</b>' : ''}${C.black ? ' · ' + C.black + ' siyah' : ''}${C.err ? ' · <b style="color:#ffb4ab">' + C.err + ' hata</b>' : ''}`;
   const el = $('camN'); if (el) el.innerHTML = `<b>${C.ok}/${C.n}</b>`; const e2 = $('camN2'); if (e2) e2.innerHTML = t;
-  const m = $('camE'); if (m) { m.hidden = !C.lastErr; m.innerHTML = C.lastErr ? '⚠ ' + esc(C.lastErr) + (C.lastBlur ? ' <button type="button" id="camKeep" style="margin-left:8px">Yine de kaydet</button>' : '') : ''; const k = $('camKeep'); if (k) k.onclick = camKeepBlur; } }
+  const m = $('camE'); if (m) { m.hidden = !C.lastErr; m.innerHTML = C.lastErr ? '⚠ ' + esc(C.lastErr) : ''; } }
 /* keskinlik: canlı görüntünün orta yarısı, 480 px ölçekte Laplace varyansı. Mutlak eşik video karelerinde işe yaramadı (sahnenin dokusuna bağlı);
    bu yüzden aynı sahnenin son 2 sn'deki en iyi değeriyle kıyaslanır: deklanşörde değer bunun %55'inin altındaysa telefon sallanıyordur. */
 let CAMSC = null;
@@ -284,7 +284,7 @@ function camRef(C) { const t = performance.now(); C.hist = (C.hist || []).filter
 function camSample() { const C = CAM; if (!C || C.grab || document.hidden) return; const s = camSharp($('camV')); if (s && s.mean > 6) { C.hist = C.hist || []; C.hist.push([performance.now(), s.v]); camRef(C); } }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 /* deklanşör: kare HEMEN alınır (eskiden sıraya giriyordu; "Bitti"ye basınca sıradaki kareler kayboluyordu). Görüntü sallanıyorsa 0,8 sn'ye kadar
-   net bir an beklenir; gelmezse kare "bulanık" sayılır ve kaydedilmez ("Yine de kaydet" ile kaydedilebilir). */
+   net bir an beklenir; gelmezse kare yine KAYDEDİLİR ama üzerine "⚠ Bulanık" işareti konur (personel kaydetmeyi unutup fotoyu kaybetmesin). */
 function camShot() { const C = CAM; if (!C) return; C.n++; camCount(); const f = $('camF'); if (f) { f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); }
   C.busy = C.busy.then(() => camGrab(C)).catch(e => { C.err++; C.lastErr = e.message || String(e); camCount(); }); }
 async function camGrab(C) { while (C.enc >= 3) await sleep(80); /* bellek: en çok 3 büyük kare aynı anda kodlanır */
@@ -305,15 +305,14 @@ async function camGrab(C) { while (C.enc >= 3) await sleep(80); /* bellek: en ç
   const dark = s.mean < 25; C.enc = (C.enc || 0) + 1;
   cv.toBlob(blob => { C.enc--; cv.width = cv.height = 0;
     if (!blob) { C.err++; C.lastErr = 'Kare kaydedilemedi (bellek)'; log({ res: 'hata', flag: true }); camCount(); return; }
-    if (!ok || dark) { C.bl = (C.bl || 0) + 1; C.lastBlur = blob; C.lastErr = (dark ? 'Son fotoğraf çok karanlık' : 'Son fotoğraf bulanık / sallantılı (keskinlik ' + s.v + ', az önce ' + ref + ')') + ' — kaydedilmedi, telefonu sabit tutup tekrar çekin.'; log({ res: dark ? 'karanlik' : 'bulanik', flag: true }); camCount(); return; }
+    if (!ok || dark) { C.bl = (C.bl || 0) + 1; log({ res: dark ? 'karanlik' : 'bulanik', flag: true }); camSave(C, blob, { blur: dark ? 'k' : 'b' }); C.lastErr = (dark ? 'Son fotoğraf karanlık' : 'Son fotoğraf bulanık / sallantılı') + ' — kaydedildi ama altına ⚠ işareti kondu; gerekirse tekrar çekin.'; camCount(); return; }
     log({ res: 'ok', flag: false }); camSave(C, blob); }, 'image/jpeg', 0.92); }
-function camSave(C, blob) { C.q++; C.lastErr = ''; C.lastBlur = null; camCount();
-  addPhoto(C.u, C.kind, blob, '.jpg').then(() => { C.ok++; camUpd(C); }, e => { C.err++; C.lastErr = e.code === 'too_large' ? 'Sunucu programı güncel değil (büyük dosya parça parça gönderilemedi)' : (e.message || String(e)); camUpd(C); }); }
+function camSave(C, blob, meta) { C.q++; C.lastErr = ''; camCount();
+  addPhoto(C.u, C.kind, blob, '.jpg', meta).then(() => { C.ok++; camUpd(C); }, e => { C.err++; C.lastErr = e.code === 'too_large' ? 'Sunucu programı güncel değil (büyük dosya parça parça gönderilemedi)' : (e.message || String(e)); camUpd(C); }); }
 /* kamera kapandıktan sonra da yükleme sayacı ekranda kalır (alttaki yüzen kutu) */
-function camUpd(C) { if (CAM === C) { camCount(); return; } const U = { sel: C.n, drop: (C.bl || 0) + (C.black || 0), dropT: 'kaydedilmedi (bulanık/siyah)', t: C.q, n: C.ok + C.err, ok: C.ok, e: C.err };
+function camUpd(C) { if (CAM === C) { camCount(); return; } const U = { sel: C.n, drop: C.black || 0, dropT: 'siyah kare kaydedilmedi', bl: C.bl || 0, t: C.q, n: C.ok + C.err, ok: C.ok, e: C.err };
   if (U.n >= U.t) { if (UP && UP.cam) UP = null; render(); thumbs(); upDraw(U); } else { UP = Object.assign(U, { cam: 1 }); upDraw(); } }
 async function camRestart(C) { if (!CAM || CAM !== C) return; try { C.st.getTracks().forEach(t => t.stop()); } catch (e) {} try { const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 4096 }, height: { ideal: 3072 } }, audio: false }); C.st = st; C.tr = st.getVideoTracks()[0]; try { C.ic = window.ImageCapture ? new ImageCapture(C.tr) : null; } catch (e) { C.ic = null; } const v = $('camV'); if (v) { v.srcObject = st; try { await v.play(); } catch (e) {} } } catch (e) { C.lastErr = 'Kamera yeniden açılamadı: ' + (e.message || e.name); camCount(); } }
-async function camKeepBlur() { const C = CAM; if (!C || !C.lastBlur) return; const b = C.lastBlur; C.lastBlur = null; C.bl = Math.max(0, (C.bl || 0) - 1); camSave(C, b); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && CAM) { const v = $('camV'); if (CAM.tr.readyState !== 'live') camRestart(CAM); else if (v && v.paused) v.play().catch(() => {}); } });
 async function camClose() { const C = CAM; if (!C) return; const x = $('camX'); if (x) { x.disabled = true; x.textContent = 'Bekleyin…'; }
   await C.busy; while (C.enc > 0) await sleep(80); /* çekilen kareler bitmeden kamera kapanmaz */
@@ -463,7 +462,7 @@ async function kSave(key, patch) { const g = kGroups(KP).find(x => x.key === key
 let KADD = null;
 /* yükleme sayacı: ekranın altında sabit — kaç çekildi, kaç bulanık çıkarıldı, kaçı yüklendi */
 function upDraw(fin) { let b = document.getElementById('upfl'); if (!b) { b = document.createElement('div'); b.id = 'upfl'; document.body.appendChild(b); } const U = fin || UP; if (!U) { b.hidden = true; return; } b.hidden = false; clearTimeout(b._t);
-  b.innerHTML = `<div><b>📷 ${U.sel} çekildi</b>${U.drop ? ` · ${U.drop} ${U.dropT || 'bulanık çıkarıldı'}` : ''} · ${fin ? `<b style="color:#7ee2a8">${U.ok} yüklendi ✓</b>${U.e ? ` · <b style="color:#ffb4ab">${U.e} yüklenemedi</b>` : ''}` : `${U.n} / ${U.t} yüklendi${U.e ? ` · ${U.e} hata` : ''}`}</div>${fin ? '' : `<div class="prog" style="margin-top:6px"><i style="width:${U.n / U.t * 100}%"></i></div>`}`;
+  b.innerHTML = `<div><b>📷 ${U.sel} çekildi</b>${U.drop ? ` · ${U.drop} ${U.dropT || 'bulanık çıkarıldı'}` : ''}${U.bl ? ` · <b style="color:#ffb4ab">⚠ ${U.bl} bulanık işaretli</b>` : ''} · ${fin ? `<b style="color:#7ee2a8">${U.ok} yüklendi ✓</b>${U.e ? ` · <b style="color:#ffb4ab">${U.e} yüklenemedi</b>` : ''}` : `${U.n} / ${U.t} yüklendi${U.e ? ` · ${U.e} hata` : ''}`}</div>${fin ? '' : `<div class="prog" style="margin-top:6px"><i style="width:${U.n / U.t * 100}%"></i></div>`}`;
   if (fin) b._t = setTimeout(() => { b.hidden = true; }, 6000); }
 async function kAdd(key, files) { const r0 = KW[key] || {}, room = 2 - (r0.ph || []).length; if (room <= 0) { toast('En çok 2 fotoğraf.'); return; } const fs = [...files].slice(0, room); if (files.length > room) toast('En çok 2 fotoğraf; fazlası alınmadı.');
   toast('Kaydediliyor…'); try { const add = []; for (const f of fs) { const b = await shrink(f) || f; add.push({ b: await KS.blobPut(b), at: Date.now(), by: me().name, ext: '.jpg', size: b.size }); }
