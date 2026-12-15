@@ -58,6 +58,9 @@ table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid var(--li
 .attr{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--line,#e3e8ef)}.attr>span:first-child{flex:1;min-width:200px;font-weight:600}
 .attb{display:inline-block;cursor:pointer;border:1px solid var(--line,#ccd);border-radius:6px;padding:4px 10px}
 .sphg{display:flex;gap:6px;flex-wrap:wrap}.sphi{position:relative}.sphi img{width:84px;height:64px;object-fit:cover;border-radius:6px;border:1px solid var(--line,#ccd);cursor:zoom-in;background:#eee}.sphi button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:0;background:#b42318;color:#fff;font-size:13px;line-height:1;padding:0;cursor:pointer}
+.obts{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.obt{flex:1;min-width:140px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;border:1px solid var(--line,#d6dde6);border-left:5px solid var(--c);border-radius:8px;background:inherit;cursor:pointer;text-align:left}.obt b{font-size:24px;color:var(--c)}.obt.on{background:color-mix(in srgb,var(--c) 10%,transparent);outline:2px solid var(--c)}
+.obch{margin-top:6px}.obr{display:flex;align-items:center;gap:8px;margin:3px 0;font-size:13px}.obn{width:150px;flex:none}.obb{flex:1;display:flex;height:14px;background:var(--line,#eef1f5);border-radius:4px;overflow:hidden}.obb i{display:block;height:100%}.obv{width:30px;text-align:right;font-weight:700}
+.obtb{width:100%;border-collapse:collapse;font-size:13px}.obtb th,.obtb td{padding:5px 8px;border-bottom:1px solid var(--line,#e3e8ef);text-align:left;white-space:nowrap}
 </style><script>!function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"function"==typeof define&&define.amd?define(["exports"],e):e((t=t||self).PDFLib={})}(this,(function(t){"use strict";
 /*! *****************************************************************************
     Copyright (c) Microsoft Corporation. All rights reserved.
@@ -456,9 +459,24 @@ function dosyaOf(u) { const steps = routeOf(u).map(f => { const r = recsOf(u.k, 
   const pms = pmsOfSn(u.pr, u.sn), po = pms.filter(v => pmSnOpen(v, u.sn)).length;
   const okAll = steps.length && steps.every(s => s.e.k === 'kabul' || s.e.k === 'eksik'), red = steps.some(s => s.e.k === 'red');
   return { steps, pms, po, ready: okAll && !po, red }; }
+/* Cihaz dosyası ana ekranı: açık (devam eden) formlar ve red / eksik / şartlı sonuçlar — cihaz + form başına en son kayıt */
+let OBF = 'open';
+document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a[data-obsn]'); if (!a) return; e.preventDefault(); DQ = a.dataset.obsn; render(); scrollTo(0, 0); });
+function openBoard() { const last = new Map(); for (const r of Object.values(R)) { if (!r || !r.sn || !r.form) continue; const k = r.sn + '|' + r.form + '|' + (r.ut || ''), o = last.get(k); if (!o || (r.start || 0) > (o.start || 0)) last.set(k, r); }
+  const L = [...last.values()], G = { open: L.filter(r => r.status !== 'done'), red: L.filter(r => r.status === 'done' && r.res === 'red'), eksik: L.filter(r => r.status === 'done' && r.res === 'eksik'), sartli: L.filter(r => r.status === 'done' && r.res === 'sartli') };
+  const TL = [['open', 'Açık / devam eden', '#1f6feb'], ['red', 'Red', '#b42318'], ['eksik', 'Eksik kabul', '#b26b00'], ['sartli', 'Şartlı kabul', '#7a4fd1']], now = Date.now(), age = t => t ? Math.floor((now - t) / 864e5) : 0;
+  const tiles = TL.map(([k, t, c]) => `<button type="button" class="obt ${OBF === k ? 'on' : ''}" data-obf="${k}" style="--c:${c}"><b>${G[k].length}</b><span>${t}</span></button>`).join('');
+  const mx = Math.max(1, ...PROC.map(([f]) => TL.reduce((a, [k]) => a + G[k].filter(r => r.form === f).length, 0)));
+  const bars = PROC.map(([f, n]) => { const c = TL.map(([k, , col]) => [k, col, G[k].filter(r => r.form === f).length]); const tot = c.reduce((a, x) => a + x[2], 0);
+    return `<div class="obr"><span class="obn">${esc(n)}</span><span class="obb">${c.filter(x => x[2]).map(([k, col, v]) => `<i title="${esc(TL.find(z => z[0] === k)[1])}: ${v}" style="width:${v / mx * 100}%;background:${col}"></i>`).join('')}</span><span class="obv">${tot || ''}</span></div>`; }).join('');
+  const rows = G[OBF].slice().sort((a, b) => (a.start || 0) - (b.start || 0)).map(r => { const u = unitOfSn(r.sn) || {}, d = age(r.status === 'done' ? r.end : r.start), miss = (r.miss || []).length;
+    return `<tr><td><b>${esc(PROCN(r.form))}</b></td><td><a href="#" data-obsn="${esc(r.sn)}">${esc(r.sn)}</a></td><td>${esc(r.pr || u.pr || '')}</td><td>${esc(u.mo || r.mo || '')}</td><td>${esc(r.status === 'done' ? (r.endBy || r.by || '') : (r.by || ''))}</td><td>${dTR(r.status === 'done' ? r.end : r.start)}</td><td><span class="pill ${d > 7 ? 'bad' : d > 2 ? 'warn' : ''}">${d} gün</span></td><td class="mute">${r.status !== 'done' ? (r.cont ? 'kısmen kaydedildi' : 'devam ediyor') : miss ? miss + ' eksik malzeme' : (r.notes || []).length ? (r.notes || []).length + ' not / punch' : ''}</td><td><button type="button" class="sm" data-rec="${r.id}">Aç</button></td></tr>`; }).join('');
+  return `<div class="card" style="margin-top:12px"><b>Açık ve sorunlu formlar</b> <span class="mute">her cihaz + form için en son kayıt</span><div class="obts">${tiles}</div>
+    <div class="obch"><div class="mute" style="margin-bottom:4px">Proses adımına göre</div>${bars}</div>
+    <div style="overflow:auto;margin-top:10px"><table class="obtb"><thead><tr><th>Form</th><th>Seri no</th><th>Proje</th><th>Model</th><th>Kim</th><th>Tarih</th><th>Bekleyen</th><th>Durum</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="9" class="mute">Bu grupta form yok.</td></tr>`}</tbody></table></div></div>`; }
 function viewDosya() { const u = unitOfSn(DQ); let h = `<div class="card"><b>Cihaz dosyası</b> <span class="mute">seri no ile bütün proses rotası, punch'lar ve kalite dosyası PDF'i</span>
     <div class="find" style="margin-top:10px"><input id="dq" placeholder="Seri no, proje kodu ya da model" value="${esc(DQ)}" list="snl2" autocomplete="off"><datalist id="snl2">${dlOpts()}</datalist><button type="button" class="pri" data-act="dfind">Aç</button></div><div id="dqlive"></div></div>`;
-  if (!DQ) return h; if (!u) return h + (hitList(DQ, 'pkdq') || '<div class="sub" style="margin-top:8px">Bu seri no / proje / model için cihaz ya da kayıt bulunamadı.</div>');
+  if (!DQ) return h + openBoard(); if (!u) return h + (hitList(DQ, 'pkdq') || '<div class="sub" style="margin-top:8px">Bu seri no / proje / model için cihaz ya da kayıt bulunamadı.</div>');
   const D = dosyaOf(u), ax = atexOf(u.mo);
   h += `<div class="card hdr" style="margin-top:12px"><div><span>Proje no</span><b>${esc(u.pr)}</b></div><div><span>Cihaz modeli</span><b>${esc(u.mo)}</b>${ax.atex ? ` <span class="pill acc">ATEX${ax.zone ? ' · Zone ' + esc(ax.zone) : ''}</span>` : ''}</div><div><span>Seri no</span><b>${esc(u.sn)}</b></div><div><span>Ünite</span><b>${esc(UT[utOf(u)][0])}</b></div>
     <div><span>Durum</span><b>${D.ready ? '<span class="pill ok">Sevke uygun</span>' : D.red ? '<span class="pill bad">Red var</span>' : `<span class="pill warn">${D.steps.filter(s => s.e.k === 'kabul' || s.e.k === 'eksik').length} / ${D.steps.length} adım tamam${D.po ? ' · ' + D.po + ' açık punch' : ''}</span>`}</b></div>
@@ -2043,6 +2061,7 @@ document.addEventListener('click', async e => { const im = e.target.closest && e
   if (t.dataset.act === 'dqr') { const u = unitOfSn(DQ); if (u) qrPrint(u, t); return; }
   if (t.dataset.act === 'dpdf') { const u = unitOfSn(DQ); if (u) dosyaPdf(u, t); return; }
   if (t.dataset.rec) { const r = R[t.dataset.rec]; if (!r) return; CUR = v29(r); render(); scrollTo(0, 0); return; }
+  if (t.dataset.obf) { OBF = t.dataset.obf; render(); return; }
   if (t.dataset.sigup && isAdm()) { sigFor = t.dataset.sigup; $('sigIn').click(); return; }
   if (t.dataset.sigdel && isAdm()) { const S = Object.assign({}, SIG); delete S[t.dataset.sigdel]; SIG = S; put('sig', SIG); render(); sigThumbs(); return; }
   if (t.dataset.cqadd && isAdm()) { const fid = t.dataset.cqadd, tr = document.querySelector(`[data-cqtr="${fid}"]`).value.trim(), en = document.querySelector(`[data-cqen="${fid}"]`).value.trim(); if (!tr) { toast('Soruyu yazın.'); return; } addQ(fid, tr, en); render(); return; }
