@@ -9,7 +9,7 @@ F=[('mek','FG-O-09.01','20','Mekanik','Mechanical','Mekanik Montaj Proses Kontro
 ('bor','FG-O-09.11','09','Borulama','Piping','Borulama Montaj Proses Kontrol Formu','Piping Assembly Process Control Form',None,REF),
 ('pano','FG-O-09.32','02','Elektrik','Electrical','Elektrik Pano Kontrol Formu','Electric Panel Control Form',None,ALL),
 ('elk','FG-O-09.33','05','Elektrik','Electrical','Elektrik Ürün Kontrol Formu','Electrical Product Control Form',None,ALL),
-('vak','FG-O-09.29','00','Borulama','Piping','Vakum ve Azot Testi Kontrol Formu','Vacuum and Nitrogen Test Control Form',None,REF),
+('vak','FG-O-09.29','00','Borulama','Piping','Azot, Vakum, Gaz Şarjı ve Kaçak Testi Kontrol Formu','Nitrogen, Vacuum, Refrigerant Charge and Leak Test Control Form',None,REF),
 ('atx','FG-O-09.25','00','ATEX','ATEX','Cihaz ATEX Uygunluk Kalite Kontrol Formu','Device ATEX Conformity Quality Control Form','atex',ALL),
 ('atxe','FG-O-09.26','02','ATEX','ATEX','Kompresör, Su Pompası, Fan ATEX Uygunluk Kalite Kontrol Formu','Compressor, Water Pump, Fan ATEX Conformity Quality Control Form','atex',ALL),
 ('atxp','FG-O-09.27','00','ATEX','ATEX','Pano, Buat ATEX Uygunluk Kalite Kontrol Formu','Panel, Junction Box ATEX Conformity Quality Control Form','atex',ALL),
@@ -53,7 +53,7 @@ for fid,code,rev,proc,proce,tr,en,cond,base in F:
         if fid=='vak' and i==5: its.append({'id':'vak7','tr':'Soğutucu akışkan şarjı','en':'Refrigerant Charge','m':list(it['m']),'v':[['','Akışkan tipi','Refrigerant type'],['kg','Şarj miktarı','Charge amount'],['h','Süre','Time']]})
     if fid=='vak':  # 15.12.2026: hortum basma + sıvı hattı, decay min 10 dk, özel vakum hortumu, sniffing (≥10 foto)
         for x in its:
-            if x['id']=='vak3': x['tr'],x['en']='Hortumlar basma hattına ve sıvı hattına bağlanıp selenoid valf manyetiği takıldı mı ?','Are the hoses connected to the discharge line and the liquid line, and is the solenoid valve coil installed?'
+            if x['id']=='vak3': x['tr'],x['en']='Hortumlar basma hattına ve dönüş hattına bağlanıp selenoid valf manyetiği takıldı mı ?','Are the hoses connected to the discharge line and the suction (return) line, and is the solenoid valve coil installed?'
             if x['id']=='vak6': x['v'][2]=['dk','Decay test süresi (min 10 dk)','Decay test time (min 10 min)']
         mm=list(its[0]['m']); its.append({'id':'vak8','tr':'Vakum işlemine özel vakum hortumu kullanıldı mı? (Soğutucu akışkan şarj hortumu kullanılmadı)','en':'Was a dedicated vacuum hose used for evacuation (not the refrigerant charging hose)?','m':mm}); its.append({'id':'vak9','tr':'Sniffing testi (kaçak dedektörü ile)','en':'Sniffing test (with leak detector)','m':mm,'ph':10})
     d={'id':fid,'code':code,'rev':rev,'proc':proc,'procE':proce,'tr':tr,'en':en,'base':[m for m in M if m in base],'items':its}

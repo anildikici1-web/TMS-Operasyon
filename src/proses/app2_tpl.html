@@ -81,7 +81,7 @@ const dTR = t => { if (!t) return '—'; const d = new Date(t); return p2(d.getD
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const FM = Object.fromEntries(FORMS.map(f => [f.id, f]));
 /* sekmeler: süreç formları (ATEX ve dış ortam formları şimdilik yok; paketleme ve yağmur testi Fotoğraf'tan açılır) */
-const PROC = [['mek', 'Mekanik'], ['bor', 'Borulama'], ['pano', 'Elektrik pano'], ['elk', 'Elektrik ürün'], ['vak', 'Vakum - azot'], ['dwe', 'DWE'], ['son', 'Son kontrol']];
+const PROC = [['mek', 'Mekanik'], ['bor', 'Borulama'], ['pano', 'Elektrik pano'], ['elk', 'Elektrik ürün'], ['vak', 'Azot · vakum · şarj'], ['dwe', 'DWE'], ['son', 'Son kontrol']];
 const RES = [['kabul', 'Kabul', 'Accepted'], ['sartli', 'Şartlı kabul', 'Conditionally accepted'], ['eksik', 'Eksik kabul', 'Accepted with missing parts'], ['red', 'Red', 'Rejected']];
 const RESN = Object.fromEntries(RES.map(r => [r[0], r]));
 const RESC = { kabul: 'ok', sartli: 'warn', eksik: 'acc', red: 'bad' };
@@ -131,7 +131,7 @@ function utOf(u) { const t = String((u && (u.mo || u.model)) || '').toLocaleUppe
   if (/İÇ ÜN|IC ÜN|IÇ ÜN|INDOOR|IC UNIT/.test(t)) return 'ic'; if (/DIŞ ÜN|DIS ÜN|OUTDOOR/.test(t)) return 'dis';
   if (MK.some(m => c.startsWith(m))) return 'dis'; for (const a in ALIAS) if (c.startsWith(a)) return ALIAS[a] === 'IC' ? 'ic' : 'dis'; return 'dis'; }
 const itemOn = (it, col) => !!col && mxOf(it).includes(col);
-const VAK_ORD = ['vak1', 'vak2', 'vak3', 'vak8', 'vak4', 'vak5', 'vak9', 'vak6', 'vak7'];
+const VAK_ORD = ['vak5', 'vak1', 'vak2', 'vak3', 'vak8', 'vak4', 'vak6', 'vak7', 'vak9'];   // azot → vakum (hazırlık + test) → şarj → sniffing
 const itemsFor = (f, r) => { const L = allItems(f).filter(it => (!it.c || (it.c === 'atex' && r.atex)) && itemOn(it, colOf(r))); if (f.id !== 'vak') return L; const o = id => { const i = VAK_ORD.indexOf(id); return i < 0 ? 99 : i; }; return L.slice().sort((a, b) => o(a.id) - o(b.id)); };
 /* vakum / azot formu (15.12.2026): basınç psi ya da bar (öncelik psi), süreler dakika ya da saat; eski kayıtlar bar / form birimiyle kalır */
 const PU = r => r.pu || (r.v30 ? 'psi' : 'bar');
@@ -1630,9 +1630,9 @@ function viewForm() {
   h += `<h2>${L('Genel sonuç', 'Overall result')}</h2><div class="res">${RES.map(([k, t, e]) => `<button type="button" data-res="${k}" class="${r.res === k ? 'on' : ''}" ${ro || (k === 'kabul' && noKabul && r.res !== 'kabul') ? 'disabled' : ''} ${k === 'kabul' && noKabul ? 'title="Red ya da punch varken Kabul verilemez"' : ''}>${esc(L(t, e))}</button>`).join('')}</div>${noKabul && !ro ? '<div class="mute" style="margin-top:4px">Red verilen madde ya da punch notu olduğu için Kabul verilemez: Şartlı kabul, Eksik kabul ya da Red seçin.</div>' : ''}
     <div class="sub" style="margin-top:4px">Eksik kabul: malzeme eksik ama proses onaylandı. Seçilen her eksik malzeme bir punch olur.</div>`;
   if (r.res === 'eksik') { const sel = Object.fromEntries((r.miss || []).map(x => [x.m, x]));
-    h += `<div class="card" style="margin-top:8px"><b>${L('Eksik malzemeler', 'Missing parts')}</b>${ro ? '' : `<div class="miss-l">${missList().map(m => `<label><input type="checkbox" data-miss="${esc(m)}" ${sel[m] ? 'checked' : ''} ${sel[m] && sel[m].pm ? 'disabled' : ''}>${esc(m)}</label>`).join('')}</div>`}
+    h += `<div class="card" style="margin-top:8px"><b>${L('Eksik malzemeler', 'Missing parts')}</b>${ro ? '' : `<div class="row" style="margin:6px 0;gap:6px"><input id="mqs" type="search" placeholder="${L('Malzeme ara…', 'Search part…')}" style="flex:1;min-width:200px" autocomplete="off"><button type="button" class="sm" id="mqadd" hidden></button></div><div class="miss-l">${missList().map(m => `<label data-mn="${esc(m.toLocaleLowerCase('tr'))}"><input type="checkbox" data-miss="${esc(m)}" ${sel[m] ? 'checked' : ''} ${sel[m] && sel[m].pm ? 'disabled' : ''}>${esc(m)}</label>`).join('')}</div>`}
       ${(r.miss || []).length ? `<table><thead><tr><th>Malzeme</th><th>Adet</th><th>Açıklama</th><th>Punch</th></tr></thead><tbody>${r.miss.map((x, i) => `<tr><td><b>${esc(x.m)}</b></td><td>${ro || x.pm ? esc(x.q || '') : `<input data-mi="${i}" data-k="q" value="${esc(x.q || '')}" style="width:70px" inputmode="numeric">`}</td><td>${ro || x.pm ? esc(x.n || '') : `<input data-mi="${i}" data-k="n" value="${esc(x.n || '')}" placeholder="model / ölçü / not" style="width:100%">`}</td><td>${x.pm ? pmPill(x.pm) : '—'}</td></tr>`).join('')}</tbody></table>` : ''}</div>`; }
-  if (!ro) h += `<div class="sticky"><button type="button" class="pri" data-act="done">✓ ${L('Tamamlandı', 'Completed')}</button><span class="mute">${L('Bitiş saati tamamlandığında yazılır; notlar ve eksikler punch olarak açılır. Tamamlanan formu yalnız yönetici değiştirebilir.', 'Finish time is set on completion.')}</span></div>`;
+  if (!ro) h += `<div class="sticky">${r.form === 'vak' ? `<button type="button" data-act="cont">⏸ ${L('Devam ediyor', 'In progress')}</button>` : ''}<button type="button" class="pri" data-act="done">✓ ${L('Tamamlandı', 'Completed')}</button><span class="mute">${r.form === 'vak' ? L('Azot → vakum → şarj → sniffing kısım kısım yapılır: “Devam ediyor” zorunlu alan istemeden kaydeder. Sniffing testi bitince “Tamamlandı” deyin; o anda bütün değerler, fotoğraflar ve 3 PDF istenir.', 'Use “In progress” to save partial work.') + (r.cont ? ' · ' + L('son kayıt', 'last saved') + ' ' + dTR(r.cont) + ' ' + hm(r.cont) : '') : L('Bitiş saati tamamlandığında yazılır; notlar ve eksikler punch olarak açılır. Tamamlanan formu yalnız yönetici değiştirebilir.', 'Finish time is set on completion.')}</span></div>`;
   else if (done) h += `<div class="sticky"><span class="pill ${effRes(r).c}">${esc(effRes(r).t)}</span><span class="mute">${dTR(r.end)} ${hm(r.end)} · ${esc(r.by)}</span></div>`;
   return h;
 }
@@ -1816,7 +1816,13 @@ document.addEventListener('click', async e => { const im = e.target.closest && e
   if (t.dataset.notedel != null) { r.notes.splice(+t.dataset.notedel, 1); saveRec(r); render(); return; }
   if (t.dataset.redma) { r.red = r.red || {}; const x = r.red[t.dataset.redma] = r.red[t.dataset.redma] || {}; x.more = x.more || []; x.more.push({ t: '', dept: x.dept || 'Production' }); saveRec(r); render(); const q = document.querySelectorAll(`[data-redmt^="${CSS.escape(t.dataset.redma)}|"]`); if (q.length) q[q.length - 1].focus(); return; }
   if (t.dataset.redmx) { const [id, j] = t.dataset.redmx.split('|'), x = (r.red || {})[id]; if (x && x.more && !x.more[+j].pm) { x.more.splice(+j, 1); saveRec(r); render(); } return; }
+  if (t.id === 'mqadd') { const m = ($('mqs') || {}).value.trim(); if (!m) return; r.miss = r.miss || []; if (!r.miss.some(x => x.m === m)) r.miss.push({ m, q: '', n: '' }); saveRec(r); render(); return; }
+  if (act === 'cont') { r.cont = Date.now(); r.contBy = ME().name || ''; saveRec(r); CUR = null; render(); scrollTo(0, 0); toast(L('Kaydedildi: form devam ediyor. Kaldığın yerden açıp sürdürebilirsin.', 'Saved: in progress.')); return; }
   if (act === 'done') return complete(r, t); });
+/* eksik kabul: malzeme listesinde yazarken filtrele; listede yoksa yazılanı ekle */
+document.addEventListener('input', e => { if (e.target.id !== 'mqs') return; const q = e.target.value.trim().toLocaleLowerCase('tr'); let n = 0;
+  document.querySelectorAll('.miss-l label[data-mn]').forEach(l => { const on = !q || l.dataset.mn.includes(q); l.style.display = on ? '' : 'none'; if (on) n++; });
+  const b = $('mqadd'); if (b) { b.hidden = !q || missList().some(m => m.toLocaleLowerCase('tr') === q); b.textContent = '+ "' + e.target.value.trim() + '" ' + L('ekle', 'add'); } });
 function addQ(fid, tr, en, by) { const L0 = (CQ[fid] || []).slice(); L0.push({ id: fid + 'q' + uid(), tr, en: en || tr, m: PK_MODELS.slice(), by: by || ME().name || '', at: Date.now() }); CQ = Object.assign({}, CQ, { [fid]: L0 }); put('cq', CQ); }
 function propose(r) { const bg = document.createElement('div'); bg.className = 'modal-bg';
   bg.innerHTML = `<div class="modal"><h3>Soru önergesi · ${esc(FM[r.form].tr)}</h3><div class="sub">Önerdiğiniz soru yöneticiye gider; onaylanırsa formlara eklenir.</div>
