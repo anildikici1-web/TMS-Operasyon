@@ -1919,6 +1919,7 @@ function shiftRows(x, from, n) {
   return x;
 }
 function rowXml(x, r) { const m = x.match(new RegExp(`<row r="${r}"[^>]*?(?:/>|>[\\s\\S]*?</row>)`)); return m ? m[0] : null; }
+function rowHt(x, r, h) { return x.replace(new RegExp(`<row r="${r}"([^>]*)>`), (a, at) => `<row r="${r}"${at.replace(/\s(ht|customHeight)="[^"]*"/g, '')} ht="${h}" customHeight="1">`); }
 function cloneRow(x, from, to) { const rx = rowXml(x, from); if (!rx) return x; let c = rx.replace(`<row r="${from}"`, `<row r="${to}"`).replace(new RegExp(`(<c r="[A-Z]+)${from}"`, 'g'), `$1${to}"`);
   const rows = [...x.matchAll(/<row r="(\d+)"/g)]; const nxt = rows.find(z => +z[1] > to); return nxt ? x.replace(nxt[0], c + nxt[0]) : x.replace('</sheetData>', c + '</sheetData>'); }
 function addMerge(x, ref) { if (/<mergeCells count="\d+">/.test(x)) return x.replace(/<mergeCells count="(\d+)">/, (a, n) => `<mergeCells count="${+n + 1}"><mergeCell ref="${ref}"/>`);
@@ -1999,7 +2000,7 @@ async function exportX(r, ret) { v29(r);
     if (added.length && T.items.length) { const last = T.items[T.items.length - 1].r; x = shiftRows(x, last + 1, added.length); shift = added.length;
       wb = wb.replace(/(\$[A-Z]+\$)(\d+)(<\/definedName>)/g, (a, p, n, q) => p + (+n > last ? +n + added.length : n) + q);
       const src0 = is29 ? T.items[0].r : last;   /* FG-O-09.29: eklenen madde düz kontrol satırı (1. madde) gibi, B:F birleşik; son satır (şarj) değer sütunları taşıdığı için kopyalanmaz */
-      added.forEach((it, j) => { const rr = last + 1 + j; x = cloneRow(x, src0, rr); if (is29) { ['C', 'D', 'E', 'F'].forEach(c => { x = setCell(x, c + rr, ''); }); x = addMerge(x, `B${rr}:F${rr}`); } x = setCell(x, 'A' + rr, String(T.items.length + j + (is29 ? 2 : 1)));   /* 09.29 şablonunda numaralar 1–8 (7 kayıtlı satır + başlıklı satır) */ x = setCell(x, 'B' + rr, is29 ? (it.en || it.tr) : it.tr + (it.en && it.en !== it.tr ? '\n(' + it.en + ')' : ''));
+      added.forEach((it, j) => { const rr = last + 1 + j; x = cloneRow(x, src0, rr); if (is29) { ['C', 'D', 'E', 'F'].forEach(c => { x = setCell(x, c + rr, ''); }); x = addMerge(x, `B${rr}:F${rr}`); } x = setCell(x, 'A' + rr, String(T.items.length + j + (is29 ? 2 : 1)));   /* 09.29 şablonunda numaralar 1–8 (7 kayıtlı satır + başlıklı satır) */ x = setCell(x, 'B' + rr, is29 ? (it.en || it.tr) : it.tr + (it.en && it.en !== it.tr ? '\n(' + it.en + ')' : '')); if (is29) { const ws = cellS(x, 'B' + T.items[2].r); if (ws) x = x.replace(new RegExp(`<c r="B${rr}"([^>]*?)\\ss="\\d+"`), `<c r="B${rr}"$1 s="${ws}"`); const hOf = r0 => +((String(rowXml(x, r0) || '').match(/\sht="([\d.]+)"/) || [])[1] || 37); x = rowHt(x, rr, (it.en || '').length > 70 ? hOf(T.items[2].r) : hOf(T.items[0].r)); }
         const a = r.ans[it.id]; const cb = T.items[T.items.length - 1].cb.length ? T.items[T.items.length - 1].cb : ['C', 'D', 'E']; if (is29) { x = putMark(x, 'G', rr, a, a === 'na' ? 'na' : 'ok'); x = putMark(x, 'H', rr, a, a === 'na' ? 'na' : 'red'); } else ['ok', 'red', 'na'].forEach((k, q) => { if (cb[q]) x = putMark(x, cb[q], rr, a, k); }); }); }
     // notlar (punch no ile), eksikler, genel sonuç
     const nl = [...(r.form === 'vak' ? [...VATT.filter(([k]) => (r.att || {})[k]).map(([k, tr, en]) => 'Ek / Attachment: ' + en + ' – ' + r.att[k].n), ...Object.entries(r.phs || {}).filter(([k, v]) => v.length).map(([k, v]) => 'Sniffing test: ' + v.length + ' photos (quality file PDF)')] : []), ...Object.entries(r.tools || {}).map(([k, d]) => 'Ölçüm aleti (' + ((allItems(f).find(x => x.id === k) || {}).en || k) + '): TMS ' + d.tms + ' ' + (d.name || '') + ' · Klb ' + (d.cal || '') + ' · ' + dTR(d.nx)), ...(r.notes || []).map(n => (n.pm ? n.pm.no + ' – ' : '') + n.t), ...(r.res === 'eksik' ? (r.miss || []).map(m => (m.pm ? m.pm.no + ' – ' : '') + 'Eksik malzeme: ' + m.m + (m.q ? ' × ' + m.q : '') + (m.n ? ' (' + m.n + ')' : '')) : [])];
@@ -2007,7 +2008,7 @@ async function exportX(r, ret) { v29(r);
     let maxR = Math.max(T.max + shift, ...[...x.matchAll(/<row r="(\d+)"/g)].map(m => +m[1]), ...[...x.matchAll(/<mergeCell ref="[A-Z]+\d+:[A-Z]+(\d+)"/g)].map(m => +m[1]));
     if (T.list && T.list.length) { T.list.forEach((lr, i) => { if (nl[i] != null) x = setCell(x, 'B' + (lr + shift), nl[i]); }); }
     else if (T.notes) x = setCell(x, 'A' + (T.notes[0] + shift), (nl.length ? 'Notlar / Notes:\n' + nl.join('\n') : 'Notlar / Notes: —'));
-    else if (nl.length) { maxR++; x = setCell(x, 'A' + maxR, 'Notlar / Notes:\n' + nl.join('\n')); const ns = T.items.length ? cellS(x, 'B' + T.items[0].r) : null; if (ns) x = x.replace(new RegExp(`<c r="A${maxR}"`), `<c r="A${maxR}" s="${ns}"`); x = addMerge(x, `A${maxR}:${is29 ? 'H' : isAtx ? 'E' : 'F'}${maxR}`); }
+    else if (nl.length) { maxR++; x = setCell(x, 'A' + maxR, 'Notlar / Notes:\n' + nl.join('\n')); const ns = T.items.length ? cellS(x, 'B' + T.items[0].r) : null; if (ns) x = x.replace(new RegExp(`<c r="A${maxR}"`), `<c r="A${maxR}" s="${ns}"`); x = addMerge(x, `A${maxR}:${is29 ? 'H' : isAtx ? 'E' : 'F'}${maxR}`); x = rowHt(x, maxR, Math.min(400, (is29 ? 26 : 15) * (nl.length + 1) + 6)); }
     // alt blok: genel sonuç, kontrolü yapan personel ve imza (tarih yalnız üstte)
     const ls = cellS(x, is29 ? 'B8' : 'A4'), vs = cellS(x, is29 ? 'B8' : 'B4');
     const put2 = (row, a, b, h) => { const rx = `<row r="${row}"${h ? ` ht="${h}" customHeight="1"` : ''}><c r="A${row}"${ls ? ` s="${ls}"` : ''} t="inlineStr"><is><t xml:space="preserve">${xE(a)}</t></is></c><c r="B${row}"${vs ? ` s="${vs}"` : ''} t="inlineStr"><is><t xml:space="preserve">${xE(b)}</t></is></c></row>`;
@@ -2016,7 +2017,7 @@ async function exportX(r, ret) { v29(r);
       x = setCell(x, 'F' + (18 + shift), 'CONTROLLER: ' + (r.endBy || r.by) + '\nDATE: ' + dTR(r.end || r.start) + '\nSIGNATURE:'); }
     const rRes = maxR + 1, rBy = maxR + 2, rSig = maxR + 3;
     const resTx = r.res ? RESN[r.res][1] + ' (' + RESN[r.res][2] + ')' : '';
-    if (is29) put2(rRes, 'Genel Sonuç / Overall Result: ' + resTx, ''); else put2(rRes, 'Genel Sonuç\n(Overall Result)', resTx);   // 09.29'da A sütunu dar (NO): etiket + sonuç tek hücrede A:H
+    if (is29) put2(rRes, 'Genel Sonuç / Overall Result: ' + resTx, '', 37); else put2(rRes, 'Genel Sonuç\n(Overall Result)', resTx);   // 09.29'da A sütunu dar (NO): etiket + sonuç tek hücrede A:H
     if (!is29 && !isAtx) { put2(rBy, 'Kontrolü Yapan Personel\n(Quality Personnel)', r.endBy || r.by); put2(rSig, 'İmza\n(Signature)', '', 48); }
     for (const rr of is29 || isAtx ? [rRes] : [rRes, rBy, rSig]) x = addMerge(x, is29 ? `A${rr}:H${rr}` : `B${rr}:${isAtx ? 'E' : 'E'}${rr}`);
     const endR = is29 || isAtx ? rRes : rSig;

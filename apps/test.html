@@ -1602,6 +1602,7 @@ function makeSummary(samples) {
    Hava/su debisi ve elektrik girişi elle girildiği için bu hesaba dahil değildir (debi standardı bekleniyor). */
 const UNC_DEV = [   // testo Smart Probes veri sayfası (doğruluk ± yarı genişlik; 1 dijit = çözünürlük)
   { re: /549|552/, n: 'testo 549i', P: { a: () => 0.005 * 60 + 0.01, d: ['±%0,5 tam skala (60 bar) ±1 dijit', '±0.5 % of full scale (60 bar) ±1 digit'] } },
+  { re: /55[07]s?|570/, n: 'testo 557s', P: { a: v => 0.005 * Math.abs(v) + 0.01, d: ['±%0,5 okuma ±1 dijit', '±0.5 % of reading ±1 digit'] }, T: { a: () => 0.5, d: ['±0,5 °C', '±0.5 °C'] } },
   { re: /115/, n: 'testo 115i', T: { a: () => 1.3, d: ['±1,3 °C (−20…+85 °C)', '±1.3 °C (−20…+85 °C)'], rng: [-20, 85] } },
   { re: /915/, n: 'testo 915i', T: { a: v => (v >= -50 && v <= 100) ? 1.0 : 0.01 * Math.abs(v), d: ['±1,0 °C (−50…+100 °C), dışında ±%1 okuma', '±1.0 °C (−50…+100 °C), otherwise ±1 % of reading'] } },
   { re: /605/, n: 'testo 605i', T: { a: v => v < 0 ? 0.8 : 0.5, d: ['±0,8 °C (−20…0 °C), ±0,5 °C (0…+60 °C)', '±0.8 °C (−20…0 °C), ±0.5 °C (0…+60 °C)'] }, RH: { a: v => v < 10 || v > 90 ? 5 : v < 35 || v > 65 ? 3 : 2, d: ['±2 %RH (35…65), ±3 %RH (10…35, 65…90), ±5 %RH (dışında)', '±2 %RH (35…65), ±3 %RH (10…35, 65…90), ±5 %RH (otherwise)'] } },
@@ -1632,7 +1633,9 @@ function uncProbes(samples, tEnd) {
   const QS = {}; for (const sk of keys) { const [s, k] = sk.split('|'); const Q = uncQty(k, units[sk] ?? guessUnit(k)); if (Q) (QS[s] = QS[s] || new Set()).add(Q.q); }
   for (const s in live) if (live[s] && live[s].dev) { T.pdev = T.pdev || {}; T.pdev[s] = live[s].dev; }   // sonraki açılışlar için testle saklanır
   for (const sk of keys) { const [s, k] = sk.split('|'); const u0 = units[sk] ?? guessUnit(k), Q = uncQty(k, u0); if (!Q) continue;
-    const D = uncDev(s, QS[s]), sp = D && D[Q.q]; const vals = W.map(x => x.p[s] && x.p[s][k]).filter(isNum).map(Q.si); if (!vals.length) continue;
+    let D = uncDev(s, QS[s]), sp = D && D[Q.q];
+    /* cihaz modeli tabloda yoksa ya da o büyüklüğü vermiyorsa (ör. manifold, CoolZone girişi) ölçülen büyüklüğe göre varsayılır: grafiklerin hepsinde ±U olsun */
+    if (!sp) { const G0 = UNC_DEV.find(x => x.re.test(UNC_GUESS[Q.q] || '')); if (G0 && G0[Q.q]) { D = Object.assign({}, G0, { n: G0.n + ' ' + _('(ölçülen büyüklüğe göre varsayıldı)', '(assumed from measured quantity)') }); sp = D[Q.q]; } } const vals = W.map(x => x.p[s] && x.p[s][k]).filter(isNum).map(Q.si); if (!vals.length) continue;
     const m = vals.reduce((x, y) => x + y, 0) / vals.length, A = sdev(vals), a = sp ? sp.a(m) : null, B = a != null ? a / Math.sqrt(3) : null, uc = B != null ? Math.sqrt(A * A + B * B) : null;
     out.push({ s, k, u0, q: Q.q, un: Q.un, si: Q.si, n: vals.length, mean: m, A, a, B, u: uc, U: uc != null ? 2 * uc : null, dev: D ? D.n : ((live[s] && live[s].dev) || ''), d: sp ? (Array.isArray(sp.d) ? _(sp.d[0], sp.d[1]) : sp.d) : '', out: sp && sp.rng ? (m < sp.rng[0] || m > sp.rng[1]) : false }); }
   return out.sort((x, y) => String(probeLabel(x.s)).localeCompare(String(probeLabel(y.s)), 'tr') || x.q.localeCompare(y.q));
@@ -2939,7 +2942,9 @@ function czChartsHTML(sm, t0, t1, gap, bands, BIG) {
   const step = Math.max(1, Math.ceil(sm.length / 300)), IX = sm.map((z, j) => j).filter(j => j % step === 0 || j === sm.length - 1), S2 = IX.map(j => sm[j]);
   const BRK = IX.map((j, n) => { if (!n) return false; for (let q = IX[n - 1] + 1; q <= j; q++) { const c = sm[q].c; if (sm[q].t - sm[q - 1].t > gap || !c || c.length === 0) return true; } return false; });
   const RR = S2.map(z => { try { return z.c && z.c.length !== 0 ? czCycle(T, i => z.c[i] || {}, z.c[DEVI] || {}) : null; } catch (e) { return null; } });
-  const ser = (k, i, col, nm, which) => ({ name: nm, col, spec: { k, i, w: which }, pts: S2.flatMap((z, j) => { const o = RR[j] && RR[j].rows[i]; const v = o && o[which] ? o[which][k] : null; const p = [z.t, isNum(v) ? v : null]; return BRK[j] ? [[z.t - 1, null], p] : [p]; }) });
+  /* hesap / katalog çizgisi: ölçülenle aynı renk, kesikli (açık tonlar birbirine karışıyordu) */
+  const LT = { '#7fb2db': '#0064a8', '#f0a39c': '#c8372d', '#9fd8bf': '#1a9e6e', '#c9a0dc': '#7b1fa2' };
+  const ser = (k, i, col, nm, which) => ({ name: nm, col: LT[col] || col, dash: LT[col] ? 1 : 0, spec: { k, i, w: which }, pts: S2.flatMap((z, j) => { const o = RR[j] && RR[j].rows[i]; const v = o && o[which] ? o[which][k] : null; const p = [z.t, isNum(v) ? v : null]; return BRK[j] ? [[z.t - 1, null, 1], p] : [p]; }) });
   const out = [];
   for (let i = 0; i < T.sysCount; i++) { const sn = T.sysCount > 1 ? ' · ' + T.systems[i].name : '';
     const has2 = RR.some(R => R && R.rows[i] && R.rows[i].E2);
@@ -2955,7 +2960,7 @@ function czChartsHTML(sm, t0, t1, gap, bands, BIG) {
         if (RR.some(R => R && R.rows[i] && R.rows[i].B && isNum(R.rows[i].B.mPoly))) out.push({ title: _('Soğutucu akışkan kütle debisi ṁ (EN 12900)', 'Refrigerant mass flow ṁ (EN 12900)') + sn, u: 'kg/h', dec: 1, series: [Object.assign(ser('mComp', i, '#7b1fa2', _('ṁ · ölçülen emiş sıcaklığına düzeltilmiş', 'ṁ · corrected to measured suction temperature'), 'B'), { U: (() => { const d = lastB.dm, g = k => (UNC_CH.r[i + ':' + k] || {}).U || 0; if (!d) return 0; const v = Math.sqrt((d.te * g('tEvap')) ** 2 + (d.tc * g('tCond')) ** 2 + (d.ts * g('tRet')) ** 2); return isFinite(v) ? v : 0; })() }), ser('mPoly', i, '#c9a0dc', _('ṁ · katalog şartı (SH 10 K)', 'ṁ · rating condition (SH 10 K)'), 'B')] });
         if (RR.some(R => R && R.rows[i] && R.rows[i].B && isNum(R.rows[i].B.qRef))) { const g = k => (UNC_CH.r[i + ':' + k] || {}).U || 0, d = lastB.dr;
           const ur = d ? Math.sqrt((d.te * g('tEvap')) ** 2 + (d.tc * g('tCond')) ** 2 + (d.ts * g('tRet')) ** 2 + (d.tl * g('tLiq')) ** 2 + (d.se * g('tRet')) ** 2) : 0;
-          const s1 = ser('qRef', i, '#00838f', _('Q₀ akışkan tarafı · ṁ × (h evaporatör çıkışı − h sıvı hattı)', 'Q₀ refrigerant side · ṁ × (h evaporator outlet − h liquid line)'), 'B'); s1.U = isFinite(ur) ? ur : 0;
+          const s1 = ser('qRef', i, '#e8662a', _('Q₀ akışkan tarafı · ṁ × (h evaporatör çıkışı − h sıvı hattı)', 'Q₀ refrigerant side · ṁ × (h evaporator outlet − h liquid line)'), 'B'); s1.U = isFinite(ur) ? ur : 0;
           const s2 = ser('qCool', i, '#0a2540', _('Q₀ hava tarafı (ölçülen)', 'Q₀ air side (measured)'), 'M'); s2.U = (UNC_CH.r[i + ':qCool'] || UNC_CH.r[DEVI + ':qCool'] || {}).U || 0;
           out.push({ title: _('Evaporatör kapasitesi Q₀ · soğutucu akışkan tarafı / hava tarafı', 'Evaporator capacity Q₀ · refrigerant side / air side') + sn, u: 'kW', dec: 2, series: [s1, s2] }); }
         out.push({ title: _('Kompresör emiş gazı sıcaklığı', 'Compressor suction gas temperature') + sn, u: '°C', dec: 1, series: [ser('tSuc', i, '#7b1fa2', _('Emiş gazı (Te + ölçülen kızgınlık)', 'Suction gas (Te + measured superheat)'), 'B'), ser('te', i, '#0064a8', 'Te', 'B')] }); } }
@@ -2963,6 +2968,11 @@ function czChartsHTML(sm, t0, t1, gap, bands, BIG) {
     if (CZ.comp[C.key].I) out.push({ title: _('Kompresör akımı', 'Compressor current') + sn, u: 'A', dec: 1, series: [ser('iComp', i, '#0a2540', _('Ölçülen', 'Measured'), 'M'), ser('iComp', i, '#e8662a', 'CoolZone', 'E')] });
     if (RR.some(R => R && R.rows[i] && isNum(R.rows[i].E.tAirOut))) out.push({ title: _('Evaporatör hava çıkışı', 'Evaporator air outlet') + sn, u: '°C', dec: 1, series: [ser('tAirOut', i, '#0a2540', _('Ölçülen', 'Measured'), 'M'), ser('tAirOut', i, '#1a9e6e', 'CoolZone (Friterm)', 'E')] });
   }
+  /* bütün grafiklerde ölçüm belirsizliği: ölçülen seriler kendi ±U'su; CoolZone kapasite / güç tahmini giriş ölçümlerinin (Te, Tc, emiş, sıvı) ±U'sundan */
+  const czU = i => { const B = RR.slice().reverse().map(R => R && R.rows[i] && R.rows[i].B).find(Boolean); if (!B || !B.dq) return 0; const g = k => (UNC_CH.r[i + ':' + k] || {}).U || 0, v = Math.sqrt((B.dq.te * g('tEvap')) ** 2 + (B.dq.tc * g('tCond')) ** 2 + (B.dq.ts * g('tRet')) ** 2 + ((B.dq.tl || 0) * g('tLiq')) ** 2); return isFinite(v) ? v : 0; };
+  for (const o of out) for (const x of o.series) { if (x.U > 0 || !x.spec) continue; const { k, i, w } = x.spec;
+    if (w === 'M') x.U = (UNC_CH.r[i + ':' + k] || UNC_CH.r[DEVI + ':' + k] || {}).U || 0;
+    else if ((w === 'E' || w === 'E2') && /^q(Cool|Rej)$/.test(k)) { const q = czU(i), B = RR.slice().reverse().map(R => R && R.rows[i] && R.rows[i].B).find(Boolean), qc = B && B.qComp; x.U = q; } }
   return `<div class="chartsys"><h3>CoolZone ${_('kıyaslaması', 'comparison')} <span class="u">${esc(CZ.comp[C.key].b + ' ' + CZ.comp[C.key].m.toUpperCase())} × ${C.n}${(czCoilsEff(T)).length ? ' · ' + esc(czCoilsEff(T).map(c => (c.kind === 'cd' ? _('kondenser', 'condenser') : _('evaporatör', 'evaporator')) + ' ' + (c.coil || c.file || '')).join(' · ')) : ''}</span></h3><div class="chartgrid${cfg.chartBig ? ' big' : ''}">${out.map(o => chartHTML(Object.assign(o, { t0, t1, gap: gap * step, bands, interactive: true, raw: { cz: o.series.map(x => Object.assign({ name: x.name, col: x.col }, x.spec)) } }, BIG))).join('')}</div></div>`;
 }
 
@@ -3224,7 +3234,7 @@ let chartSeq = 0; const chartData = {};
 /** o: {title, u, dec, series:[{name,col,pts:[[t,v]]}], t0, t1, w, h, gap, interactive, points(bool: nokta grafiği)} — değerler görüntü biriminde */
 function chartHTML(o) {
   const W = o.w || 560, H = o.h || 190, Lm = 50, R = o.series && o.series.some(s => s.U > 0) ? 92 : 58, Tm = 8, B = 22, pw = W - Lm - R, ph = H - Tm - B;
-  const legend = o.series.length > 1 ? `<div class="legend">${o.series.map(s => `<span><i style="background:${s.col}"></i>${esc(s.name)}</span>`).join('')}</div>` : '';
+  const legend = o.series.length > 1 ? `<div class="legend">${o.series.map(s => `<span><i style="${s.dash ? `background:repeating-linear-gradient(90deg,${s.col} 0 4px,transparent 4px 7px)` : `background:${s.col}`}"></i>${esc(s.name)}</span>`).join('')}</div>` : '';
   let lo = Infinity, hi = -Infinity;
   for (const s of o.series) { const U = s.U > 0 ? s.U : 0; for (const p of s.pts) if (p[1] != null) { if (p[1] - U < lo) lo = p[1] - U; if (p[1] + U > hi) hi = p[1] + U; } }
   const hasU = o.series.some(s => s.U > 0);
@@ -3248,14 +3258,14 @@ function chartHTML(o) {
   o.series.forEach(s => {
     let d = '', prev = null, last = null, dots = '';
     for (const p of s.pts) {
-      if (p[1] == null) { prev = null; continue; }
+      if (p[1] == null) { if (p[2]) prev = null; continue; }   /* tek tük boş ölçüm çizgiyi kesmez; kesinti yalnız zaman boşluğu (gap) ya da açık kesme işareti (p[2]) */
       if (o.points || s.points) dots += `<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="3.5" fill="${s.col}"/>`;
       const cmd = (prev && p[0] - prev[0] <= gap) ? 'L' : 'M';
       d += cmd + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1); prev = p; last = p;
     }
-    if (d && !s.points && s.U > 0) { const seg = []; let cur = []; let pv = null; for (const p of s.pts) { if (p[1] == null || (pv && p[0] - pv[0] > gap)) { if (cur.length > 1) seg.push(cur); cur = []; } if (p[1] != null) cur.push(p); pv = p[1] == null ? null : p; } if (cur.length > 1) seg.push(cur);
+    if (d && !s.points && s.U > 0) { const seg = []; let cur = []; let pv = null; for (const p of s.pts) { if ((p[1] == null && p[2]) || (p[1] != null && pv && p[0] - pv[0] > gap)) { if (cur.length > 1) seg.push(cur); cur = []; if (p[1] == null) pv = null; } if (p[1] != null) { cur.push(p); pv = p; } } if (cur.length > 1) seg.push(cur);
       for (const c of seg) lines += `<path d="M${c.map(p => X(p[0]).toFixed(1) + ' ' + Y(p[1] + s.U).toFixed(1)).join('L')}L${c.slice().reverse().map(p => X(p[0]).toFixed(1) + ' ' + Y(p[1] - s.U).toFixed(1)).join('L')}Z" fill="${s.col}" fill-opacity=".16" stroke="none" clip-path="url(#${clipId})"/>`; }
-    if (d && !s.points) lines += `<path d="${d}" fill="none" stroke="${s.col}" stroke-width="${o.lw || 2}" stroke-linejoin="round" stroke-linecap="round" clip-path="url(#${clipId})"/>`;
+    if (d && !s.points) lines += `<path d="${d}" fill="none" stroke="${s.col}" stroke-width="${o.lw || 2}"${s.dash ? ' stroke-dasharray="6 4"' : ''} stroke-linejoin="round" stroke-linecap="round" clip-path="url(#${clipId})"/>`;
     lines += dots;
     if (last) labels.push({ y: Y(last[1]), txt: fmt(last[1], o.dec ?? 1) + (s.U > 0 ? ' ±' + fmt(s.U, Math.max(o.dec ?? 1, s.U < 0.1 ? 2 : 1)) : ''), col: s.col });
   });
