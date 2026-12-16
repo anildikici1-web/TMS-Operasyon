@@ -2599,7 +2599,7 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
   /* fotoğraf küçük resimleri (sunucudaki punch deposundan) */
   /* FAT fotoğrafları: bir kez yüklenir, her yeniden çizimde tekrar istenmez */
   const FPC=new Map(); const pkFatPh=ref=>{ if(/^a:/.test(ref)&&/^https?:$/.test(location.protocol)) return Promise.resolve('/_blob/'+encodeURIComponent(ref.slice(2))); let p=FPC.get(ref); if(!p){ p=Promise.resolve(H&&H.fatPunchPhoto?H.fatPunchPhoto(ref):'').then(u=>{ if(typeof u!=='string'||!u){ setTimeout(()=>FPC.delete(ref),30000); return ''; } return u; }); FPC.set(ref,p); } return p; };
-  new MutationObserver(()=>{ if(!PMS) return; for(const im of document.querySelectorAll('img[data-pmb]:not([src])')){ im.setAttribute('src',''); const rf=im.dataset.pmb; (rf.startsWith('fat:')?pkFatPh(rf.slice(4)):PMS.blobUrl(rf)).then(u=>{ if(typeof u==='string'&&u) im.src=u; }).catch(()=>{}); } }).observe(document.body,{childList:true,subtree:true});
+  new MutationObserver(()=>{ if(!PMS) return; for(const im of document.querySelectorAll('img[data-pmb]:not([src]):not([data-ld])')){ im.dataset.ld='1'; im.loading='lazy'; im.decoding='async'; const rf=im.dataset.pmb; (rf.startsWith('fat:')?pkFatPh(rf.slice(4)):PMS.blobUrl(rf)).then(u=>{ if(typeof u==='string'&&u) im.src=u; }).catch(()=>{}); } }).observe(document.body,{childList:true,subtree:true});
   { const st=document.createElement('style'); st.textContent=`.pkt{width:100%}.pkt td{vertical-align:top}.pkh td{background:var(--panel);border-top:2px solid var(--line);padding-top:10px}.pk.ic td:first-child{border-left:4px solid var(--c-warn)}.pk.fat td:first-child{border-left:4px solid var(--c-sh)}.pk.plan td:first-child{border-left:4px solid var(--c-th)}
     .pkph{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}.pkph img{width:64px;height:48px;object-fit:cover;border-radius:4px;border:1px solid var(--line);cursor:zoom-in;background:#eee}
     .pklb{position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:99999;display:flex;align-items:center;justify-content:center;cursor:zoom-out}.pklb img{max-width:94vw;max-height:94vh;border-radius:6px}
@@ -2675,7 +2675,7 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
   function pkPhCell(x){ const f=(L,t)=>L.length?`<span class="pktag${t?' ok':''}">${t?'Sonra':'Önce'}</span>${L.slice(0,3).map(b=>`<img data-pmb="${esc(b)}" alt="${t?'sonra':'önce'} fotoğrafı" tabindex="0">`).join('')}${L.length>3?`<span class="tiny mute">+${L.length-3}</span>`:''}`:'';
     return x.ph.length||x.phA.length?`<div class="pkph">${f(x.ph,0)}${f(x.phA,1)}</div>`:'<span class="tiny mute">—</span>'; }
   /* "Tamamlandı": açık punch'ta kapat (düzeltildi), onay bekleyende onay; kartın kendi düğmesi kullanılır, yetki kuralları aynen geçerli */
-  function pkDoneBtn(x){ const h=pkCard(x,unitsAll()); const m=h.match(/<button[^>]*data-(?:apgo|pmclose|pkfclose)="[^"]*"[^>]*>/); if(!m) return ''; return m[0].replace(/class="[^"]*"/,'class="btn sm primary pkdone"')+'Tamamlandı</button>'; }
+  function pkDoneBtn(x){ const h=pkCard(x,unitsAll()); const m=h.match(/<button[^>]*data-(?:apgo|pmclose|pkfclose)="[^"]*"[^>]*>/); if(!m) return ''; const tt=/data-apgo/.test(m[0])?'Onay verir (bu punch\'ta yapılacak son iş)':'Punch\'ı kapatır: düzeltildi'; return m[0].replace(/class="[^"]*"/,'class="btn sm primary pkdone" title="'+tt+'"')+'Tamamlandı</button>'; }
   function pkRow(x){ const sel=!!UI.__pkSel[pkKey(x)];
     return `<tr class="pkr${x.open?'':' cl'}${sel?' sel':''}"><td><input type="checkbox" data-pksel="${esc(pkKey(x))}" ${sel?'checked':''} aria-label="Seç"></td>
       <td class="mono pkno">${esc(x.no||'—')}${x.src==='fat'?'<div><span class="pill p-sh">FAT</span></div>':''}${x.cat?`<div><span class="pill ${x.cat==='A'?'p-bad':'p-mute'}">Kat. ${esc(x.cat)}</span></div>`:''}</td>
@@ -2684,7 +2684,8 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
       <td class="pkact">${pkDoneBtn(x)}<button class="btn sm" data-pked="${esc(pkKey(x))}">Düzenle</button></td></tr>`; }
   let PKED=null;   // açık Düzenle penceresi: punch anahtarı
   function pkEdDraw(){ const d=document.getElementById('pkedDlg'); if(!d) return; const x=pkAll().find(r=>pkKey(r)===PKED); if(!x){ d.remove(); PKED=null; return; }
-    d.querySelector('.pkedb').innerHTML=pkCard(x,unitsAll()); }
+    /* satırdaki "Tamamlandı" ile aynı iş yapan düğmeler (kapat / kalite-tasarım onayı) pencerede tekrar gösterilmez */
+    const h=pkCard(x,unitsAll()).replace(/<button[^>]*data-(?:apgo|pmclose|pkfclose)="[^"]*"[^>]*>[\s\S]*?<\/button>/g,''), b=d.querySelector('.pkedb'); if(b.dataset.h!==h){ b.dataset.h=h; b.innerHTML=h; } }
   function pkEdOpen(k){ PKED=k; let d=document.getElementById('pkedDlg'); if(!d){ d=document.createElement('div'); d.id='pkedDlg'; d.className='pkdlg';
       d.innerHTML='<div class="pkbox pkedbox" role="dialog" aria-modal="true" aria-label="Punch düzenle"><div class="bar" style="justify-content:space-between;margin-bottom:6px"><b>Punch · bütün işlemler</b><button class="btn sm" data-pkedx="1" aria-label="Pencereyi kapat">✕</button></div><div class="pkedb"></div></div>';
       d.addEventListener('click',e=>{ if(e.target===d||e.target.closest('[data-pkedx]')){ d.remove(); PKED=null; } }); document.body.appendChild(d); } pkEdDraw(); }
