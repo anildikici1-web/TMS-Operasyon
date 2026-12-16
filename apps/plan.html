@@ -2672,7 +2672,7 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
     if(a&&a.L.length){ const op=a.L.filter(u=>u.step===''), h=[];   /* seri no bazında: bir seri onay beklerken diğeri açık olabilir */
       if(a.wd.length) h.push(`<span class="pkst w">Tasarım onayı bekliyor</span>${sl(a.wd)}`);
       if(a.wq.length) h.push(`<span class="pkst w">Kalite onayı bekliyor</span>${sl(a.wq)}`);
-      if(op.length) h.push(`<span class="pkst o">Açık</span>${sl(op)}`);
+      if(op.length) h.push(`<span class="pkst o" title="Bu seride punch henüz düzeltilmedi (kapatılmadı); onaya gelmedi">${h.length?'Henüz düzeltilmedi':'Açık'}</span>${sl(op)}`);
       if(h.length) return h.join('<div style="height:4px"></div>'); }
     if(x.open) return `<span class="pkst o">Açık</span>${x.opensn&&x.opensn.length?`<div class="tiny">${esc(x.opensn.join(', '))}</div>`:''}`;
     return `<span class="pkst c">${esc(x.act||'Kapalı')}</span>${x.cby?`<div class="tiny mute">${esc(x.cby)}${x.cat2?' · '+esc(new Date(x.cat2).toLocaleDateString('tr-TR')):''}</div>`:''}`; }
