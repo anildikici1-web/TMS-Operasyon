@@ -4945,6 +4945,8 @@ const TRAV = (() => {
 const newPoint = () => ({ id: uid(), name: (_('Ölçüm noktası ', 'Measuring point ')) + (T.air.points.length + 1), target: '', shape: 'rect', w: null, h: null, d: null, k: 1, rd: [], tm: 'std', nPer: 10, dia: 2, ppd: 6, dist: 'eq', cur: '' });
 const isStd = p => p.tm === 'std';
 function travR(p) { return TRAV.calc(p); }
+/** nokta grubu = probun takıldığı delik / hat: dairesel 'D1-3' → 'D1', dikdörtgen 'A3' → 'A' */
+const travGrp = n => /^D\d+-/.test(n || '') ? String(n).split('-')[0] : String(n || '').replace(/\d+$/, '');
 function travCur(p, R) { R = R || travR(p); if (!p.cur || !R.P.some(x => x.n === p.cur)) p.cur = R.next || (R.P[0] && R.P[0].n) || ''; return p.cur; }
 function pointArea(p) { if (p.shape === 'round') return isNum(p.d) && p.d > 0 ? Math.PI * p.d * p.d / 4 / 1e6 : null; return (isNum(p.w) && isNum(p.h) && p.w > 0 && p.h > 0) ? p.w * p.h / 1e6 : null; }
 function pointCalc(p) {
@@ -5007,7 +5009,7 @@ RENDER.airflow = () => {
     if (airActive === b.dataset.meas) { airActive = null; touch(); RENDER.airflow(); return; }
     { const p0 = T.air.points.find(x => x.id === b.dataset.meas); if (p0 && isStd(p0) && travR(p0).complete) { toast(_('Bütün noktalar ölçüldü. Yeniden ölçmek için bir noktayı seçip "Bu noktayı sıfırla"ya basın.', 'All points measured. To re-measure, select a point and press "Reset this point".')); return; } }
     if (!liveVelocity()) { toast(_('410i canlı verisi yok. Probun Smart App\'e bağlı ve programın tablete bağlı olduğundan emin olun.', 'No live 410i data. Make sure the probe is connected to Smart App and the program to the tablet.'), 'bad'); return; }
-    airActive = b.dataset.meas; RENDER.airflow();
+    { const p1 = T.air.points.find(x => x.id === b.dataset.meas); if (p1) p1.wait = ''; } airActive = b.dataset.meas; RENDER.airflow();
   });
   updateAirflow();
 };
@@ -5019,7 +5021,8 @@ function travUpdate(p, lv) {
   else if (sv.dataset.sig !== sig) { sv.dataset.sig = sig; sv.innerHTML = TRAV.svg(p, R, cur, 440) + TRAV.mmHTML(p, R); sv.querySelectorAll('g[data-tp]').forEach(g => g.onclick = () => { p.cur = g.dataset.tp; touch(); updateAirflow(); }); }
   else TRAV.patch(sv, R);
   const q = R.P.find(x => x.n === cur);
-  if (pr) pr.innerHTML = R.P.length ? (R.complete ? `<b class="ok">✓ ${_('Bütün noktalar ölçüldü', 'All points measured')} (${R.total})</b>` : `<b>${esc(cur)}</b> ${_('noktası', 'point')}${q ? ' (' + TRAV.mmTxt(p, q) + ')' : ''}: ${q ? q.c : 0} / ${R.nPer} ${_('okuma', 'readings')} · ${_('tamamlanan nokta', 'points done')} ${R.P.filter(x => x.done).length} / ${R.total}${airActive === p.id ? ' · <b class="rej">● ' + _('ölçülüyor', 'measuring') + '</b>' : ''}`) + ` <button class="small" data-tclr="${p.id}">${_('Bu noktayı sıfırla', 'Reset this point')}</button>` : '';
+  if (pr) pr.innerHTML = R.P.length ? (R.complete ? `<b class="ok">✓ ${_('Bütün noktalar ölçüldü', 'All points measured')} (${R.total})</b>` : `<b>${esc(cur)}</b> ${_('noktası', 'point')}${q ? ' (' + TRAV.mmTxt(p, q) + ')' : ''}: ${q ? q.c : 0} / ${R.nPer} ${_('okuma', 'readings')} · ${_('tamamlanan nokta', 'points done')} ${R.P.filter(x => x.done).length} / ${R.total}${airActive === p.id ? ' · <b class="rej">● ' + _('ölçülüyor', 'measuring') + '</b>' : ''}`) + ` <button class="small" data-tclr="${p.id}">${_('Bu noktayı sıfırla', 'Reset this point')}</button> <button class="small danger" data-tgclr="${p.id}">${esc(travGrp(cur))} ${_('ölçümünü komple sil', '— delete all readings')}</button>`
+    + (p.wait && airActive !== p.id && !R.complete ? `<div class="trvwait" style="margin-top:8px;padding:10px 12px;border-radius:10px;background:#fff4d6;border:1px solid #f0c36d"><b>${esc(p.wait)}</b> ${_('için probu diğer deliğe takın.', ': move the probe to the next hole.')} <button class="primary" data-twgo="${p.id}">▶ ${esc(p.wait)} ${_('ölçümüne başla', 'start')}</button></div>` : '') : '';
   if (tb && R.P.length) { const mx = Math.max(R.nPer, ...R.P.map(x => x.c)), sigT = R.P.map(x => x.c).join(',') + cur;
     if (tb.dataset.sig !== sigT) { tb.dataset.sig = sigT;
       tb.innerHTML = `<table class="grid small" style="min-width:${Math.max(600, R.P.length * 62)}px"><thead><tr><th>#</th>${R.P.map(x => `<th class="num" data-tph="${x.n}" style="cursor:pointer;${x.n === cur ? 'background:#fde8e6;color:#b3261e' : ''}">${x.n}</th>`).join('')}</tr></thead><tbody>`
@@ -5027,6 +5030,10 @@ function travUpdate(p, lv) {
         + `<tr><th>${_('Ortalama', 'Mean')}</th>${R.P.map(x => `<td class="num"><b>${x.m != null ? fmt(x.m, 2) : ''}</b></td>`).join('')}</tr><tr><th>${_('Std sapma', 'Std dev')}</th>${R.P.map(x => `<td class="num">${x.c > 1 ? fmt(x.A, 3) : ''}</td>`).join('')}</tr><tr><th>U (k=2)</th>${R.P.map(x => `<td class="num">${x.U != null ? '±' + fmt(x.U, 2) : ''}</td>`).join('')}</tr></tbody></table>`;
       tb.querySelectorAll('[data-tph]').forEach(th => th.onclick = () => { p.cur = th.dataset.tph; touch(); updateAirflow(); }); } }
   document.querySelectorAll(`[data-tclr="${p.id}"]`).forEach(b => b.onclick = () => { p.rd = p.rd.filter(x => x.pt !== p.cur); applyTargets(); touch(); updateAirflow(); });
+  document.querySelectorAll(`[data-tgclr="${p.id}"]`).forEach(b => b.onclick = () => { const g = travGrp(travCur(p)), pts = R.P.filter(x => travGrp(x.n) === g);
+    if (!confirm(_(g + ' deliğinin bütün okumaları (' + pts.length + ' nokta) silinsin mi? Bu deliği baştan ölçersiniz.', 'Delete all readings of ' + g + ' (' + pts.length + ' points)?'))) return;
+    const S = new Set(pts.map(x => x.n)); p.rd = p.rd.filter(x => !S.has(x.pt)); p.cur = pts[0] ? pts[0].n : p.cur; p.wait = g; if (airActive === p.id) airActive = null; applyTargets(); touch(); RENDER.airflow(); });
+  document.querySelectorAll(`[data-twgo="${p.id}"]`).forEach(b => b.onclick = () => { if (!liveVelocity()) { toast(_('410i canlı verisi yok.', 'No live 410i data.'), 'bad'); return; } p.wait = ''; airActive = p.id; touch(); RENDER.airflow(); });
   if (res) res.innerHTML = `<div class="kpi"><span class="lab">${_('Alan', 'Area')}</span><span class="val">${c.A ? fmt(c.A, 4) : '—'}<small>m²</small></span></div>
     <div class="kpi"><span class="lab">${_('Ortalama hız', 'Average velocity')} (${R.N}/${R.total} ${_('nokta', 'pts')})</span><span class="val">${c.avg != null ? fmt(c.avg, 2) : '—'}<small>m/s</small></span><span class="sub">${c.Uv != null ? '± ' + fmt(c.Uv, 2) + ' m/s (k=2)' : ''}</span></div>
     <div class="kpi cool big"><span class="lab">${_('Hava debisi', 'Air flow')}${R.complete || !R.N ? '' : ' · ' + _('eksik nokta var', 'incomplete')}</span><span class="val">${c.flow != null ? fmt(c.flow, 0) : '—'}<small>m³/h</small></span><span class="sub">${c.Uf != null && c.flow ? '± ' + fmt(c.Uf, 0) + ' m³/h (%' + fmt(c.Uf / c.flow * 100, 1) + ', k=2)' : ''}</span></div>
@@ -6690,9 +6697,12 @@ function onSample() {
   if (!p) { airActive = null; return; }
   if (!lv) return;
   if (isStd(p)) { const R0 = travR(p), cur = travCur(p, R0); if (!cur) { airActive = null; return; }
-    p.rd.push({ t: Date.now(), v: lv.v, src: '410i', pt: cur });
+    p.rd.push({ t: Date.now(), v: lv.v, src: '410i', pt: cur }); if (p.wait) p.wait = '';
     const R = travR(p), q = R.P.find(x => x.n === cur);
-    if (q && q.done) { if (R.next) { p.cur = R.next; toast(_('✓ ' + cur + ' tamam → ' + R.next + ' noktasına geçin', '✓ ' + cur + ' done → move to ' + R.next)); }
+    if (q && q.done) { if (R.next && travGrp(R.next) !== travGrp(cur)) {   /* delik / hat değişiyor: ölçüm durur, testçi probu taşıyıp onaylayınca devam eder */
+        p.cur = R.next; p.wait = travGrp(R.next); airActive = null; toast(_('✓ ' + travGrp(cur) + ' tamamlandı. Probu ' + p.wait + ' deliğine takın ve "' + p.wait + ' ölçümüne başla"ya basın.', '✓ ' + travGrp(cur) + ' done. Move the probe to ' + p.wait + ' and press "Start ' + p.wait + '".'), 'ok');
+        try { saveTestNow(); } catch (e) {} if (curTab === 'airflow') setTimeout(() => RENDER.airflow(), 50); applyTargets(); touch(); return; }
+      if (R.next) { p.cur = R.next; toast(_('✓ ' + cur + ' tamam → ' + R.next + ' noktasına geçin', '✓ ' + cur + ' done → move to ' + R.next)); }
       else { airActive = null; toast(_('✓ Bütün noktalar ölçüldü', '✓ All points measured'), 'ok'); if (curTab === 'airflow') setTimeout(() => RENDER.airflow(), 50); try { saveTestNow(); } catch (e) {} } }
     applyTargets(); touch(); return; }
   p.rd.push({ t: Date.now(), v: lv.v, src: '410i' }); applyTargets(); touch();
