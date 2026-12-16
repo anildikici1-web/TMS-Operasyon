@@ -73,6 +73,7 @@ def check_pw(stored, pw):
     return hmac.compare_digest(stored, s2(pw)) or hmac.compare_digest(stored, f1(pw))
 PW_MARK = '••••'                                  # yanıtlarda şifre yerine (şifre tanımlı demek)
 PUSH_RATE = {}
+REM_LOCK = threading.Lock()
 def push_to(uids=None, tag=None, title='', body='', url='/', ntag='', skip=None):
     """Bildirimi kuyruğa yazar, ilgili cihazlara içeriksiz push gönderir (arka planda). uids: kişi id'leri; tag: 'ik' gibi abonelik etiketi"""
     try:
@@ -472,6 +473,22 @@ class H(BaseHTTPRequestHandler):
                 else: DB.execute('DELETE FROM push WHERE id=?', (sid,))
                 DB.commit()
             return self.send(200, '{"ok":true}')
+        if op == 'remind':
+            # punch hatırlatması: programı açık olan herhangi bir bilgisayar adayları gönderir; aynı hatırlatma (anahtar) 20 saatte en çok bir kez gider
+            with REM_LOCK:
+                now = time.time(); sent = 0; out = []
+                with LOCK: r = DB.execute("SELECT v FROM kv WHERE store='pkrem' AND k='log'").fetchone()
+                log = json.loads(r[0]) if r else {}
+                for it in (j.get('items') or [])[:300]:
+                    if not isinstance(it, dict): continue
+                    key = str(it.get('key') or '')[:200]; to = [str(x) for x in (it.get('to') or [])][:5]
+                    if not key or not to or now - float(log.get(key) or 0) < 20 * 3600: continue
+                    log[key] = now; out.append(key)
+                    sent += push_to(to, None, str(it.get('title') or 'Punch')[:120], str(it.get('body') or '')[:300], '/', 'pkr-' + key[-60:], skip=None) or 0
+                if out:
+                    log = {k: v for k, v in log.items() if now - float(v) < 30 * 86400}
+                    with LOCK: DB.execute('INSERT OR REPLACE INTO kv (store,k,v,t) VALUES (?,?,?,?)', ('pkrem', 'log', json.dumps(log), now)); DB.commit()
+            return self.send(200, json.dumps({'ok': True, 'keys': out, 'n': sent}))
         if op == 'send':
             k = w['uid']; now = time.time(); L = [t for t in PUSH_RATE.get(k, []) if now - t < 60]
             if len(L) >= 30: return self.send(429, json.dumps({'err': 'çok fazla bildirim'}, ensure_ascii=False))
@@ -616,7 +633,7 @@ self.addEventListener('push',e=>{e.waitUntil((async()=>{let L=[];try{const s=awa
 if(!L||!L.length)L=[{title:'TMS Operasyon Merkezi',body:'Yeni bildiriminiz var',url:'/'}];
 for(const m of L)await self.registration.showNotification(m.title||'TMS',{body:m.body||'',tag:m.tag||undefined,icon:'/icon-192.png',badge:'/icon-192.png',data:{url:m.url||'/'}});})());});
 self.addEventListener('notificationclick',e=>{e.notification.close();const u=(e.notification.data&&e.notification.data.url)||'/';e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(L=>{for(const c of L){if('focus' in c)return c.focus();}return self.clients.openWindow(u);}));});""", 'text/javascript; charset=utf-8')
-        if p == ['api', 'ping']: return self.send(200, json.dumps({'app': 'tms-tim', 'ver': 2, 'name': 'TMS Kalite Merkezi', 'build': 5, 'feat': ['bkzip', 'blobpart2', 'dirs', 'topdf', 'auth', 'disk', 'version', 'sw']}))
+        if p == ['api', 'ping']: return self.send(200, json.dumps({'app': 'tms-tim', 'ver': 2, 'name': 'TMS Kalite Merkezi', 'build': 5, 'feat': ['pkrem', 'bkzip', 'blobpart2', 'dirs', 'topdf', 'auth', 'disk', 'version', 'sw']}))
         if p == ['api', 'me']:
             w = self.who(); return self.send(200, json.dumps(w, ensure_ascii=False)) if w else self.deny(401)
         if p and p[0] == 'q' and len(p) in (2, 3, 4):   # ürün üstündeki QR etiketi: şifresiz, yalnız görüntüleme; anahtar tahmin edilemez, yalnız o cihazın dosyası

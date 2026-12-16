@@ -2668,13 +2668,13 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
     return L.map(t=>{ const m=t.match(/(\d{2})\.(\d{2})\.(\d{4})/); let late=''; if(m&&x.open){ const d=new Date(+m[3],+m[2]-1,+m[1]).getTime(), g=Math.round((pkTd-d)/864e5); if(g>0) late=`<div class="pklate">${g} gün gecikti</div>`; else if(g>=-3) late=`<div class="pksoon">${g===0?'bugün':(-g)+' gün kaldı'}</div>`; }
       const mm=t.match(/^(.+?):\s*(.+)$/), lab=mm?`<span class="pkdl">${esc(mm[1])}</span> ${esc(mm[2])}`:esc(t);
       return `<div class="pkdue${late&&/gecikti/.test(late)?' lt':''}">${lab}${late}</div>`; }).join(''); }
-  function pkStCell(x){ const a=x.ap, sl=L=>L.length&&(a.L.length>1)?`<div class="tiny mono">${esc(L.map(u=>u.lab).join(', '))}</div>`:'';
-    if(a&&a.L.length){ const op=a.L.filter(u=>u.step===''), h=[];   /* seri no bazında: bir seri onay beklerken diğeri açık olabilir */
-      if(a.wd.length) h.push(`<span class="pkst w">Tasarım onayı bekliyor</span>${sl(a.wd)}`);
-      if(a.wq.length) h.push(`<span class="pkst w">Kalite onayı bekliyor</span>${sl(a.wq)}`);
-      const okL=a.L.filter(u=>u.step==='ok'); if(okL.length&&h.length) h.push(`<span class="pkst c" title="Bu seride punch kapandı (onaylar tamam)">Tamamlandı ✓</span>${sl(okL)}`);
-      if(op.length) h.push(`<span class="pkst o" title="Bu seride punch henüz düzeltilmedi (kapatılmadı); onaya gelmedi">${h.length?'Henüz düzeltilmedi':'Açık'}</span>${sl(op)}`);
-      if(h.length) return h.join('<div style="height:4px"></div>'); }
+  const pkU=()=>{ if(!pkU.t||Date.now()-pkU.t>2000){ pkU.v=unitsAll(); pkU.t=Date.now(); } return pkU.v; };
+  function pkStCell(x){ const rw=pkRemWhy(x,pkU()), bell=rw?`<div class="tiny" style="margin-top:4px;color:var(--c-bad,#b42318)" title="Punch'ı açana her gün hatırlatma gider; durdurmak için tamamlayın ya da ileri tarihli termin girin">🔔 ${rw==='termin'?'termin geçti':'cihaz sevkiyat hazırlıkta'}</div>`:''; return pkStCell0(x)+bell; }
+  function pkStCell0(x){ const a=x.ap;
+    if(a&&a.L.length){ const op=a.L.filter(u=>u.step===''), okL=a.L.filter(u=>u.step==='ok'), P=[];   /* seri no bazında: bir seri onay beklerken diğeri açık olabilir */
+      if(a.wd.length) P.push(['w','Tasarım onayı bekliyor',a.wd]); if(a.wq.length) P.push(['w','Kalite onayı bekliyor',a.wq]);
+      if(op.length) P.push(['o',P.length?'Henüz düzeltilmedi':'Açık',op]); if(okL.length&&P.length) P.push(['c','Tamamlandı ✓',okL]);
+      if(P.length) return P.map(([c,t,L])=>`<span class="pkst ${c}">${t}</span>${P.length>1?`<div class="tiny mono">${esc(L.map(u=>(x.src==='fat'||u.k==='_')?u.lab:u.k).join(', '))}</div>`:''}`).join('<div style="height:4px"></div>'); }
     if(x.open) return `<span class="pkst o">Açık</span>${x.opensn&&x.opensn.length?`<div class="tiny">${esc(x.opensn.join(', '))}</div>`:''}`;
     return `<span class="pkst c">${esc(x.act||'Kapalı')}</span>${x.cby?`<div class="tiny mute">${esc(x.cby)}${x.cat2?' · '+esc(new Date(x.cat2).toLocaleDateString('tr-TR')):''}</div>`:''}`; }
   function pkPhCell(x){ const f=(L,t)=>L.length?`<span class="pktag${t?' ok':''}">${t?'Sonra':'Önce'}</span>${L.slice(0,3).map(b=>`<img data-pmb="${esc(b)}" alt="${t?'sonra':'önce'} fotoğrafı" tabindex="0">`).join('')}${L.length>3?`<span class="tiny mute">+${L.length-3}</span>`:''}`:'';
@@ -2690,6 +2690,45 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
       <td class="pktxc">${esc(x.text||'(açıklama yok)')}${(x.notes||[]).length?`<div class="pkrn">${(x.notes||[]).map(n=>`<div><span class="tiny mute">${esc(dTR(n.at))} · ${esc(n.by||'')}</span> ${esc(n.t||'')}</div>`).join('')}</div>`:''}<div class="tiny mute">${esc([x.src==='ic'?x.pf:'',x.by,x.at?new Date(x.at).toLocaleDateString('tr-TR'):''].filter(Boolean).join(' · '))}</div></td>
       <td class="mono pksn">${String(pkScopeLab(x)||'—').split(/\s*,\s*/).map(z=>`<div>${esc(z)}</div>`).join('')}</td><td><b>${esc(depN(x.dep)||'—')}</b></td><td>${pkDueCell(x)}</td><td>${pkStCell(x)}</td><td>${pkPhCell(x)}</td>
       <td class="pkact">${pkDoneBtn(x)}<button class="btn sm" data-pked="${esc(pkKey(x))}">Düzenle</button></td></tr>`; }
+
+  /* ===== proje özeti + punch hatırlatmaları =====
+     Aşama: cihazın plandaki adımlarından (TH → Test → SH → PAK). Bir projede birden çok cihaz varsa en ileri aşamadaki gösterilir.
+     Hatırlatma (punch'ı açan kişiye, 20 saatte bir, sunucu tekrarı önler): punch bitmediyse (açık ya da onay bekliyor) ve
+       a) termini geçtiyse, ya da b) cihazı Sevkiyat Hazırlık aşamasına geldiyse ve ileri tarihli termini yoksa.
+     Durdurmak: punch'ı tamamlamak / onaylamak ya da ileri bir termin girmek (Düzenle › Termin). */
+  const PK_STG=['Üretim · test hazırlık','Test','Sevkiyat hazırlık','Paketleme','Tamamlandı'];
+  function pkStage(u){ if(isComplete(u)) return 4; if(stepDone(u,'SH')) return 3; if(stepDone(u,'T')) return 2; if(stepDone(u,'TH')) return 1; return 0; }
+  function pkSnList(x){ return [...new Set((String(pkScopeLab(x)||'')+' '+String(x.sn||'')).match(/\d{5,}/g)||[])]; }
+  function pkUnitsOf(x,U){ const S=new Set(pkSnList(x)), pr=String(x.pr).trim(); const L=U.filter(u=>String(u.pr).trim()===pr&&S.has(String(u.sn).trim())); return L.length?L:[]; }
+  function pkDues(x){ return (String(x.due||'').match(/\d{2}\.\d{2}\.\d{4}/g)||[]).map(t=>{ const [d,m,y]=t.split('.'); return new Date(+y,+m-1,+d).getTime(); }); }
+  function pkNotDone(x){ return x.open||!!(x.ap&&(x.ap.wq.length||x.ap.wd.length)); }
+  function pkRemWhy(x,U){ if(!pkNotDone(x)) return ''; const D=pkDues(x), t0=new Date(new Date().toDateString()).getTime();
+    if(D.length&&Math.min(...D)<t0) return 'termin';
+    const st=Math.max(-1,...pkUnitsOf(x,U).map(pkStage)); if(st>=2&&!D.some(d=>d>=t0)) return 'sh';
+    return ''; }
+  function pkSumHtml(){ const U=unitsAll(), A=pkAll().filter(pkNotDone), m=new Map(), t0=new Date(new Date().toDateString()).getTime();
+    for(const x of A){ const k=String(x.pr).trim(); if(!m.has(k)) m.set(k,{pr:k,mu:'',o:0,w:0,late:0,nod:0,rem:0,us:U.filter(u=>String(u.pr).trim()===k)}); const g=m.get(k);
+      if(x.open) g.o++; if(x.ap&&(x.ap.wq.length||x.ap.wd.length)) g.w++; const D=pkDues(x); if(!D.length) g.nod++; else if(Math.min(...D)<t0) g.late++; if(pkRemWhy(x,U)) g.rem++; }
+    const L=[...m.values()].map(g=>{ let best=null; for(const u of g.us){ const st=pkStage(u); if(!best||st>best.st) best={st,u}; } g.mu=(g.us[0]&&g.us[0].mu)||''; g.best=best; return g; })
+      .sort((a,b)=>((b.best?b.best.st:-1)-(a.best?a.best.st:-1))||(b.late-a.late)||(b.o+b.w-a.o-a.w));
+    if(!L.length) return '';
+    const op=UI.__pksum!==false;
+    return `<details class="pksum" ${op?'open':''}><summary><b>Proje özeti</b> <span class="tiny mute">${L.length} projede ${A.length} bitmemiş punch · en ileri cihaz aşaması · 🔔 = punch'ı açana hatırlatma gidiyor</span></summary>
+      <div class="pktw"><table class="pktb pksumt"><thead><tr><th>Proje</th><th>Müşteri</th><th>Açık</th><th>Onay bekleyen</th><th>Termini geçen</th><th>Termin yok</th><th>Cihaz aşaması (en ileri)</th><th>🔔</th></tr></thead><tbody>
+      ${L.map(g=>{ const b=g.best, st=b?b.st:-1, cls=st>=2?' class="pkhot"':'';
+        return `<tr${cls}><td><button class="btn sm" data-pksumpr="${esc(g.pr)}" title="Bu projenin punch'larını listele">${esc(g.pr)}</button></td><td>${esc(g.mu)}</td><td><b>${g.o}</b></td><td>${g.w||''}</td><td>${g.late?`<b style="color:var(--c-bad,#b42318)">${g.late}</b>`:''}</td><td>${g.nod?`<span style="color:var(--c-warn,#b54708)">${g.nod}</span>`:''}</td>
+          <td>${b?`<span class="pkst ${st>=2?'w':'o'}">${esc(PK_STG[st])}</span> <span class="tiny mono">${esc(b.u.sn)}</span>${g.us.length>1?` <span class="tiny mute">(${g.us.length} cihaz)</span>`:''}`:'<span class="tiny mute">planda yok</span>'}</td><td>${g.rem?`<b>🔔 ${g.rem}</b>`:''}</td></tr>`; }).join('')}
+      </tbody></table></div></details>`; }
+  document.addEventListener('toggle',e=>{ if(e.target.classList&&e.target.classList.contains('pksum')) UI.__pksum=e.target.open; },true);
+  document.addEventListener('click',e=>{ const t=e.target.closest&&e.target.closest('[data-pksumpr]'); if(!t) return; UI.__pk.qp=t.dataset.pksumpr; render(); setTimeout(()=>{ const l=document.getElementById('pklist'); if(l) l.scrollIntoView({behavior:'smooth'}); },80); });
+  /* hatırlatma gönderimi: açık olan her bilgisayar 30 dk'da bir adayları sunucuya yollar; sunucu aynısını 20 saat içinde tekrar göndermez */
+  async function pkRemind(){ try{ if(!S.plan||!PMS) return; const U=unitsAll(), P=(H.personnel&&H.personnel())||[], id=n=>{ const k=lc(n||''); const p=P.find(y=>lc(y.name||'')===k); return p?p.id:''; };
+      const items=[]; for(const x of pkAll()){ const why=pkRemWhy(x,U); if(!why) continue; const to=id(x.by); if(!to) continue;
+        const us=pkUnitsOf(x,U), st=Math.max(-1,...us.map(pkStage));
+        items.push({key:pkKey(x)+'|'+why+'|'+(x.due||''),to:[to],title:(why==='termin'?'Punch termini geçti: ':'Cihaz sevkiyat hazırlıkta, punch açık: ')+(x.no||'')+' · '+x.pr,
+          body:String(x.text||'').slice(0,120)+(why==='termin'?' · termin '+String(x.due||'').replace(/\n/g,', '):' · aşama: '+(PK_STG[st]||'?'))+' · Durdurmak için tamamlayın ya da yeni termin girin.'}); }
+      if(!items.length) return; await fetch('/api/push/remind',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({items})}); }catch(e){} }
+  setTimeout(pkRemind,60000); setInterval(pkRemind,30*60000);
   let PKED=null;   // açık Düzenle penceresi: punch anahtarı
   function pkEdDraw(){ const d=document.getElementById('pkedDlg'); if(!d) return; const x=pkAll().find(r=>pkKey(r)===PKED); if(!x){ d.remove(); PKED=null; return; }
     /* satırdaki "Tamamlandı" ile aynı iş yapan düğmeler (kapat / kalite-tasarım onayı) pencerede tekrar gösterilmez */
@@ -2699,7 +2738,7 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
       d.addEventListener('click',e=>{ if(e.target===d||e.target.closest('[data-pkedx]')){ d.remove(); PKED=null; } }); document.body.appendChild(d); } pkEdDraw(); }
   document.addEventListener('click',e=>{ const t=e.target.closest&&e.target.closest('[data-pked]'); if(t) pkEdOpen(t.dataset.pked); });
   { const _dr2=doRender; doRender=function(){ const r=_dr2.apply(this,arguments); try{ if(PKED) pkEdDraw(); }catch(e){} return r; }; }
-  const pkRefreshList=()=>{ const n=document.getElementById('pklist'); if(n){ n.innerHTML=pkListHtml(); pkCounts(); } try{ if(PKED) pkEdDraw(); }catch(e){} };
+  const pkRefreshList=()=>{ const n=document.getElementById('pklist'); if(n){ n.innerHTML=pkListHtml(); pkCounts(); const sm=document.getElementById('pksum'); if(sm&&!sm.contains(document.activeElement)) sm.innerHTML=pkSumHtml(); } try{ if(PKED) pkEdDraw(); }catch(e){} };
   function pkCounts(){ const F=UI.__pk, base=pkFiltered(pkAll(),F,unitsAll()), o=base.filter(x=>x.open).length;
     const a=document.querySelector('[data-pkst="open"] span'), c=document.querySelector('[data-pkst="closed"] span'), w=document.querySelector('[data-pkst="wait"] span'); if(a) a.textContent=o; if(c) c.textContent=base.filter(x=>pkStOk(x,'closed')).length; if(w) w.textContent=base.filter(x=>x.apw).length; }
   const pkScopeOpts=(cur,val)=>`<option value="" ${!val?'selected':''}>Bütün proje (bütün modeller)</option>${cur.mos.length>1||cur.mos.length&&cur.sns.length>1?`<optgroup label="Modelin bütün cihazları">${cur.mos.map(m=>`<option value="m:${esc(m)}" ${val==='m:'+m?'selected':''}>${esc(m)} — bütün cihazlar (${cur.sns.filter(z=>z.mo===m).length})</option>`).join('')}</optgroup>`:''}${cur.mos.map(m=>`<optgroup label="${esc(m)} · seri no">${cur.sns.filter(z=>z.mo===m).map(z=>`<option value="${esc(z.sn)}" ${val===z.sn?'selected':''}>${esc(z.sn)}</option>`).join('')}</optgroup>`).join('')}${cur.sns.some(z=>!z.mo)?`<optgroup label="Model yok">${cur.sns.filter(z=>!z.mo).map(z=>`<option value="${esc(z.sn)}" ${val===z.sn?'selected':''}>${esc(z.sn)}</option>`).join('')}</optgroup>`:''}`;
@@ -2744,7 +2783,7 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
       ${F.st==='new'?pkNewHtml():`<div class="pkfil"><div class="pkq"><input type="search" data-pkq="qp" id="pkq-qp" placeholder="Proje no / müşteri" value="${esc(F.qp)}" autocomplete="off"><input type="search" data-pkq="qm" id="pkq-qm" placeholder="Cihaz modeli" value="${esc(F.qm)}" autocomplete="off"><input type="search" data-pkq="qs" id="pkq-qs" placeholder="Seri no" value="${esc(F.qs)}" autocomplete="off"><input type="search" data-pkq="qn" id="pkq-qn" placeholder="Punch no / metin" value="${esc(F.qn||'')}" autocomplete="off"></div>
         <div class="pksel3">${sel('src',SR,'Kaynak')}${sel('pf',[...new Set(pkAll().map(x=>x.pf).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'tr')).map(v=>[v,v]),'Proses formu')}${sel('by',[...new Set(pkAll().map(x=>x.by).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'tr')).map(v=>[v,v]),'Punch oluşturan')}${sel('dep',deps.map(d=>[d,d]),'Birim')}</div>
         <div class="pkact"><button class="btn sm primary" data-pkxl="list">Excel indir</button><span class="pkseg2" role="group" aria-label="Excel dili"><button type="button" data-pkxlang="tr" class="${(F.xlang||'en')==='tr'?'on':''}">Türkçe</button><button type="button" data-pkxlang="en" class="${(F.xlang||'en')==='en'?'on':''}">English</button></span><button class="btn sm" data-pkselall="1">Listelenenlerin hepsini seç</button>${anyF?'<button class="btn sm" data-pkclr="1">Filtreleri temizle</button>':''}</div>${pkSubBar(F,base)}</div>
-        <div id="pklist">${pkListHtml()}</div>`}</div>`; };
+        <div id="pksum">${pkSumHtml()}</div><div id="pklist">${pkListHtml()}</div>`}</div>`; };
   /* arama: yalnız liste yenilenir (kutular yeniden çizilmez → telefonda klavye kapanmaz) */
   document.addEventListener('input',e=>{ const t=e.target; if(t.dataset&&t.dataset.pkq){ e.stopImmediatePropagation(); UI.__pk[t.dataset.pkq]=t.value; clearTimeout(pkT2); pkT2=setTimeout(pkRefreshList,180); }
     else if(t.id==='pka-q'){ PKA.q=t.value; const s=document.getElementById('pka-sug'); if(s) s.innerHTML=pkSugHtml(t.value); } },true);
@@ -3174,7 +3213,7 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
     .pktw{overflow-x:auto}.pktb{width:100%;border-collapse:collapse;font-size:14px}.pktb th{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute,#667);padding:8px 10px;border-bottom:1px solid var(--line);background:var(--panel)}
     .pktb td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}.pktb tr.sel td{background:color-mix(in srgb,var(--accent) 8%,transparent)}.pktb tr.cl .pktxc{color:var(--mute,#667)}
     .pktxc{min-width:260px;max-width:460px;overflow-wrap:anywhere}.pkno{white-space:nowrap;font-weight:700}.pkact{white-space:nowrap}.pktb td.pkact,.pktb td{background:transparent}.pktb td.pkact{display:table-cell}.pktb .btn.pkdone{background:#067647;border-color:#067647;color:#fff;font-weight:700}.pktb .btn.pkap{background:#B54708;border-color:#B54708}.pkact .btn{margin:0 4px 4px 0}
-    .pkdue{white-space:nowrap}.pkdue+.pkdue{margin-top:4px}.pkdl{font-weight:700;color:var(--ink,#1b2430)}.pkdl::after{content:' –'}.pksn div{white-space:nowrap;line-height:1.5}.pkrn{margin:6px 0 2px;padding:6px 8px;border-radius:8px;background:#FFF8E6;border:1px solid #F5DFA6;font-size:13px}.pkrn div+div{margin-top:3px}.pkdue.lt{color:var(--c-bad,#b42318);font-weight:700}.pkdue.nd{color:var(--c-warn,#b54708);font-weight:700}.pklate{font-size:12px;color:var(--c-bad,#b42318);font-weight:700}.pksoon{font-size:12px;color:var(--c-warn,#b54708)}
+    .pkdue{white-space:nowrap}.pkdue+.pkdue{margin-top:4px}.pkdl{font-weight:700;color:var(--ink,#1b2430)}.pkdl::after{content:' –'}.pksn div{white-space:nowrap;line-height:1.5}.pksum{background:var(--panel2,#fff);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 12px}.pksum summary{cursor:pointer;padding:2px 0}.pksumt td{vertical-align:middle}.pksumt tr.pkhot td{background:#FFF8E6}.pkrn{margin:6px 0 2px;padding:6px 8px;border-radius:8px;background:#FFF8E6;border:1px solid #F5DFA6;font-size:13px}.pkrn div+div{margin-top:3px}.pkdue.lt{color:var(--c-bad,#b42318);font-weight:700}.pkdue.nd{color:var(--c-warn,#b54708);font-weight:700}.pklate{font-size:12px;color:var(--c-bad,#b42318);font-weight:700}.pksoon{font-size:12px;color:var(--c-warn,#b54708)}
     .pkst{display:inline-block;padding:3px 9px;border-radius:12px;font-weight:700;font-size:12.5px;background:var(--panel)}.pkst.w{background:#FEF0C7;color:#93370D}.pkst.c{background:#DCFAE6;color:#085D3A}.pkst.o{background:#E4E7EC;color:#344054}
     .pktb .pkph img{width:56px;height:42px}.pkedbox{width:min(760px,100%)}.pkedbox .pkc{border:0;padding:0}
     @media (max-width:760px){.pktb thead{display:none}.pktb tr{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;padding:10px 6px;border-bottom:1px solid var(--line)}.pktb td{border:0;padding:0}.pktb td:nth-child(n+3){grid-column:1/-1}.pktxc{min-width:0}}
