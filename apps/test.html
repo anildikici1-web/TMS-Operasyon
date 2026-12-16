@@ -386,7 +386,7 @@ span.katsg{cursor:help}
 .mtag.cool{background:#dcecf9;color:#0b5f9e}.mtag.heat{background:#fde6d8;color:#b4471a}
 .cmpsel{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 16px}
 .cmpc{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:170px;max-width:260px;padding:10px 12px;border:2px solid var(--line,#dfe4ea);border-radius:12px;background:var(--card,#fff);text-align:left;cursor:pointer;opacity:.6}
-.cmpc b{font-size:16px}.cmpc .cmpn{font-size:12.5px;line-height:1.3}.cmpc.on{opacity:1;border-color:var(--acc,#0064a8);box-shadow:0 2px 10px rgba(0,100,168,.15)}.cmpc.off{opacity:.4}
+.cmpc{white-space:normal!important;height:auto!important;overflow:hidden;box-sizing:border-box;min-width:0}.cmpc>*{max-width:100%;overflow-wrap:anywhere;white-space:normal}.cmpc b{font-size:16px}.cmpc .cmpn{font-size:12.5px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.cmpc.on{opacity:1;border-color:var(--acc,#0064a8);box-shadow:0 2px 10px rgba(0,100,168,.15)}.cmpc.off{opacity:.4}
 .cbars{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;margin-bottom:14px}
 .cbar{border:1px solid var(--line,#dfe4ea);border-radius:12px;padding:10px 12px;background:var(--card,#fff)}.cbt{font-weight:700;margin-bottom:8px}
 .cbr{display:grid;grid-template-columns:58px 1fr 76px;align-items:center;gap:8px;margin:5px 0;font-size:13px}.cbr b{text-align:right;font-variant-numeric:tabular-nums}
@@ -3254,7 +3254,8 @@ function chartHTML(o) {
   for (let t = Math.ceil((t0 - tz) / ts) * ts + tz; t <= t1; t += ts) { const x = X(t).toFixed(1); g += `<line class="gl" x1="${x}" x2="${x}" y1="${Tm}" y2="${Tm + ph}" opacity=".6"/><text x="${x}" y="${H - 6}" text-anchor="middle">${ts < 60000 ? hms(t) : hm(t)}</text>`; }
   for (const [a, b] of o.bands || []) { const xa = Math.max(Lm, X(a)), xb = Math.min(Lm + pw, X(b)); if (xb - xa > 0.5) g += `<rect class="idleb" x="${xa.toFixed(1)}" y="${Tm}" width="${(xb - xa).toFixed(1)}" height="${ph}"/>`; }
   g += `<line class="ax" x1="${Lm}" x2="${Lm + pw}" y1="${Tm + ph}" y2="${Tm + ph}"/>`;
-  const gap = o.gap || 5000; let lines = '', labels = [];
+  /* kesinti eşiği: tablet ölçümleri bazen 5–7 sn arayla gelir (16.12.2026 canlı testte görüldü); 5 sn eşik çizgiyi kopuk kopuk yapıyordu */
+  const gap = o.gap || Math.max(15000, 6 * ((typeof cfg !== 'undefined' && cfg.interval) || 1000)); let lines = '', labels = [];
   o.series.forEach(s => {
     let d = '', prev = null, last = null, dots = '';
     for (const p of s.pts) {
@@ -3423,7 +3424,7 @@ function drawFS() {
   const W = Math.max(600, body.clientWidth - 4), H = Math.max(300, body.clientHeight - 4);
   const S = fsSeries(sub), pw = W - 108;
   const shown = S.filter(s => !FS.hidden.has(s.name)).map(s => Object.assign({}, s, { pts: fsThin(s.pts.filter(p => p[0] >= z0 && p[0] <= z1), Math.round(pw)) }));
-  const step = cfg.interval || 1000, gap = (Math.max(5000, step * 5) + FS.smooth * 1000) * (FS.raw && FS.raw.cz ? Math.max(1, Math.ceil(sub.length / 1500)) : 1);
+  const step = cfg.interval || 1000, gap = (Math.max(15000, step * 6) + FS.smooth * 1000) * (FS.raw && FS.raw.cz ? Math.max(1, Math.ceil(sub.length / 1500)) : 1);
   const one = (ser, h) => chartHTML({ title: FS.title, u: FS.u, dec: FS.dec, series: ser.length ? ser : [{ name: '', col: 'transparent', pts: [] }], t0: z0, t1: z1, gap, bands: idleBands(sub), interactive: true, w: W, h, ticks: Math.max(4, Math.floor(pw / 115)), yticks: Math.max(3, Math.floor(h / 60)), nocap: true, lw: 1.6, fill: true, points: z1 - z0 <= 120000 && ser.every(s => s.pts.length < 200) });
   body.innerHTML = cfg.fsSplit && shown.length > 1 ? shown.map(sr => one([sr], Math.floor(H / shown.length) - 2)).join('') : one(shown, H);
   body.querySelectorAll('svg.ch').forEach(svg => fsBind(svg)); bindHover(body);
@@ -4560,7 +4561,7 @@ function drawCharts() {
   if (!src || !src.length) { host.innerHTML = `<div class="empty">${w === 'test' && !T.rec.start ? _('Test henüz başlatılmadı. "Bu testin bütün kaydı" ile kayıtlı veriyi görebilirsiniz.', 'The test has not been started. Use "Whole recording" to see recorded data.') : _('Veri bekleniyor… Tablete bağlanınca kayıt kendiliğinden başlar.', 'Waiting for data… Recording starts automatically once connected.')}</div>`; return; }
   const src2 = cfg.showIdle ? src : src.map(s => s.run === 0 ? Object.assign({}, s, { c: [] }) : s);
   const BIG = cfg.chartBig ? { w: 1200, h: 300, ticks: 12, yticks: 6 } : {};
-  const sm = thin(src2, cfg.chartBig ? 2400 : 900), gap = Math.max(5000, cfg.interval * 5) * Math.max(1, src.length / sm.length), bands = idleBands(src);
+  const sm = thin(src2, cfg.chartBig ? 2400 : 900), gap = Math.max(15000, cfg.interval * 6) * Math.max(1, src.length / sm.length), bands = idleBands(src);
   uncChart(src, t1);
   let h = custHTML(sm, t0, t1, gap, bands, BIG);
   try { if (typeof czChartsHTML === 'function') h += czChartsHTML(sm, t0, t1, gap, bands, BIG); } catch (e) { console.warn('cz grafik', e); }
@@ -6026,7 +6027,7 @@ async function _buildReport({ type, sec, hide, ro, id, part }) {
     b += `<h3>${_('Kondenserler · son değerler', 'Condensers · final values')}</h3>` + cdTableHTML(FD, true, new Set([...hide]));
     if (on('values')) b += `<h3>${_('Cihaz toplamları', 'Unit totals')}</h3>` + valTable(DEVI, FD, [[L(GROUPS.find(G => G.id === 'cap')), DEV_KEYS]]);
     if (on('charts')) {
-      const sm = thin(Sx, 700), gap = Math.max(5000, cfg.interval * 5) * Math.max(1, S.length / sm.length);
+      const sm = thin(Sx, 700), gap = Math.max(15000, cfg.interval * 6) * Math.max(1, S.length / sm.length);
       let ch = '';
       for (const C of devCharts()) { const Cf = Object.assign({}, C, { s: C.s.filter(([k]) => show(k)) }); if (!Cf.s.length || !hasData(S, DEVI, Cf)) continue; ch += chartHTML({ title: C.title, u: unitOf(C.q), series: seriesFor(sm, DEVI, Cf, true), t0: src.start, t1: src.end, gap, bands, w: 760, h: 250, ticks: 10, rep: true, dec: decOf(C.q) }); }
       if (ch) b += `<h3>${_('Grafikler', 'Charts')}</h3><div class="charts">${ch}</div>`;
@@ -6054,7 +6055,7 @@ async function _buildReport({ type, sec, hide, ro, id, part }) {
     b += `<div class="kpi">${['sh', 'shAvg', 'sc', 'pEl'].filter(k => show(k) && f[k] != null).map(k => `<div class="g"><span>${esc(mLabel(k))}</span><b>${esc(fu(f[k], M[k].q))}</b></div>`).join('')}</div>`;
     if (on('values')) b += valTable(i, f, GROUPS.filter(G => G.sc === 'sys').map(G => [L(G), G.keys]));
     if (on('charts')) {
-      const sm = thin(Sx, 700), gap = Math.max(5000, cfg.interval * 5) * Math.max(1, S.length / sm.length);
+      const sm = thin(Sx, 700), gap = Math.max(15000, cfg.interval * 6) * Math.max(1, S.length / sm.length);
       let ch = '';
       for (const C of CHARTS) { const Cf = Object.assign({}, C, { s: C.s.filter(([k]) => show(k)) }); if (!Cf.s.length || !hasData(S, i, Cf)) continue; ch += chartHTML({ title: L(C), u: unitOf(C.q), series: seriesFor(sm, i, Cf, true), t0: src.start, t1: src.end, gap, bands, w: 760, h: 250, ticks: 10, rep: true, dec: decOf(C.q) }); }
       if (ch) b += `<h3>${_('Grafikler', 'Charts')}</h3><div class="charts">${ch}</div>`;
@@ -6400,7 +6401,7 @@ RENDER.compare = async () => {
     const R = RA.filter(x => CMP_SEL.has(x.t.id)).concat(CMP_X);
     el.innerHTML = `<h2 class="pt">${_('Test Karşılaştırma', 'Test Comparison')}</h2>
     <p class="u">${esc([seriesModel(T.info), T.info.project, T.info.serial].filter(Boolean).join(' · '))} — ${_('karşılaştırmak istediğiniz testleri seçin. Fark, seçilen ilk teste göredir. Son değerler her testin kararlı çalışma aralığından alınır.', 'select the tests to compare; differences are relative to the first selected test.')}</p>
-    <div class="cmpsel">${RA.map(x => { const m = modeOfR(x), on = CMP_SEL.has(x.t.id); return `<button type="button" class="cmpc${on ? ' on' : ''}${m ? '' : ' off'}" data-cmpt="${x.t.id}" ${m ? '' : 'title="' + _('Kararlı ölçüm yok', 'No stable data') + '"'}><span class="mtag ${m || ''}">${MODE_N(m)}</span><b>${esc(runShort(x.t))}</b><span class="cmpn">${esc((x.t.run && x.t.run.name) || '')}</span><span class="u">${x.start ? dt(x.start) : '—'}${x.dur ? ' · ' + dur(x.dur) : ''}</span>${x.t.id === T.id ? `<span class="u">${_('açık test', 'open test')}</span>` : ''}</button>`; }).join('')}</div>
+    <div class="cmpsel">${RA.map(x => { const m = modeOfR(x), on = CMP_SEL.has(x.t.id); return `<button type="button" class="cmpc${on ? ' on' : ''}${m ? '' : ' off'}" data-cmpt="${x.t.id}" ${m ? '' : 'title="' + _('Kararlı ölçüm yok', 'No stable data') + '"'}><span class="mtag ${m || ''}">${MODE_N(m)}</span><b>${esc(runShort(x.t))}</b><span class="cmpn" title="${esc((x.t.run && x.t.run.name) || '')}">${esc((x.t.run && x.t.run.name) || '')}</span><span class="u">${x.start ? dt(x.start) : '—'}${x.dur ? ' · ' + dur(x.dur) : ''}</span>${x.t.id === T.id ? `<span class="u">${_('açık test', 'open test')}</span>` : ''}</button>`; }).join('')}</div>
     <fieldset><legend>${_('Başka seri no\'lu cihazlarla karşılaştır', 'Compare with units of other serial numbers')}</legend>
       <input id="cmpQ" value="${esc(CMP_Q)}" placeholder="${_('Seri no, proje, model veya müşteri ara', 'Search serial no, project, model or customer')}" style="width:100%;max-width:420px">
       <div class="cmpsel" id="cmpXL" style="margin-top:8px">${xList()}</div></fieldset>

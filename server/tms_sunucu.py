@@ -375,6 +375,78 @@ class H(BaseHTTPRequestHandler):
         n = int(self.headers.get('Content-Length') or 0)
         if n > MAX_BODY: raise ValueError('too large')
         return self.rfile.read(n)
+    # ---- yedek (ZIP, akış halinde): eski /api/dump her şeyi belleğe alıp tek JSON yapıyordu; fotoğraflar büyüyünce
+    #      vekil sunucu 60 sn'de 504 veriyordu ve sunucu bu sürede kilitli kalıyordu. ZIP hemen akmaya başlar, dosyalar tek tek okunur. ----
+    def backup_zip(self):
+        import zipfile
+        class W:
+            def __init__(s, f): s.f = f
+            def write(s, b): s.f.write(b); return len(b)
+            def flush(s): s.f.flush()
+        with LOCK:
+            kv = {}
+            for st, k, v in DB.execute('SELECT store,k,v FROM kv WHERE store NOT IN (%s)' % ','.join('?' * len(NOFEED)), tuple(NOFEED)):
+                kv.setdefault(st, {})[k] = scrub_users(json.loads(v)) if (st, k) == ('hub', 'users') else json.loads(v)
+            ids = [r[0] for r in DB.execute('SELECT id FROM blob')]
+        self.close_connection = True
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/zip')
+        self.send_header('Content-Disposition', 'attachment; filename="TMS_Kalite_Merkezi_yedek_%s.zip"' % time.strftime('%Y-%m-%d_%H%M'))
+        self.send_header('Cache-Control', 'no-store'); self.send_header('X-Accel-Buffering', 'no'); self.send_header('Connection', 'close')
+        self.end_headers()
+        types = {}
+        try:
+            with zipfile.ZipFile(W(self.wfile), 'w', zipfile.ZIP_STORED, allowZip64=True) as z:
+                z.writestr('meta.json', json.dumps({'app': 'TMS Kalite Merkezi', 'kind': 'yedek-test-haric-zip', 'at': time.strftime('%Y-%m-%dT%H:%M:%S'), 'blobs': len(ids)}, ensure_ascii=False))
+                z.writestr(zipfile.ZipInfo('kv.json'), json.dumps(kv, ensure_ascii=False).encode('utf-8'), zipfile.ZIP_DEFLATED)
+                kv = None
+                for bid in ids:
+                    with LOCK: r = DB.execute('SELECT type,data FROM blob WHERE id=?', (bid,)).fetchone()
+                    if not r: continue
+                    types[bid] = r[0] or ''
+                    zi = zipfile.ZipInfo('blobs/' + bid); zi.file_size = len(r[1])
+                    with z.open(zi, 'w', force_zip64=True) as f: f.write(bytes(r[1]))
+                z.writestr('blobs.json', json.dumps(types))
+        except (BrokenPipeError, ConnectionResetError): pass
+        with LOCK: DB.execute('INSERT INTO log VALUES (?,?,?,?,?)', (time.time(), self.client_address[0], 'backup.zip', '*', str(len(ids)))); DB.commit()
+    def restore_zip(self):
+        import zipfile, tempfile, shutil
+        n = int(self.headers.get('Content-Length') or 0)
+        if n <= 0: return self.send(400, '{"err":"boş"}')
+        tmp = tempfile.NamedTemporaryFile(prefix='tms_restore_', suffix='.zip', dir=A.data, delete=False)
+        try:
+            left = n
+            while left > 0:
+                b = self.rfile.read(min(left, 1 << 20))
+                if not b: break
+                tmp.write(b); left -= len(b)
+            tmp.close()
+            if left: return self.send(400, '{"err":"eksik yükleme"}')
+            try: z = zipfile.ZipFile(tmp.name)
+            except zipfile.BadZipFile: return self.send(400, json.dumps({'err': 'ZIP dosyası okunamadı'}, ensure_ascii=False))
+            with z:
+                try: meta = json.loads(z.read('meta.json')); kv = json.loads(z.read('kv.json')); types = json.loads(z.read('blobs.json'))
+                except Exception: return self.send(400, json.dumps({'err': 'Bu dosya TMS Kalite Merkezi yedeği değil'}, ensure_ascii=False))
+                if meta.get('app') != 'TMS Kalite Merkezi': return self.send(400, json.dumps({'err': 'Bu dosya TMS Kalite Merkezi yedeği değil'}, ensure_ascii=False))
+                nk = nb = 0
+                with LOCK:
+                    for st, m in kv.items():
+                        if not STORE_RE.match(st) or st in NOFEED or st == 'srvcfg': continue
+                        for k, v in m.items():
+                            if (st, k) == ('hub', 'users'): v = merge_users(v, users_doc())
+                            DB.execute('INSERT OR REPLACE INTO kv (store,k,v,t) VALUES (?,?,?,?)', (st, k, json.dumps(v, ensure_ascii=False), time.time())); feed(st, k, False); nk += 1
+                    DB.commit()
+                for bid, typ in types.items():
+                    if not re.match(r'^[A-Za-z0-9_-]{1,80}$', bid): continue
+                    with LOCK:
+                        if DB.execute('SELECT 1 FROM blob WHERE id=?', (bid,)).fetchone(): continue
+                    data = z.read('blobs/' + bid)
+                    with LOCK: DB.execute('INSERT OR IGNORE INTO blob VALUES (?,?,?,?)', (bid, typ, sqlite3.Binary(data), time.time())); DB.commit(); nb += 1
+                with LOCK: DB.execute('INSERT INTO log VALUES (?,?,?,?,?)', (time.time(), self.client_address[0], 'restore.zip', '*', '%d kayıt, %d dosya' % (nk, nb))); DB.commit()
+            return self.send(200, json.dumps({'ok': True, 'kv': nk, 'blobs': nb}))
+        finally:
+            try: os.unlink(tmp.name)
+            except OSError: pass
     def push_api(self, op):
         """Web Push: key (açık anahtar) · sub (abone ol) · unsub · send (kişilere bildirim) · inbox (cihaz, metni çeker; oturum gerekmez, uç adresi gizlidir)"""
         try: j = json.loads(self.body().decode('utf-8') or '{}')
@@ -544,7 +616,7 @@ self.addEventListener('push',e=>{e.waitUntil((async()=>{let L=[];try{const s=awa
 if(!L||!L.length)L=[{title:'TMS Operasyon Merkezi',body:'Yeni bildiriminiz var',url:'/'}];
 for(const m of L)await self.registration.showNotification(m.title||'TMS',{body:m.body||'',tag:m.tag||undefined,icon:'/icon-192.png',badge:'/icon-192.png',data:{url:m.url||'/'}});})());});
 self.addEventListener('notificationclick',e=>{e.notification.close();const u=(e.notification.data&&e.notification.data.url)||'/';e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(L=>{for(const c of L){if('focus' in c)return c.focus();}return self.clients.openWindow(u);}));});""", 'text/javascript; charset=utf-8')
-        if p == ['api', 'ping']: return self.send(200, json.dumps({'app': 'tms-tim', 'ver': 2, 'name': 'TMS Kalite Merkezi', 'build': 5, 'feat': ['blobpart2', 'dirs', 'topdf', 'auth', 'disk', 'version', 'sw']}))
+        if p == ['api', 'ping']: return self.send(200, json.dumps({'app': 'tms-tim', 'ver': 2, 'name': 'TMS Kalite Merkezi', 'build': 5, 'feat': ['bkzip', 'blobpart2', 'dirs', 'topdf', 'auth', 'disk', 'version', 'sw']}))
         if p == ['api', 'me']:
             w = self.who(); return self.send(200, json.dumps(w, ensure_ascii=False)) if w else self.deny(401)
         if p and p[0] == 'q' and len(p) in (2, 3, 4):   # ürün üstündeki QR etiketi: şifresiz, yalnız görüntüleme; anahtar tahmin edilemez, yalnız o cihazın dosyası
@@ -582,7 +654,8 @@ self.addEventListener('notificationclick',e=>{e.notification.close();const u=(e.
                     '<div class="c"><a class="b big" href="/q/' + p[1] + '/dosya">Kalite dosyası (özet + punch\'lar) PDF</a><div class="m" style="margin-top:8px;text-align:center">Güncelleme: ' + E(dt(j.get('at'))) + ' · Yalnız görüntüleme</div></div></main></body></html>')
             return self.send(200, page, 'text/html; charset=utf-8')
         if p and p[0] == 'aday': return self.aday(p)
-        if p and p[0] in ('api', '_blob') and self.gate(admin=(p == ['api', 'dump'])): return
+        if p and p[0] in ('api', '_blob') and self.gate(admin=(p in (['api', 'dump'], ['api', 'backup.zip']))): return
+        if p == ['api', 'backup.zip']: return self.backup_zip()
         if p == ['api', 'iknew']:   # İK bildirimi: QR'dan testi tamamlayan, henüz açılmamış adaylar (yalnız ad)
             if not self.ik_ok(): return self.send(200, '[]')
             with LOCK: rows = DB.execute("SELECT v FROM kv WHERE store='ik' AND k LIKE 'p:%'").fetchall()
@@ -728,7 +801,8 @@ self.addEventListener('notificationclick',e=>{e.notification.close();const u=(e.
                         DB.execute('INSERT INTO err VALUES (?,?,?,?,?,?,?,?,?,?)', (sig, app, msg, src, stk, 1, now, now, nm, str(self.headers.get('User-Agent') or '')[:200]))
                 DB.commit()
             return self.send(200, '{"ok":true}')
-        if self.gate(write=True, admin=(p == ['api', 'restore'])): return
+        if self.gate(write=True, admin=(p in (['api', 'restore'], ['api', 'restore.zip']))): return
+        if p == ['api', 'restore.zip']: return self.restore_zip()
         if p == ['api', 'blobpart']:   # büyük dosya parça parça (araya giren vekil sunucunun boyut sınırına takılmaz); parçalar aynı anda gelebilir
             up = q.get('up', '')
             if not re.match(r'^[0-9a-f]{16,40}$', up): return self.send(400, '{"err":"id"}')
