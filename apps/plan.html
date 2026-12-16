@@ -2668,14 +2668,21 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
     return L.map(t=>{ const m=t.match(/(\d{2})\.(\d{2})\.(\d{4})/); let late=''; if(m&&x.open){ const d=new Date(+m[3],+m[2]-1,+m[1]).getTime(), g=Math.round((pkTd-d)/864e5); if(g>0) late=`<div class="pklate">${g} gün gecikti</div>`; else if(g>=-3) late=`<div class="pksoon">${g===0?'bugün':(-g)+' gün kaldı'}</div>`; }
       const mm=t.match(/^(.+?):\s*(.+)$/), lab=mm?`<span class="pkdl">${esc(mm[1])}</span> ${esc(mm[2])}`:esc(t);
       return `<div class="pkdue${late&&/gecikti/.test(late)?' lt':''}">${lab}${late}</div>`; }).join(''); }
-  function pkStCell(x){ const a=x.ap; if(x.open) return `<span class="pkst o">Açık</span>${x.opensn&&x.opensn.length?`<div class="tiny">${esc(x.opensn.join(', '))}</div>`:''}`;
-    if(a&&a.wq&&a.wq.length) return `<span class="pkst w">Kalite onayı bekliyor${a.L.length>1?' · '+(a.L.length-a.wq.length)+'/'+a.L.length:''}</span>`;
-    if(a&&a.wd&&a.wd.length) return `<span class="pkst w">Tasarım onayı bekliyor</span>`;
+  function pkStCell(x){ const a=x.ap, sl=L=>L.length&&(a.L.length>1)?`<div class="tiny mono">${esc(L.map(u=>u.lab).join(', '))}</div>`:'';
+    if(a&&a.L.length){ const op=a.L.filter(u=>u.step===''), h=[];   /* seri no bazında: bir seri onay beklerken diğeri açık olabilir */
+      if(a.wd.length) h.push(`<span class="pkst w">Tasarım onayı bekliyor</span>${sl(a.wd)}`);
+      if(a.wq.length) h.push(`<span class="pkst w">Kalite onayı bekliyor</span>${sl(a.wq)}`);
+      if(op.length) h.push(`<span class="pkst o">Açık</span>${sl(op)}`);
+      if(h.length) return h.join('<div style="height:4px"></div>'); }
+    if(x.open) return `<span class="pkst o">Açık</span>${x.opensn&&x.opensn.length?`<div class="tiny">${esc(x.opensn.join(', '))}</div>`:''}`;
     return `<span class="pkst c">${esc(x.act||'Kapalı')}</span>${x.cby?`<div class="tiny mute">${esc(x.cby)}${x.cat2?' · '+esc(new Date(x.cat2).toLocaleDateString('tr-TR')):''}</div>`:''}`; }
   function pkPhCell(x){ const f=(L,t)=>L.length?`<span class="pktag${t?' ok':''}">${t?'Sonra':'Önce'}</span>${L.slice(0,3).map(b=>`<img data-pmb="${esc(b)}" alt="${t?'sonra':'önce'} fotoğrafı" tabindex="0">`).join('')}${L.length>3?`<span class="tiny mute">+${L.length-3}</span>`:''}`:'';
     return x.ph.length||x.phA.length?`<div class="pkph">${f(x.ph,0)}${f(x.phA,1)}</div>`:'<span class="tiny mute">—</span>'; }
   /* "Tamamlandı": açık punch'ta kapat (düzeltildi), onay bekleyende onay; kartın kendi düğmesi kullanılır, yetki kuralları aynen geçerli */
-  function pkDoneBtn(x){ const h=pkCard(x,unitsAll()); const m=h.match(/<button[^>]*data-(?:apgo|pmclose|pkfclose)="[^"]*"[^>]*>/); if(!m) return ''; const tt=/data-apgo/.test(m[0])?'Onay verir (bu punch\'ta yapılacak son iş)':'Punch\'ı kapatır: düzeltildi'; return m[0].replace(/class="[^"]*"/,'class="btn sm primary pkdone" title="'+tt+'"')+'Tamamlandı</button>'; }
+  /* satır düğmeleri: açık seri varsa "Tamamlandı" (kapat), onay bekleyen varsa "Kalite onayı" / "Tasarım onayı" (yetkisi olana) */
+  function pkDoneBtn(x){ const h=pkCard(x,unitsAll()), m=h.match(/<button[^>]*data-(?:pmclose|pkfclose)="[^"]*"[^>]*>/);
+    const cl=m?m[0].replace(/class="[^"]*"/,'class="btn sm primary pkdone" title="Punch\'ı kapatır: düzeltildi"')+'Tamamlandı</button>':'';
+    return cl+apBtns(x).replace(/class="btn sm primary"/g,'class="btn sm primary pkdone pkap"'); }
   function pkRow(x){ const sel=!!UI.__pkSel[pkKey(x)];
     return `<tr class="pkr${x.open?'':' cl'}${sel?' sel':''}"><td><input type="checkbox" data-pksel="${esc(pkKey(x))}" ${sel?'checked':''} aria-label="Seç"></td>
       <td class="mono pkno">${esc(x.no||'—')}${x.src==='fat'?'<div><span class="pill p-sh">FAT</span></div>':''}${x.cat?`<div><span class="pill ${x.cat==='A'?'p-bad':'p-mute'}">Kat. ${esc(x.cat)}</span></div>`:''}</td>
@@ -3165,7 +3172,7 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
     .pkan-act{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}.pkan-act .btn{background:#2a2a2a;color:#fff;border-color:#444}.pkan-act .btn.primary{background:var(--accent);border-color:var(--accent)}
     .pktw{overflow-x:auto}.pktb{width:100%;border-collapse:collapse;font-size:14px}.pktb th{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute,#667);padding:8px 10px;border-bottom:1px solid var(--line);background:var(--panel)}
     .pktb td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}.pktb tr.sel td{background:color-mix(in srgb,var(--accent) 8%,transparent)}.pktb tr.cl .pktxc{color:var(--mute,#667)}
-    .pktxc{min-width:260px;max-width:460px;overflow-wrap:anywhere}.pkno{white-space:nowrap;font-weight:700}.pkact{white-space:nowrap}.pktb td.pkact,.pktb td{background:transparent}.pktb td.pkact{display:table-cell}.pktb .btn.pkdone{background:#067647;border-color:#067647;color:#fff;font-weight:700}.pkact .btn{margin:0 4px 4px 0}
+    .pktxc{min-width:260px;max-width:460px;overflow-wrap:anywhere}.pkno{white-space:nowrap;font-weight:700}.pkact{white-space:nowrap}.pktb td.pkact,.pktb td{background:transparent}.pktb td.pkact{display:table-cell}.pktb .btn.pkdone{background:#067647;border-color:#067647;color:#fff;font-weight:700}.pktb .btn.pkap{background:#B54708;border-color:#B54708}.pkact .btn{margin:0 4px 4px 0}
     .pkdue{white-space:nowrap}.pkdue+.pkdue{margin-top:4px}.pkdl{font-weight:700;color:var(--ink,#1b2430)}.pkdl::after{content:' –'}.pksn div{white-space:nowrap;line-height:1.5}.pkrn{margin:6px 0 2px;padding:6px 8px;border-radius:8px;background:#FFF8E6;border:1px solid #F5DFA6;font-size:13px}.pkrn div+div{margin-top:3px}.pkdue.lt{color:var(--c-bad,#b42318);font-weight:700}.pkdue.nd{color:var(--c-warn,#b54708);font-weight:700}.pklate{font-size:12px;color:var(--c-bad,#b42318);font-weight:700}.pksoon{font-size:12px;color:var(--c-warn,#b54708)}
     .pkst{display:inline-block;padding:3px 9px;border-radius:12px;font-weight:700;font-size:12.5px;background:var(--panel)}.pkst.w{background:#FEF0C7;color:#93370D}.pkst.c{background:#DCFAE6;color:#085D3A}.pkst.o{background:#E4E7EC;color:#344054}
     .pktb .pkph img{width:56px;height:42px}.pkedbox{width:min(760px,100%)}.pkedbox .pkc{border:0;padding:0}
