@@ -7168,7 +7168,7 @@ async function tlGet(id) { try { const r = await fetch(tlUrl(id), { cache: 'no-s
 const tlOther = l => !!(l && l.st && l.st !== TL_ST && Date.now() - (l.at || 0) < TL_FRESH);
 const tlEditable = () => SRV.on && T && !(typeof WATCH !== 'undefined' && WATCH) && ROLE() !== 'guest' && can('edit');
 /* Test Merkezi arka planda (başka sekmede) açıkken kilit alınmaz; kayıt sürüyorsa alınır */
-const tlShown = () => { try { const fe = window.frameElement; return !fe || fe.getClientRects().length > 0; } catch (e) { return true; } };
+const tlShown = () => { try { const fe = window.frameElement; if (!fe) return true; return fe.getClientRects().length > 0 && window.parent.getComputedStyle(fe).visibility !== 'hidden'; } catch (e) { return true; } };   /* kabuk gizli programları visibility:hidden ile saklar */
 async function tlBeat() {
   if (!tlEditable() || (!rec.on && !tlShown())) return;
   const id = T.id, cur = await tlGet(id);

@@ -526,7 +526,14 @@ function pcolor(u){ if(PCV!==VER||!PCM){ PCM={}; const ks=[...new Set(unitsAll()
 /* ============ çatı ============ */
 const $=s=>document.querySelector(s);
 let rq=0; function render(){ if(rq) return; rq=requestAnimationFrame(()=>{rq=0;doRender()}); }
+/* HIZ: Planlama arka planda (ekranda değilken) çizilmez; sekmesi açılınca bir kez çizilir (kabuk gizli programları visibility:hidden ile saklar).
+   Çizim süresince listeler memoG ile bir kez hesaplanır. Bu kontrol doRender'ın içinde: büyük sayfa yüklenirken sonraki <script>'ler gelmeden de çizim olabiliyor. */
+const planShown=()=>{ try{ const fe=window.frameElement; if(!fe) return true; return fe.getClientRects().length>0&&window.parent.getComputedStyle(fe).visibility!=='hidden'; }catch(e){ return true; } };
+let planPend=false; { const wake=()=>{ if(planPend&&planShown()) render(); }; window.addEventListener('resize',wake); document.addEventListener('visibilitychange',wake); setInterval(wake,500); }
 function doRender(){
+  if(!planShown()){ planPend=true; return; } planPend=false;
+  const top=!MEMO; if(top) MEMO=new Map(); try{ doRender0(); } finally{ if(top) MEMO=null; } }
+function doRender0(){
   if(window.__tmsTabs&&!window.__tmsTabs.includes(UI.tab)) UI.tab=window.__tmsTabs[0];
   renderTabs(); renderKpis();
   const app=$('#app');
@@ -3349,7 +3356,6 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
 ;(()=>{ try{ const _dr=doRender; doRender=function(){ const sel='.frame,.tblw,.pkcard .tw', a=[...document.querySelectorAll(sel)].map(e=>[e.className,e.scrollTop,e.scrollLeft]), wy=window.scrollY, wx=window.scrollX;
   const r=_dr.apply(this,arguments); const b=[...document.querySelectorAll(sel)]; if(b.length===a.length) b.forEach((e,i)=>{ if(e.className===a[i][0]){ e.scrollTop=a[i][1]; e.scrollLeft=a[i][2]; } });
   if(window.scrollY!==wy||window.scrollX!==wx) window.scrollTo(wx,wy); return r; }; }catch(e){ console.warn('scroll keep',e); } })();
-;(()=>{ const _d=doRender; doRender=function(){ const top=!MEMO; if(top) MEMO=new Map(); try{ return _d.apply(this,arguments); } finally{ if(top) MEMO=null; } }; })();   /* çizim süresince önbellek (memoG) */
 </script>
 <script>/* Etiket şablonları: kütüphane (00-Labels PDF ölçüleri), Argox plastik şablonları, boş şablon tasarımı ve etiketçi için PDF.
    Birimler: mm (ekranda SVG viewBox), yazı boyutu pt. Şablonlar S.cfg.lblTpl'de; arka plan PDF/görselleri ortak depoda (lblbg). */

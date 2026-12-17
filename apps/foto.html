@@ -260,7 +260,7 @@ async function camOpen(kind) {
   o.innerHTML = `<video id="camV" autoplay playsinline muted></video><div class="camtop"><b>${esc(u.pr)} / ${esc(u.sn)}</b> · ${KN[kind]}<div id="camN2" class="camn2">0 çekildi</div></div><div class="camfl" id="camF"></div><div class="came" id="camE" hidden></div>
     <div class="cambar"><button type="button" id="camX">Bitti</button><button type="button" id="camFl" aria-label="Flaş"></button><button type="button" id="camS" aria-label="Fotoğraf çek"></button><span id="camN">0/0</span></div>`;
   document.body.appendChild(o); const v = $('camV'); v.srcObject = st; try { await v.play(); } catch (e) {}
-  $('camS').onclick = camShot; $('camX').onclick = camClose; $('camFl').onclick = camFlash; camFlashUi(); camTorch(); CAM.iv = setInterval(camSample, 200); }
+  $('camS').onclick = camShot; $('camX').onclick = camClose; $('camFl').onclick = camFlash; camFlashUi(); camTorch(); CAM.iv = setInterval(camSample, 350); }
 const FLN = { off: '⚡ Flaş kapalı', on: '⚡ Flaş açık', torch: '🔦 Sürekli ışık' };
 const camCanFlash = C => C.torch || C.fl.includes('flash');
 function camFlashUi() { const C = CAM, b = $('camFl'); if (!C || !b) return; if (!camCanFlash(C)) { b.textContent = '⚡ Flaş yok'; b.title = 'Bu telefonda tarayıcı flaşı kontrol etmeye izin vermiyor (çoğu iPhone). Işık için telefonun fener düğmesini kullanın.'; b.disabled = true; return; }
@@ -281,7 +281,7 @@ function camSharp(v) { if (!v || v.readyState < 2 || !v.videoWidth) return null;
   let s1 = 0, s2 = 0, n = 0; for (let y = 1; y < ch - 1; y++) for (let x = 1; x < cw - 1; x++) { const j = y * cw + x, l = 4 * Y[j] - Y[j - 1] - Y[j + 1] - Y[j - cw] - Y[j + cw]; s1 += l; s2 += l * l; n++; }
   return { v: Math.round(s2 / n - (s1 / n) ** 2), mean: Math.round(m / Y.length) }; }
 function camRef(C) { const t = performance.now(); C.hist = (C.hist || []).filter(x => t - x[0] < 2000); return C.hist.reduce((a, x) => Math.max(a, x[1]), 0); }
-function camSample() { const C = CAM; if (!C || C.grab || document.hidden) return; const s = camSharp($('camV')); if (s && s.mean > 6) { C.hist = C.hist || []; C.hist.push([performance.now(), s.v]); camRef(C); } }
+function camSample() { const C = CAM; if (!C || C.grab || C.enc > 0 || document.hidden) return;   /* foto kodlanırken telefonu yormasın */ const s = camSharp($('camV')); if (s && s.mean > 6) { C.hist = C.hist || []; C.hist.push([performance.now(), s.v]); camRef(C); } }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 /* deklanşör: kare HEMEN alınır (eskiden sıraya giriyordu; "Bitti"ye basınca sıradaki kareler kayboluyordu). Görüntü sallanıyorsa 0,8 sn'ye kadar
    net bir an beklenir; gelmezse kare yine KAYDEDİLİR ama üzerine "⚠ Bulanık" işareti konur (personel kaydetmeyi unutup fotoyu kaybetmesin). */
@@ -295,7 +295,7 @@ async function camGrab(C) { while (C.enc >= 3) await sleep(80); /* bellek: en ç
       ok = !ref || s.v >= ref * 0.55; waited = Math.round(performance.now() - t0);
       if (ok && C.ic) { const o = C.fl.length ? { fillLightMode: useFlash ? 'flash' : C.fl.includes('off') && C.fm !== 'torch' ? 'off' : undefined } : {}; if (!o.fillLightMode) delete o.fillLightMode;
         try { tp = await C.ic.takePhoto(o); } catch (e) { try { tp = await C.ic.takePhoto(); } catch (e2) { tp = null; } } if (tp) break; }
-      if (ok || waited > 800) { cv = document.createElement('canvas'); cv.width = v.videoWidth; cv.height = v.videoHeight; cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height); break; }
+      if (true) { cv = document.createElement('canvas');   /* beklemeden çek: bulanıksa yine kaydedilir, ⚠ işaretlenir (eskiden 0,8 sn net an bekliyordu → çekim yavaşlıyordu) */ cv.width = v.videoWidth; cv.height = v.videoHeight; cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height); break; }
       await sleep(60); }
     if (pulse) camTorch(false); else if (C.fm === 'torch') camTorch(true);
   } finally { C.grab = false; }
