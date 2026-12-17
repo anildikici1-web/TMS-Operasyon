@@ -2068,6 +2068,8 @@ window.__tmsCkOpen = (fid, u0, cb) => { const f = FM[fid]; if (!f || !u0) { cb({
 
 /* ---------- kabuk ---------- */
 window.__tmsView = v => { const m = v === 'set' ? 'set' : 'main'; if (m !== MODE) { MODE = m; if (m === 'set') CUR = null; } render(); if (m === 'set') sigThumbs(); return true; };
+/* başka programdan (Test Merkezi) bir formu açmak için */
+window.__tmsOpenRec = id => { const r = R[id]; if (!r) { toast('Form bulunamadı.'); return false; } MODE = 'main'; OV = null; CUR = v29(r); render(); scrollTo(0, 0); return true; };
 window.__tmsRoleChanged = () => render();
 window.__tmsRegChanged = () => {};
 load(); loadUnits(); setInterval(() => { if (!busy() && !CUR) loadUnits(); }, 120000);

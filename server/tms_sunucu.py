@@ -569,6 +569,10 @@ class H(BaseHTTPRequestHandler):
 
     def do_GET(self):
         u, p, q = self.route()
+        if len(p) == 2 and p[0] == 'lib' and p[1] in ('heic2any.min.js',):   # iPhone/Android HEIC fotoğrafını JPEG'e çeviren kütüphane (internet gerektirmez)
+            try: data = open(os.path.join(HERE, 'lib', p[1]), 'rb').read()
+            except OSError: return self.send(404, 'yok', 'text/plain; charset=utf-8')
+            self.send_response(200); self.send_header('Content-Type', 'application/javascript; charset=utf-8'); self.send_header('Content-Length', str(len(data))); self.send_header('Cache-Control', 'public, max-age=604800'); self.end_headers(); self.wfile.write(data); return
         if p == ['app']:   # program ayrı adreste: tarayıcı önbelleği giriş sayfasıyla karışmaz, girişte 5 MB yeniden inmez (ETag → 304)
             if not self.who(): return self.redirect('/')
             return self.serve_html()

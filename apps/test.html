@@ -3902,7 +3902,7 @@ async function newTestFlow() {
     if (mode === 'run') {
       T.prod = JSON.parse(JSON.stringify(prev.prod)); T.fans = JSON.parse(JSON.stringify(prev.fans)); T.sysCount = prev.sysCount;
       prev.systems.forEach((sy, k) => { if (T.systems[k]) T.systems[k].charge = sy.charge; });
-      copyMeasuredFlow(prev, T);
+      copyMeasuredFlow(prev, T); if (prev.check && Object.keys(prev.check.ans || {}).length) { T.check = JSON.parse(JSON.stringify(prev.check)); T.check.fromTest = prev.id; }
       run.parent = prev.id; T.run = run; const V = runVar(run.v); if (V && V.apply && isFinite(num(run.to))) V.apply(T, num(run.to));
     }
     if (ME() && ME().role !== 'guest') T.info.personnel = ME().name;   // yeni test: giriş yapan kişi (önceki testin personeli taşınmaz)
@@ -5102,7 +5102,12 @@ function updateBp(full) {
 
 /* ---------------- Kontrol listesi ---------------- */
 let chkEdit = false;
-RENDER.check = () => {
+/* aynı seri no'nun önceki testinde doldurulmuş kontrol listesi yeni testte dolu gelir (her seferinde sıfırdan doldurulmaz) */
+const CHK_TRIED = new Set();
+function chkInherit() { if (!T.info.serial || CHK_TRIED.has(T.id) || Object.keys((T.check && T.check.ans) || {}).length) return; CHK_TRIED.add(T.id);
+  siblingTests().then(sib => { if (Object.keys((T.check && T.check.ans) || {}).length) return; const s0 = sib.filter(t => t.id !== T.id && t.check && Object.keys(t.check.ans || {}).length).sort((a, b) => (b.updated || b.created || 0) - (a.updated || a.created || 0))[0]; if (!s0) return;
+    T.check = JSON.parse(JSON.stringify(s0.check)); T.check.fromTest = s0.id; touch(); updateBadges(); if (curTab === 'check') RENDER.check(); toast(_('Kontrol listesi aynı cihazın önceki testinden dolduruldu (' + (runTitle(s0) || dt(s0.created)) + ').', 'Checklist filled from the previous test of this unit.'), 'ok'); }).catch(() => {}); }
+RENDER.check = () => { chkInherit();
   const lists = checklistsFor(T.info, chkEdit), C = chkCfg();
   if (!T.check.controller) T.check.controller = T.info.personnel || '';
   if (!T.check.date) T.check.date = new Date().toISOString().slice(0, 10);
@@ -5276,6 +5281,18 @@ async function addPdfs(files, forceKind) {
 }
 const PDF_SLOTS = ['vacuum', 'nitrogen', 'water', 'other'];
 const PDF_KINDS = { water: { tr: 'Su kaçak test raporu', en: 'Water leak test report' }, vacuum: { tr: 'Vakum testi raporu', en: 'Vacuum test report' }, nitrogen: { tr: 'Azot (basınç) testi raporu', en: 'Nitrogen (pressure) test report' }, other: { tr: 'Diğer PDF ekleri', en: 'Other PDF attachments' } };
+/* ---- Proses Kontrol'deki azot / vakum formunun PDF ekleri (yalnız dosya adı; tıklayınca formu Proses Kontrol'de açar) ---- */
+const VAK_ATT = [['n2u', 'Üretim azot test raporu (2 saat)', 'Production N₂ test report (2 h)'], ['n2q', 'Kalite azot test raporu (5 dakika)', 'Quality N₂ test report (5 min)'], ['vac', 'Vakum raporu', 'Vacuum report']];
+const PRS_S = (() => { try { return HUB && HUB.store ? HUB.store('proses') : null; } catch (e) { return null; } })();
+async function vakRecs(sn, pr) { if (!PRS_S || !sn) return []; const all = (await PRS_S.all()) || {};
+  return Object.entries(all).filter(([k, r]) => k.startsWith('r:') && r && r.form === 'vak' && String(r.sn || '').trim() === String(sn).trim() && (!pr || !r.pr || String(r.pr).trim() === String(pr).trim())).map(([, r]) => r).sort((a, b) => (b.start || 0) - (a.start || 0)); }
+function vakDocsHTML(L) { if (!PRS_S) return `<span class="u">${_('Sunucu bağlantısı yok', 'No server')}</span>`;
+  if (!L.length) return `<span class="badge warn">${_('Proses Kontrol\'de bu seri no için azot / vakum formu yok', 'No N₂ / vacuum form for this serial')}</span>`;
+  const r = L[0], A = r.att || {}, n = VAK_ATT.filter(([k]) => A[k]).length;
+  return `<div style="display:grid;gap:4px">${VAK_ATT.map(([k, tr, en]) => `<div>${esc(_(tr, en))}: ${A[k] ? `<a href="#" data-vakgo="${esc(r.id)}" title="${_('Proses Kontrol\'de formu aç', 'Open the form in process control')}">📄 ${esc(A[k].n || 'rapor.pdf')}</a>` : `<span class="badge warn">${_('eklenmedi', 'missing')}</span>`}</div>`).join('')}
+    <div class="u">${n}/3 ${_('rapor', 'reports')} · ${_('form', 'form')}: ${r.status === 'done' ? _('tamamlandı', 'completed') : _('devam ediyor', 'in progress')}</div></div>`; }
+async function fillVakDocs(root) { for (const el of (root || document).querySelectorAll('[data-vakdocs]')) { try { el.innerHTML = vakDocsHTML(await vakRecs(el.dataset.vakdocs, el.dataset.vakpr)); } catch (e) { el.innerHTML = `<span class="u">${_('okunamadı', 'could not read')}</span>`; } } }
+document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('[data-vakgo]'); if (!a) return; e.preventDefault(); try { parent.TMSGOTO('proses', '__tmsOpenRec', a.dataset.vakgo); } catch (x) { toast(_('Proses Kontrol açılamadı.', 'Could not open process control.'), 'bad'); } });
 RENDER.files = async () => {
   const sysOpts = `<option value="0">${_('Genel', 'General')}</option>` + Array.from({ length: T.sysCount }, (_u, i) => `<option value="${i + 1}">${esc(T.systems[i].name)}</option>`).join('');
   let h = `<h2 class="pt">${_('Fotoğraf ve Ekler', 'Photos & Attachments')}</h2>
@@ -5290,7 +5307,9 @@ RENDER.files = async () => {
      <div data-pdflist="${k}"></div></div>`; }).join('')}
    <input type="file" id="pdfIn" accept="application/pdf,.pdf" multiple hidden>
    <p class="u">${_('Program PDF metnini okuyup önemli satırları "Rapora yazılacak özet" alanına çıkarır; özeti düzenleyebilirsiniz. Özet genel raporun sonunda, ilgili sistem başlığıyla yer alır.', 'The program extracts key lines into the "Summary for report" field, which appears at the end of the general report.')}</p>`;
-  $('tab-files').innerHTML = h;
+  h = h.replace(/^\s*<h2 class="pt">[^<]*<\/h2>/, '');
+  h = `<h2 class="pt">${_('Fotoğraf ve Ekler', 'Photos & Attachments')}</h2><div class="card"><h3>${_('Azot / vakum raporları (Proses Kontrol · FG-O-09.29)', 'N₂ / vacuum reports (process control · FG-O-09.29)')}</h3><div data-vakdocs="${esc(T.info.serial || '')}" data-vakpr="${esc(T.info.project || '')}"><span class="u">…</span></div></div>` + h;
+  $('tab-files').innerHTML = h; fillVakDocs($('tab-files'));
   const wire = (btn, inp, drop, fn) => {
     $(btn).onclick = () => $(inp).click(); $(inp).onchange = () => { fn([...$(inp).files]); $(inp).value = ''; };
     const d = $(drop); d.ondragover = e => { e.preventDefault(); d.classList.add('over'); }; d.ondragleave = () => d.classList.remove('over');
@@ -5423,6 +5442,9 @@ function showArchDetail(t, all) {
       ${t.run && t.run.v ? `<tr><th>${_('Değiştirilen veri', 'Changed value')}</th><td>${esc(t.run.custom ? t.run.custom.name : L(runVar(t.run.v) || {}))}${t.run.from || t.run.to ? ': ' + esc(t.run.from || '—') + ' → ' + esc(t.run.to || '—') + ' ' + esc(t.run.unit || '') : ''}<div class="u">${esc(t.run.reason || '')}</div></td></tr>` : ''}
       <tr><th>${_('Kayıt', 'Recording')}</th><td>${t.rec.start ? dt(t.rec.start) + ' – ' + (t.rec.end ? dt(t.rec.end) : '') : _('yok', 'none')} (${t.rec.n || 0} ${_('ölçüm', 'samples')})</td></tr>
       <tr><th>${_('Fotoğraf / PDF', 'Photos / PDFs')}</th><td>${t.photos.length} / ${t.pdfs.length}</td></tr>
+      <tr><th>${_('Soğutucu akışkan', 'Refrigerant')}</th><td>${t.systems.slice(0, t.sysCount).map((sy, i) => (t.sysCount > 1 ? esc(sy.name) + ': ' : '') + esc(sy.ref || '—') + ' · ' + (isNum(num(sy.charge)) ? '<b>' + fmt(num(sy.charge), 2) + ' kg</b>' : '<span class="u">' + _('şarj miktarı girilmemiş', 'charge not entered') + '</span>')).join('<br>')}</td></tr>
+      <tr><th>${_('Ses seviyesi', 'Sound level')}</th><td>${[isNum(num((t.sound || {}).out)) ? _('Dış ünite ', 'Outdoor ') + '<b>' + fmt(num(t.sound.out), 1) + ' dB(A)</b>' : '', isNum(num((t.sound || {}).inn)) ? _('İç ünite ', 'Indoor ') + '<b>' + fmt(num(t.sound.inn), 1) + ' dB(A)</b>' : ''].filter(Boolean).join(' · ') || '<span class="u">' + _('ölçülmedi', 'not measured') + '</span>'}${isNum(num((t.sound || {}).dist)) && (isNum(num((t.sound || {}).out)) || isNum(num((t.sound || {}).inn))) ? ' <span class="u">(' + fmt(num(t.sound.dist), 1) + ' m)</span>' : ''}</td></tr>
+      <tr><th>${_('Azot / vakum raporları', 'N₂ / vacuum reports')}</th><td><div data-vakdocs="${esc(I.serial || '')}" data-vakpr="${esc(I.project || '')}"><span class="u">…</span></div></td></tr>
     </tbody></table>
     <div style="margin-top:10px">${approvalHTML(t)}</div>
     ${(t.issues || []).length ? `<div class="note" style="margin-top:10px"><b>${_('Cihazda çıkan problemler (iç kayıt)', 'Problems on the unit (internal)')}:</b><ul style="margin:4px 0 0;padding-left:18px">${t.issues.map(x => `<li>${x.fixed ? '✓ ' : ''}${esc(x.text)} <span class="u">· ${esc(x.by || '')} · ${dstr(x.t)}</span></li>`).join('')}</ul></div>` : ''}
@@ -5444,7 +5466,7 @@ function showArchDetail(t, all) {
     host.innerHTML = h; host.firstElementChild && (host.firstElementChild.style.marginTop = '6px'); requestAnimationFrame(() => { const r = tr && tr.getBoundingClientRect(); if (r && (r.top < 60 || r.top > innerHeight * 0.6)) tr.scrollIntoView({ block: 'start', behavior: 'smooth' }); }); }
   $$('[data-rep]').forEach(b => b.onclick = async () => { const r = await DB.get('reports', b.dataset.rep); if (!r) { toast(_('Rapor bulunamadı.', 'Report not found.'), 'bad'); return; } openHtml(r.html); });
   $$('[data-go]').forEach(b => b.onclick = () => { archSel = b.dataset.go; RENDER.archive(); });
-  bindApproval($('archDet'), t, () => RENDER.archive());
+  bindApproval($('archDet'), t, () => RENDER.archive()); fillVakDocs($('archDet'));
   if ($('aOpen')) $('aOpen').onclick = () => openTest(t.id);
   if ($('aWatch')) $('aWatch').onclick = () => startWatch(t.id);
   $('aRep').onclick = async () => { if (t.id !== T.id) await openTest(t.id, true); preReportCheck(openReportDialog); };

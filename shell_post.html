@@ -770,6 +770,8 @@ const AG_EDGES = [
   { a: 'foto', b: 'plan', w: 'Paketleme fotoğrafı → Paketleme proses tamam → Tamamlananlar', h: 'tmSet(pak); paketleme formları da onaylıysa PAK işaretlenir', s: 'ag11', n: 'Paketleme belgelenmeden cihaz tamamlanmış sayılmasın' },
 ];
 const AG_REV = [
+  ['ag77', '17.12.2026 14:40', 'Test Merkezi: azot/vakum raporları görünür, kontrol listesi dolu gelir, arşiv kartında akışkan kg ve ses', 'Fotoğraf ve Ekler sekmesinde ve Test Arşivi\'ndeki test kartında, Proses Kontrol\'deki azot / vakum formunun (FG-O-09.29) üç PDF\'i adıyla listelenir (eklenmeyen "eklenmedi"); dosya adına tıklayınca Proses Kontrol açılır ve o form gösterilir. Kontrol listesi: aynı seri no\'nun önceki testinde doldurulduysa yeni testte dolu gelir (yeni test açılırken kopyalanır; eski testlerde liste açılınca en son doldurulan testten alınır). Arşiv kartına soğutucu akışkan (sistem başına tip · kg) ve ses seviyesi (dış / iç dB(A), mesafe) satırları eklendi.', 'Azot ve vakum raporları test merkezinde de görünsün (tıklayınca proses kontrole gitsin); kontrol listesi aynı seri no\'da dolu gelsin; arşiv kartında akışkan kilosu ve desibel.', ['test', 'proses', 'shell']],
+  ['ag76', '17.12.2026 14:10', 'HEIC fotoğraflar açılıyor', 'Android/iPhone galerisinden seçilen .heic fotoğraf ("… okunamadı (HEIC ise …)" hatası, 5S aksiyonu videosu) artık otomatik JPEG\'e çevrilip eklenir. Bütün programlarda (5S, Fotoğraf, Görevler, Punch, Proses, İmalat) geçerli: resim açılamazsa ve HEIC ise çevrilip tekrar denenir. Çevirici kütüphane sunucudan (/lib/heic2any.min.js, internet gerekmez), yoksa jsDelivr\'den yüklenir.', '5S\'te fotoğraf eklerken .heic okunamadı hatası.', ['shell', 'srv', 's5', 'foto', 'proses', 'plan']],
   ['ag75', '17.12.2026 11:05', 'Punch: "Tamamlandı" → "Düzeltildi olarak işaretle"; Red ana ekranda', 'Personel yeşil "Tamamlandı" düğmesini punch\'ın bittiği şeklinde okuyordu. Düğme artık mavi çerçeveli "🔧 Düzeltildi olarak işaretle"; açılan pencerenin başlığı ve onay düğmesi de aynı dille ("Seçilenleri düzeltildi işaretle"). Yeşil yalnız gerçekten kapanan punch\'ın durum etiketinde kalır. Onay bekleyen punch\'ta Kalite onayı / Tasarım onayı (turuncu) düğmesinin yanında kırmızı çerçeveli Red düğmesi var; Red ve onay düğmeleri Düzenle penceresinden kaldırıldı.', 'Tamamlandı düğmesi punch bitmiş gibi anlaşılıyor; onay bekleyende Red ana ekranda olsun, Düzenle\'den kalksın.', ['plan']],
   ['ag74', '16.12.2026 23:00', 'Punch listesi telefonda etiketli', 'Telefonda her punch satırında değerlerin üstünde ne oldukları yazar (Seri no, Sorumlu birim, Termin, Durum, Görseller); fotoğrafı olmayan punch\'ta boş Görseller satırı gösterilmez.', 'Telefonda punch satırındaki değerlerin ne olduğu anlaşılmıyor.', ['plan']],
   ['ag73', '16.12.2026 22:35', 'Proje özeti varsayılan kapalı; telefonda etiketli', 'Proje özeti artık kapalı gelir (dokununca açılır). Açılınca üstte ne anlattığı yazar. Telefonda her rakamın önünde ne olduğu yazar (Açık punch, Onay bekleyen, Termini geçen, Termin yok, Cihaz aşaması, Hatırlatma giden); eskiden başlıklar telefonda gizlendiği için yalnız rakamlar görünüyordu.', 'Proje özeti kapalı gelsin; telefonda ne anlama geldiği anlaşılmıyor.', ['plan']],
@@ -918,6 +920,9 @@ async function renderHata(el) { if (!SESSION || SESSION.role !== 'admin') { el.i
   if ($('erClr')) $('erClr').onclick = () => del('');
   el.querySelectorAll('[data-ers]').forEach(b => b.onclick = () => del('?sig=' + encodeURIComponent(b.dataset.ers)));
 }
+/* bir programı açıp içindeki bir işlevi çağırır (ör. Test Merkezi'nden Proses Kontrol'de bir formu açmak) */
+window.TMSGOTO = (app, fn, arg) => { try { openPage(app); } catch (e) {} const r = frame(app); let n = 0;
+  const go = () => { try { const w = r.el.contentWindow; if (r.ready && w && typeof w[fn] === 'function') { w[fn](arg); return; } } catch (e) {} if (++n < 80) setTimeout(go, 250); }; go(); };
 function frame(app) {
   if (FR[app]) return FR[app];
   const el = document.createElement('iframe'); el.title = APPS[app].title; el.id = 'f-' + app; el.allow = 'camera; microphone; clipboard-write; fullscreen; local-fonts; bluetooth';
@@ -1078,6 +1083,18 @@ function sbRender() { const L = $('sbl'); if (!L) return; document.body.classLis
    ortalama parlaklık. Eşik altındaysa uyarı: Yeniden çek / Bulanıkları çıkar / Yine de kullan. Engellemez; ölçümler eşiği ayarlamak için 'blurlog'a yazılır. */
 const BLUR = { t: (() => { try { return +localStorage.getItem('tmsBlurT') || 50; } catch (e) { return 50; } })(), dark: 35, bright: 235 };
 /* keskinlik telefonun asıl çözünürlüğünde, fotoğrafın ortasından 900×900 kesitte ölçülür (küçültünce hafif bulanıklık kayboluyordu); parlaklık bütün fotoğraftan */
+/* ---- HEIC (iPhone / bazı Android "Yüksek verim" fotoğrafları): tarayıcı açamıyor; JPEG'e çevrilir ----
+   Her programın createImageBitmap'i sarılır: açılamayan resim HEIC ise heic2any ile JPEG yapılıp tekrar denenir.
+   Kütüphane önce sunucudan (/lib), yoksa jsDelivr'den bir kez yüklenir (~1,3 MB). */
+let HEICLIB = null;
+function heicLib() { return HEICLIB || (HEICLIB = new Promise((ok, no) => { const tryLoad = (srcs) => { if (!srcs.length) { HEICLIB = null; no(new Error('HEIC çevirici yüklenemedi')); return; } const sc = document.createElement('script'); sc.src = srcs[0]; sc.onload = () => window.heic2any ? ok(window.heic2any) : tryLoad(srcs.slice(1)); sc.onerror = () => { sc.remove(); tryLoad(srcs.slice(1)); }; document.head.appendChild(sc); };
+  tryLoad([].concat(location.protocol.startsWith('http') ? ['/lib/heic2any.min.js'] : [], ['https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js'])); })); }
+async function isHeic(b) { try { if (/hei[cf]/i.test(b.type || '') || /\.hei[cf]$/i.test(b.name || '')) return true; const h = new Uint8Array(await b.slice(0, 16).arrayBuffer()); const t = String.fromCharCode(...h.slice(4, 12)); return /^ftyp(heic|heix|hevc|hevx|heim|heis|mif1|msf1)/.test(t); } catch (e) { return false; } }
+window.TMSHEIC = async function (b) { if (!b || typeof b.arrayBuffer !== 'function' || !(await isHeic(b))) return b; const H = await heicLib(); const tb = new Blob([await b.arrayBuffer()], { type: 'image/heic' });   /* başka çerçevenin Blob'u: bu pencerenin Blob'una çevrilir */
+  let r = await H({ blob: tb, toType: 'image/jpeg', quality: 0.9 }); if (Array.isArray(r)) r = r[0]; const nm = String(b.name || 'foto').replace(/\.hei[cf]$/i, '') + '.jpg'; try { return new File([r], nm, { type: 'image/jpeg', lastModified: Date.now() }); } catch (e) { return r; } };
+function patchCIB(w) { try { if (!w || w.__tmsCIB || !w.createImageBitmap) return; const orig = w.createImageBitmap.bind(w); w.__tmsCIB = 1;
+  w.createImageBitmap = async function (src, ...a) { try { return await orig(src, ...a); } catch (e) { if (src && typeof src.arrayBuffer === 'function') { if (await isHeic(src)) { const j = await window.TMSHEIC(src); return orig(j, ...a); } } throw e; } }; } catch (e) {} }
+patchCIB(window);
 async function blurImg(f) { try { return await createImageBitmap(f); } catch (e) { const u = URL.createObjectURL(f), im = new Image(); im.src = u; await im.decode(); return { width: im.naturalWidth, height: im.naturalHeight, img: im, url: u }; } }
 async function blurScore(f) { let bm = null; try { bm = await blurImg(f); const src = bm.img || bm, W0 = bm.width, H0 = bm.height, cs = Math.min(900, W0, H0), sx = Math.round((W0 - cs) / 2), sy = Math.round((H0 - cs) / 2);
     const c = document.createElement('canvas'); c.width = cs; c.height = cs; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(src, sx, sy, cs, cs, 0, 0, cs, cs);
@@ -1097,7 +1114,7 @@ function blurAsk(w, files, res, bad) { const d = w.document; return new Promise(
   d.body.appendChild(o); o.querySelectorAll('img[data-bi]').forEach(im => { im.src = w.URL.createObjectURL(files[+im.dataset.bi]); });
   o.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-b]'); if (!b) return; o.remove(); done(b.dataset.b); }); }); }
 window.TMSBLURLOG = o => { try { TMSSTORE('blurlog').put('c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), Object.assign({ at: Date.now(), by: SESSION && SESSION.name }, o)); } catch (e) {} };
-function installBlur(w, app) { if (!w || w.__tmsBlur) return; w.__tmsBlur = 1;
+function installBlur(w, app) { patchCIB(w); if (!w || w.__tmsBlur) return; w.__tmsBlur = 1;
   w.addEventListener('change', async e => { const t = e.target; if (!t || t.type !== 'file') return; if (t.__blurPass) { t.__blurPass = false; return; }
     const all = [...(t.files || [])]; if (!all.some(f => /^image\//.test(f.type))) return;
     e.stopImmediatePropagation(); e.preventDefault();
