@@ -770,6 +770,7 @@ const AG_EDGES = [
   { a: 'foto', b: 'plan', w: 'Paketleme fotoğrafı → Paketleme proses tamam → Tamamlananlar', h: 'tmSet(pak); paketleme formları da onaylıysa PAK işaretlenir', s: 'ag11', n: 'Paketleme belgelenmeden cihaz tamamlanmış sayılmasın' },
 ];
 const AG_REV = [
+  ['ag82', '17.12.2026 16:30', 'HEIC fotoğraflar her ekranda yükleniyor', 'iPhone / Samsung "yüksek verim" (HEIC) fotoğrafları bazı ekranlarda (resmi createImageBitmap dışında bir yolla açanlar) hâlâ yüklenmiyordu. Artık dosya seçildiği anda, program görmeden önce JPEG\'e çevriliyor; çevrilemezse ekranda uyarı çıkar ve hata kaydına dosya türü/boyutuyla yazılır.', 'telefondan yüklediğim foto yüklenmedi gene', ['test','plan','foto','kalite','proses','s5','gorev','imalat']],
   ['ag81', '17.12.2026 16:00', 'Hız: Planlama arka planda çizilmez; seri çekim beklemeden çeker', 'Planlama programı açılışta arka planda yükleniyor ve ekranda değilken de her veri değişiminde baştan çiziliyordu; telefonda bu, ana sayfadaki tıklamaları bekletiyordu. Artık ekranda değilken çizilmez; Planlama / Punch sekmesi açılınca bir kez çizilir. Aynı hata Test Merkezi\'nin arka planda test kilidi almamasını da bozuyordu (ag63): gizli program visibility:hidden ile saklandığı için "ekranda değil" anlaşılamıyordu; ikisi de düzeltildi. Seri çekim: bulanık kare zaten kaydedilip ⚠ işaretlendiği için 0,8 sn "net an" beklemesi kaldırıldı (kare deklanşöre basınca hemen alınır); netlik ölçümü 0,35 sn\'de bir ve foto kaydedilirken yapılmaz.', 'Telefonda ana sayfada tıklayınca bile kasıyor; paketleme fotoğraflarını çok yavaş çekiyor.', ['plan', 'foto']],
   ['ag80', '17.12.2026 15:40', 'Hız: Planlama ekranları satır başına tüm listeyi yeniden hesaplamıyor', 'Sunucuda ölçüldü (bilgisayarda): Takip sekmesi 247 cihazda 7,5 sn, Punch 1,4 sn, Tamamlananlar 1,0 sn sürüyordu; telefonda bunun 4–6 katı. Sebep: her cihaz satırı için etiket durumu (iç/dış ünite eşleşmesi), test çipleri (rapor kontrolü), punch ve şirket içi eksik sayıları bütün listeyi baştan tarıyordu (247 × 247). Artık bir ekran çizilirken cihaz listesi, punch listesi, şirket içi eksik listesi, ortak kayıt araması ve iç ünite eşleşmesi bir kez hesaplanıp çizim boyunca kullanılır; çizim bitince atılır (veri değişince yeniden hesaplanır).', 'Telefon uygulaması aşırı yavaş.', ['plan']],
   ['ag79', '17.12.2026 14:30', 'Proses Kontrol: genel sonuç geri alınır; eksik malzeme listesi yazdıkça çıkar', 'Genel sonuç (Kabul / Şartlı kabul / Eksik kabul / Red) yanlış seçilirse aynı düğmeye tekrar basınca seçim kalkar (eskiden geri alınamıyordu); seçim varken altta bu yazar. Eksik kabulde bütün malzeme listesi artık açık gelmez: arama kutusuna yazdıkça eşleşenler çıkar, seçilmiş malzemeler hep görünür.', 'Eksik kabulde bütün malzemeler yazmasın, yazınca gelsin; Red / şartlı kabul vb. yanlışlıkla tıklanınca geri alınamıyor.', ['proses']],
@@ -1099,6 +1100,21 @@ window.TMSHEIC = async function (b) { if (!b || typeof b.arrayBuffer !== 'functi
 function patchCIB(w) { try { if (!w || w.__tmsCIB || !w.createImageBitmap) return; const orig = w.createImageBitmap.bind(w); w.__tmsCIB = 1;
   w.createImageBitmap = async function (src, ...a) { try { return await orig(src, ...a); } catch (e) { if (src && typeof src.arrayBuffer === 'function') { if (await isHeic(src)) { const j = await window.TMSHEIC(src); return orig(j, ...a); } } throw e; } }; } catch (e) {} }
 patchCIB(window);
+/* Dosya seçme kutusunda HEIC yakalama: program dosyayı görmeden önce JPEG'e çevrilir (her ekranda, resmi hangi yolla açarsa açsın).
+   Ad/tür HEIC değilse dokunulmaz; çeviri başarısız olursa hata kaydına yazılır ve kullanıcıya söylenir. */
+function heicInputs(w) { try { if (!w || w.__tmsHin) return; w.__tmsHin = 1;
+  const FAIL = new Set(), fk = f => f.name + '|' + f.size + '|' + f.lastModified;   /* çevrilemeyen dosya bir daha denenmez (sonsuz döngü olmasın) */
+  const isH = f => (/hei[cf]/i.test(f.type || '') || /\.hei[cf]$/i.test(f.name || '')) && !FAIL.has(fk(f));
+  const hook = async e => { const inp = e.target; if (!inp || inp.tagName !== 'INPUT' || inp.type !== 'file') return; if (inp.__tmsHeicPass > 0) { inp.__tmsHeicPass--; return; }
+    const fs = [...(inp.files || [])]; if (!fs.some(isH)) return; e.stopImmediatePropagation(); if (inp.__tmsHeicBusy) return; inp.__tmsHeicBusy = 1;   /* tarayıcının ilk olayı (input ya da change) çeviriyi başlatır, ikincisi yutulur */
+    toast('iPhone / HEIC fotoğraf JPEG\'e çevriliyor…'); const out = [];
+    try { for (const f of fs) { if (!isH(f)) { out.push(f); continue; } try { const j = await window.TMSHEIC(f); out.push(new w.File([j], String(f.name || 'foto').replace(/\.hei[cf]$/i, '') + '.jpg', { type: 'image/jpeg', lastModified: Date.now() })); }
+        catch (er) { TMSERR('heic', 'HEIC çevrilemedi: ' + (er && er.message || JSON.stringify(er)), (f.type || '?') + ' · ' + Math.round((f.size || 0) / 1024) + ' KB', er && er.stack); toast('Fotoğraf çevrilemedi (HEIC): ' + (f.name || ''), 'bad'); FAIL.add(fk(f)); out.push(f); } }
+      try { const dt = new w.DataTransfer(); out.forEach(f => dt.items.add(f)); inp.files = dt.files; } catch (er) { TMSERR('heic', 'DataTransfer: ' + er.message, '', er.stack); }
+    } finally { setTimeout(() => { inp.__tmsHeicBusy = 0; }, 400); }
+    inp.__tmsHeicPass = 2; inp.dispatchEvent(new w.Event('input', { bubbles: true })); inp.dispatchEvent(new w.Event('change', { bubbles: true })); };
+  w.addEventListener('input', hook, true); w.addEventListener('change', hook, true); } catch (e) {} }   /* pencere yakalama aşaması: bulanıklık kontrolünden (installBlur) önce çalışır, o da JPEG'i görür */
+heicInputs(window);
 async function blurImg(f) { try { return await createImageBitmap(f); } catch (e) { const u = URL.createObjectURL(f), im = new Image(); im.src = u; await im.decode(); return { width: im.naturalWidth, height: im.naturalHeight, img: im, url: u }; } }
 async function blurScore(f) { let bm = null; try { bm = await blurImg(f); const src = bm.img || bm, W0 = bm.width, H0 = bm.height, cs = Math.min(900, W0, H0), sx = Math.round((W0 - cs) / 2), sy = Math.round((H0 - cs) / 2);
     const c = document.createElement('canvas'); c.width = cs; c.height = cs; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(src, sx, sy, cs, cs, 0, 0, cs, cs);
@@ -1118,7 +1134,7 @@ function blurAsk(w, files, res, bad) { const d = w.document; return new Promise(
   d.body.appendChild(o); o.querySelectorAll('img[data-bi]').forEach(im => { im.src = w.URL.createObjectURL(files[+im.dataset.bi]); });
   o.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-b]'); if (!b) return; o.remove(); done(b.dataset.b); }); }); }
 window.TMSBLURLOG = o => { try { TMSSTORE('blurlog').put('c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), Object.assign({ at: Date.now(), by: SESSION && SESSION.name }, o)); } catch (e) {} };
-function installBlur(w, app) { patchCIB(w); if (!w || w.__tmsBlur) return; w.__tmsBlur = 1;
+function installBlur(w, app) { patchCIB(w); heicInputs(w); if (!w || w.__tmsBlur) return; w.__tmsBlur = 1;
   w.addEventListener('change', async e => { const t = e.target; if (!t || t.type !== 'file') return; if (t.__blurPass) { t.__blurPass = false; return; }
     const all = [...(t.files || [])]; if (!all.some(f => /^image\//.test(f.type))) return;
     e.stopImmediatePropagation(); e.preventDefault();
