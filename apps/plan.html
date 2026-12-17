@@ -3225,7 +3225,7 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
   if(!H) return;
   (async()=>{ try{ const PM=H.store('punchm'); PMS=PM; PMI=(await PM.all())||{}; render(); PM.watch(ch=>{ for(const x of ch){ if(x.del) delete PMI[x.k]; else PMI[x.k]=x.v; } render(); }); }catch(e){} })();
   /* Proses Kontrol programı için: açık cihazlar ve şirket içi punch açma */
-  window.__tmsUnits=()=>unitsAll().filter(u=>!isComplete(u)).map(u=>{ const [s,sm]=serOf(u); return {k:u.k,pr:String(u.pr).trim(),sn:String(u.sn).trim(),mo:String(u.mo||''),ser:s||'',smo:sm||''}; });
+  window.__tmsUnits=()=>unitsAll().filter(u=>!isComplete(u)).map(u=>{ const [s,sm]=serOf(u); let ref=''; try{ const ak=u.vpart?'':akOf(u); if(ak&&!NOGAS.has(ak)) ref=RNAME[rk(ak)]||ak; }catch(e){} return {k:u.k,pr:String(u.pr).trim(),sn:String(u.sn).trim(),mo:String(u.mo||''),ser:s||'',smo:sm||'',ref}; });
   window.__tmsPmAdd=async o=>{ if(!PMS) return {err:'Punch deposu hazır değil'}; if(!o||!o.pr||!o.text) return {err:'eksik bilgi'};
     const id='pm'+Date.now().toString(36)+Math.random().toString(36).slice(2,5), dep=o.dept||'Production';
     const v={pr:String(o.pr).trim(),no:pkNo(o.pr),sn:String(o.sn||''),model:o.model||'',dept:dep,depts:[dep],due:o.due?{[dep]:String(o.due)}:{},text:String(o.text),ph:Array.isArray(o.ph)?o.ph.filter(x=>typeof x==='string').slice(0,20):[],by:o.by||'',at:Date.now(),status:'open',fat:null,ty:'ic',fpids:[],src:'proses',ref:o.ref||'',form:o.form||''};

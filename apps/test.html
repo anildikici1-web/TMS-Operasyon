@@ -3946,8 +3946,19 @@ function completeTestDialog() {
     m.el.querySelector('#sdGo').onclick = () => { m.close(); showTab('info'); setTimeout(() => { const e = document.querySelector('#tab-info .bad'); if (e) { e.scrollIntoView({ block: 'center' }); e.focus(); } }, 50); };
     return;
   }
+  vakMissing().then(miss => completeTestDialog2(miss)).catch(() => completeTestDialog2(null)); }
+/* azot / vakum raporları (Proses Kontrol FG-O-09.29, 3 PDF) eksikse test tamamlanamaz; yalnız yönetici (onay yetkisi) gerekçe yazarak tamamlayabilir */
+async function vakMissing() { if (!PRS_S) return null; const L = await vakRecs(T.info.serial, T.info.project); const A = (L[0] && L[0].att) || {}; return { rec: L[0] || null, miss: VAK_ATT.filter(([k]) => !A[k]) }; }
+function completeTestDialog2(vm) {
+  const mgr = can('approve'), bad = vm && vm.miss.length;
+  if (bad && !mgr) { const m = modal(`<h3>${_('Test tamamlanamıyor', 'Cannot complete the test')}</h3><p>${_('Proses Kontrol\'deki azot / vakum formunda (FG-O-09.29) şu raporlar eklenmemiş:', 'These reports are missing in the N₂ / vacuum form (FG-O-09.29):')}</p>
+      <ul class="pre">${(vm.rec ? vm.miss : VAK_ATT).map(([k, tr, en]) => `<li class="bad">${esc(_(tr, en))}</li>`).join('')}</ul>${vm.rec ? '' : `<p class="u">${_('Bu seri no için azot / vakum formu hiç açılmamış.', 'No N₂ / vacuum form exists for this serial.')}</p>`}
+      <p class="u">${_('Raporlar eklenince testi tamamlayabilirsiniz; acilse yöneticinin tamamlamasını isteyin.', 'Complete the test once the reports are added, or ask a manager.')}</p>
+      <div class="foot"><button data-close>${_('Kapat', 'Close')}</button>${vm.rec ? `<button class="primary" id="vmGo">${_('Proses Kontrol\'de formu aç', 'Open the form')}</button>` : ''}</div>`);
+    const g = m.el.querySelector('#vmGo'); if (g) g.onclick = () => { m.close(); try { parent.TMSGOTO('proses', '__tmsOpenRec', vm.rec.id); } catch (e) {} };
+    return; }
   const tot = (T.rec.end || Date.now()) - T.rec.start, run = T.rec.runMs != null ? T.rec.runMs : runTime(rec.samples, T.rec.start, T.rec.end || Date.now());
-  const m = modal(`<h3>${_('Testi tamamla', 'Complete test')}</h3>
+  const m = modal(`<h3>${_('Testi tamamla', 'Complete test')}</h3>${bad ? `<div class="note" style="border-color:var(--bad);margin-bottom:8px"><b style="color:var(--bad)">${_('Azot / vakum raporları eksik', 'N₂ / vacuum reports missing')}:</b> ${esc((vm.rec ? vm.miss : VAK_ATT).map(([k, tr, en]) => _(tr, en)).join(', '))}<br><label class="u" for="vmWhy">${_('Yönetici olarak yine de tamamlamak için gerekçe yazın *', 'As a manager, give a reason to complete anyway *')}</label><textarea id="vmWhy" rows="2" style="width:100%"></textarea><div class="u" id="vmMsg" style="color:var(--bad)"></div></div>` : ''}
     <table class="grid" style="margin:6px 0 10px"><tbody>
       <tr><th>${_('Toplam test süresi', 'Total test time')}</th><td class="num"><b>${dur(tot)}</b></td></tr>
       <tr><th>${_('Cihazın çalıştığı süre', 'Unit running time')}</th><td class="num"><b>${dur(run)}</b></td></tr>
@@ -3955,8 +3966,9 @@ function completeTestDialog() {
     <p class="u">${_('Test tamamlanır ve yönetici onayına düşer. Gerekirse "Tamamlamayı geri al" ile tekrar açılabilir.', 'The test is completed and goes to manager approval. It can be reopened with "Undo completion".')}</p>
     <div class="foot"><button data-close>${_('Vazgeç', 'Cancel')}</button><button class="primary" id="cmpGo">✓ ${_('Testi tamamla', 'Complete test')}</button></div>`);
   m.el.querySelector('#cmpGo').onclick = async () => {
+    let why = ''; if (bad) { why = (m.el.querySelector('#vmWhy').value || '').trim(); if (!why) { m.el.querySelector('#vmMsg').textContent = _('Gerekçe zorunlu.', 'Reason required.'); return; } }
     m.close(); const by = (ME() && ME().name) || T.info.personnel || '';
-    T.complete = { at: Date.now(), by }; delete T.complete0; T.approval = { state: 'pending', at: Date.now(), by }; touch(); await saveTestNow(); hubPublishOne(T);
+    T.complete = { at: Date.now(), by }; if (bad) T.complete.vakOverride = { by, at: Date.now(), why, miss: (vm.rec ? vm.miss : VAK_ATT).map(x => x[0]) }; delete T.complete0; T.approval = { state: 'pending', at: Date.now(), by }; touch(); await saveTestNow(); hubPublishOne(T);
     updateRecInfo(); renderStrip(); toast(_('Test tamamlandı ve yönetici onayına gönderildi.', 'Test completed and sent for manager approval.'));
     if (curTab === 'info') RENDER.info(); if (curTab === 'archive') RENDER.archive();
   };
@@ -3984,11 +3996,12 @@ function approvalHTML(t) {
   if (!t.rec || !t.rec.start) return `<div class="apvbox"><b>${_('Test başlatılmadı', 'Test not started')}</b><div class="u">${_('Ölçüm kaydı sürekli alınıyor ama test penceresi açılmadı. "▶ Testi başlat" deyin (eksik ölçüm varsa önce onları tamamlayın); kayıt daha önce başladıysa test başlangıcı olarak kaydın başladığı saati seçebilirsiniz.', 'Readings are being recorded but the test was not started. Press "▶ Start test"; you can choose the time the recording began as the test start.')}</div></div>`;
   if (!isDone(t)) return `<div class="apvbox"><b>${t.rec.done ? _('Ölçüm bitti – test tamamlanmadı', 'Measured – test not completed') : _('Ölçüm sürüyor', 'Measuring')}</b><div class="u">${_('"✓ Testi tamamla" dendiğinde zorunlu bilgiler denetlenir ve test yönetici onayına düşer.', 'On "✓ Complete test" required data is checked and the test goes to manager approval.')}</div>${t.reopened ? `<div class="u">${_('Tekrar açan', 'Reopened by')}: ${esc(t.reopened.by || '')} · ${dt(t.reopened.at)}</div>` : ''}</div>`;
   const A = t.approval || { state: 'pending', at: t.rec.end, by: t.info.personnel }, ap = can('approve');
+  const vo = t.complete && t.complete.vakOverride, voH = vo ? `<div class="u" style="color:var(--bad);margin-top:4px">⚠ ${_('Azot / vakum raporları eksikken yönetici tamamladı', 'Completed by a manager with N₂ / vacuum reports missing')}: ${esc(vo.by)} · ${esc(vo.why)}</div>` : '';
   const undoB = canUndoComplete(t) ? `<button class="small" data-uncmp="1">${_('↺ Tamamlamayı geri al', '↺ Undo completion')}</button>` : '';
-  if (A.state === 'ok') return `<div class="apvbox ok"><b>✓ ${_('Test kabul edildi', 'Test accepted')}</b> · ${esc(A.okBy || '')} · ${dt(A.okAt)}${A.note ? `<div class="u">${esc(A.note)}</div>` : ''}${ap || undoB ? `<div class="inl" style="margin-top:6px">${ap ? `<button class="small" data-apv="undo">${_('Onayı geri al', 'Withdraw approval')}</button>` : ''}${undoB}</div>` : ''}</div>`;
+  if (A.state === 'ok') return `<div class="apvbox ok"><b>✓ ${_('Test kabul edildi', 'Test accepted')}</b> · ${esc(A.okBy || '')} · ${dt(A.okAt)}${voH}${A.note ? `<div class="u">${esc(A.note)}</div>` : ''}${ap || undoB ? `<div class="inl" style="margin-top:6px">${ap ? `<button class="small" data-apv="undo">${_('Onayı geri al', 'Withdraw approval')}</button>` : ''}${undoB}</div>` : ''}</div>`;
   const head = A.state === 'rej' ? `<b>${_('Reddedildi', 'Rejected')}</b> · ${esc(A.okBy || '')} · ${dt(A.okAt)}${A.note ? `<div class="u"><b>${_('Neden', 'Reason')}:</b> ${esc(A.note)}</div>` : ''}<div class="u">${_('Düzeltip testi yeniden başlatın ve bitirin; tekrar onaya düşer.', 'Fix, restart and finish the test; it goes to approval again.')}</div>`
     : `<b>${_('Yönetici onayı bekliyor', 'Awaiting manager approval')}</b> · ${_('tamamlayan', 'finished by')} ${esc(A.by || '—')} · ${dt(A.at)}`;
-  return `<div class="apvbox ${A.state === 'rej' ? 'rej' : 'pend'}">${head}${ap ? `<div class="inl" style="margin-top:8px"><button class="primary" data-apv="ok">✓ ${_('Onayla – testi kabul et', 'Approve – accept test')}</button>${A.state === 'rej' ? '' : `<button data-apv="rej">${_('Reddet', 'Reject')}</button>`}${undoB}</div>` : `<div class="u" style="margin-top:4px">${_('Onayı yalnız yönetici verebilir.', 'Only a manager can approve.')}</div>`}</div>`;
+  return `<div class="apvbox ${A.state === 'rej' ? 'rej' : 'pend'}">${head}${voH}${ap ? `<div class="inl" style="margin-top:8px"><button class="primary" data-apv="ok">✓ ${_('Onayla – testi kabul et', 'Approve – accept test')}</button>${A.state === 'rej' ? '' : `<button data-apv="rej">${_('Reddet', 'Reject')}</button>`}${undoB}</div>` : `<div class="u" style="margin-top:4px">${_('Onayı yalnız yönetici verebilir.', 'Only a manager can approve.')}</div>`}</div>`;
 }
 function bindApproval(root, t, after) { $$('[data-apv]', root).forEach(b => b.onclick = () => approveDialog(t, b.dataset.apv, after)); $$('[data-uncmp]', root).forEach(b => b.onclick = () => undoComplete(t)); }
 function approveDialog(t, act, after) {
@@ -5279,7 +5292,9 @@ async function addPdfs(files, forceKind) {
   }
   hubPublishOne(T); updateBadges();
 }
-const PDF_SLOTS = ['vacuum', 'nitrogen', 'water', 'other'];
+const PDF_SLOTS_ALL = ['vacuum', 'nitrogen', 'water', 'other'];
+let PDF_SLOTS = ['water', 'other'];
+/* Vakum ve azot raporları artık Proses Kontrol'deki FG-O-09.29 formunda (üstteki kutu); eski testlerde yüklenmiş olanlar yine listelenir */
 const PDF_KINDS = { water: { tr: 'Su kaçak test raporu', en: 'Water leak test report' }, vacuum: { tr: 'Vakum testi raporu', en: 'Vacuum test report' }, nitrogen: { tr: 'Azot (basınç) testi raporu', en: 'Nitrogen (pressure) test report' }, other: { tr: 'Diğer PDF ekleri', en: 'Other PDF attachments' } };
 /* ---- Proses Kontrol'deki azot / vakum formunun PDF ekleri (yalnız dosya adı; tıklayınca formu Proses Kontrol'de açar) ---- */
 const VAK_ATT = [['n2u', 'Üretim azot test raporu (2 saat)', 'Production N₂ test report (2 h)'], ['n2q', 'Kalite azot test raporu (5 dakika)', 'Quality N₂ test report (5 min)'], ['vac', 'Vakum raporu', 'Vacuum report']];
@@ -5300,7 +5315,7 @@ RENDER.files = async () => {
      <input type="file" id="phIn" accept="image/*" multiple hidden>
      <div class="drop" id="phDrop">${_('Fotoğrafları buraya sürükleyin (sınırsız). Büyük fotoğraflar otomatik küçültülür.', 'Drag photos here (unlimited). Large photos are resized automatically.')}</div>
      <div class="photos" id="phGrid"></div></div>
-   ${PDF_SLOTS.map(k => { const n = T.pdfs.filter(p => p.kind === k).length, need = false;  // su kaçak raporu zorunlu değil; yalnız bölüm olarak durur
+   ${(PDF_SLOTS = PDF_SLOTS_ALL.filter(k => !['vacuum', 'nitrogen'].includes(k) || T.pdfs.some(p => p.kind === k))).map(k => { const n = T.pdfs.filter(p => p.kind === k).length, need = false;  // su kaçak raporu zorunlu değil; yalnız bölüm olarak durur
      return `<div class="card pdfslot ${need && !n ? 'need' : ''}"><h3>${esc(L(PDF_KINDS[k]))} <span class="badge ${n ? 'ok' : need ? 'warn' : ''}">${n ? '✓ ' + n : need ? _('gerekli', 'required') : '0'}</span><span class="sp">${can('edit') ? `<button class="primary" data-pdfadd="${k}">${_('+ PDF ekle', '+ Add PDF')}</button>` : ''}</span></h3>
      ${need && !n ? `<p class="note warn">${_('Ürün su soğutmalı: su kaçak test raporu istenir. Test bitirilirken ve rapor oluşturulurken eksikse uyarı verilir.', 'Water-cooled unit: a water leak test report is required.')}</p>` : ''}
      ${can('edit') ? `<div class="drop" data-pdfdrop="${k}">${esc(L(PDF_KINDS[k]))} ${_('PDF\'ini buraya sürükleyin.', 'PDF: drag here.')}</div>` : ''}
@@ -5326,7 +5341,7 @@ RENDER.files = async () => {
   for (const img of $$('#phGrid img')) { fileURL(img.dataset.id).then(u => { img.src = u; }); img.onclick = () => window.open(img.src, '_blank'); }
   // pdf
   const pdfRow = (p, k) => `<div class="pdfrow" data-k="${k}"><div class="hd"><b>📄 ${esc(p.name)}</b><span class="u">${p.pages ? p.pages + _(' sayfa', ' page(s)') : (p.read ? '' : p.err ? _('okunamadı', 'not read') : _('okunuyor…', 'reading…'))}</span>
-      <select data-b="pdfs.${k}.kind">${Object.entries(PDF_KINDS).map(([v, n]) => `<option value="${v}">${esc(L(n))}</option>`).join('')}</select>
+      <select data-b="pdfs.${k}.kind">${Object.entries(PDF_KINDS).filter(([v]) => PDF_SLOTS.includes(v)).map(([v, n]) => `<option value="${v}">${esc(L(n))}</option>`).join('')}</select>
       <select data-b="pdfs.${k}.sys" data-t="int">${sysOpts}</select>
       <button class="small" data-open="${p.id}">${_('Aç', 'Open')}</button><button class="small" data-reread="${k}">${_('Yeniden oku', 'Re-read')}</button><button class="small ghost danger" data-pdel="${k}">${_('Sil', 'Delete')}</button></div>
       <label class="u">${_('Rapora yazılacak özet', 'Summary for report')}</label><textarea rows="5" data-b="pdfs.${k}.summary"></textarea>
