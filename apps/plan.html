@@ -367,7 +367,10 @@ function kgOf(u){ const p=pairOf(u); if(p.kg!=null&&p.kg!=='') return +p.kg; ret
 function kgSrc(u){ const p=pairOf(u); if(p.kg!=null&&p.kg!=='') return 'proje + model için girildi'; const ak=akOf(u); if(!ak) return ''; if(NOGAS.has(ak)) return ''; const h=S.cfg.gasTab[normM(u.mo)]; if(h&&h[ak]>0) return 'gaz tablosu'; return kgAuto(u,ak)!=null?'aynı grup/kapasite':'bilinmiyor'; }
 
 /* ============ cihazlar ============ */
-function unitsAll(){ if(!S.plan) return []; return S.plan.rows.map(r=>Object.assign({},r,{ov:S.units[r.k]||{}})); }
+/* HIZ: bir ekran çizilirken aynı listeler satır başına tekrar tekrar hesaplanıyordu (247 cihaz × tüm liste → Takip 7,5 sn).
+   Çizim süresince (doRender) sonuçlar bir kez hesaplanıp saklanır; çizim bitince atılır, veri değişince yeniden hesaplanır. */
+let MEMO=null; function memoG(k,f){ if(!MEMO) return f(); if(!MEMO.has(k)) MEMO.set(k,f()); return MEMO.get(k); }
+function unitsAll(){ if(!S.plan) return []; return memoG('ua',()=>S.plan.rows.map(r=>Object.assign({},r,{ov:S.units[r.k]||{}}))); }
 /* Excel'de üretim kalite hedef tarihi olmayan (henüz planlanmamış) cihazlar: takvime girmez, arama / punch / FAT / test için görünür */
 function unitsWait(){ if(!S.plan||!S.plan.wait) return []; const have=new Set(S.plan.rows.map(r=>String(r.pr)+'|'+String(r.sn))); return S.plan.wait.filter(r=>!have.has(String(r.pr)+'|'+String(r.sn))).map(r=>Object.assign({},r,{wait:true,ov:{}})); }
 function pairKey(u){return u.pr+'|'+u.mo}
@@ -1765,7 +1768,7 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
   const D=window.__TMSDATA||{lbl:[],done:[],tpl:{},logo:''};
   const can=p=>!H||H.can(p);
   window.__tmsCan=p=>can(p);
-  const lookup=()=>{ try{ return H?H.lookup():[]; }catch(e){ return []; } };
+  const lookup=()=>memoG('lk',()=>{ try{ return H?H.lookup():[]; }catch(e){ return []; } });
   const me=()=>{ try{ return H?H.user().name:''; }catch(e){ return ''; } };
   const num=v=>{ if(v==null||v==='') return NaN; return typeof v==='number'?v:parseFloat(String(v).replace(/\s/g,'').replace(',','.')); };
   const fin=v=>isFinite(num(v));
@@ -1978,7 +1981,7 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
   const OPT_F=new Set(['qh','ph','amb']);
   /* ---- etiket bölmeleri: dış ünite esas; iç ünite / kondenser / pano etiketleri dış ünitenin seri noyla ---- */
   const PARTN={out:'Dış ünite',ind:'İç ünite',kon:'Kondenser',pano:'Pano'};
-  const indOwner=()=>{ const r={}; for(const [ok,a] of Object.entries(indoorMapC())) for(const x of a||[]) if(x.k) r[x.k]=ok; return r; };
+  const indOwner=()=>memoG('io',()=>{ const r={}; for(const [ok,a] of Object.entries(indoorMapC())) for(const x of a||[]) if(x.k) r[x.k]=ok; return r; });
   function vUnit(u,part){ if(!u||!part||part==='out') return u; const vk=u.k+'#'+part, im=(indoorMapC()[u.k]||[])[0]; const mo=part==='ind'&&im?String(im.full||im.mo):String(u.mo||'');
     return Object.assign({},u,{k:vk,vpart:part,parent:u.k,mo,ov:S.units[vk]||{}}); }
   function partsOf(u){ if(!u||u.vpart) return []; const a=[]; if((indoorMapC()[u.k]||[]).length) a.push('ind'); const x=((S.units[u.k]||{}).et||{}).parts||[]; for(const p of ['ind','kon','pano']) if(x.includes(p)&&!a.includes(p)) a.push(p); return a; }
@@ -2249,7 +2252,7 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
   for(const [n,v] of [['viewTakip','takip'],['viewGantt','gantt'],['viewTamam','tamam'],['viewEtiket','etiket']]){ const o=window[n]; if(typeof o!=='function') continue; window[n]=function(){ return qMiss(v)+(v==='takip'?s5Html():'')+o.apply(this,arguments); }; }
   /* ---------------- müşteri punch'ları (FAT) = eksik ----------------
      FAT'taki punch list maddeleri seri no bazında gelir; Kat. A sevkiyattan önce kapanmalı. Punch FAT'ta kapatılır. */
-  const punches=()=>lookup().filter(x=>x.src==='punch');
+  const punches=()=>memoG('pu',()=>lookup().filter(x=>x.src==='punch'));
   const punchFor=u=>punches().filter(x=>x.pr===String(u.pr).trim()&&(!x.sn||x.sn===String(u.sn).trim()));
   window.__tmsPunchFor=punchFor;
   window.__tmsPunchN=()=>{ const op=new Set(unitsAll().filter(u=>!isComplete(u)).map(u=>String(u.pr).trim()+'|'+String(u.sn).trim())); return punches().filter(x=>x.open&&op.has(x.pr+'|'+x.sn)).length; };
@@ -2296,7 +2299,7 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
      Yalnız bilgi: planı ya da sevk işaretini durdurmaz. Proje no + seri no ile cihaza bağlanır. */
   let PMI={};
   const PDN={Production:'Üretim',Electrical:'Elektrik',Design:'Tasarım','Design-Electrical':'Tasarım-Elektrik','Design-System':'Tasarım-Sistem','Design-Construction':'Tasarım-Konstrüksiyon','Design-Automation':'Tasarım-Otomasyon',Purchasing:'Satın Alma','Quality Control':'Kalite Kontrol','R&D':'Ar-Ge',Sales:'Satış',Customer:'Müşteri',Other:'Diğer'};
-  const pmList=()=>Object.entries(PMI).filter(([id])=>!/^(ap|dm)_/.test(id)).map(([id,v])=>Object.assign({id},v)).filter(x=>x&&x.pr&&typeof x.pr!=='object'&&!(x.fat&&x.fat.id));
+  const pmList=()=>memoG('pml',()=>Object.entries(PMI).filter(([id])=>!/^(ap|dm)_/.test(id)).map(([id,v])=>Object.assign({id},v)).filter(x=>x&&x.pr&&typeof x.pr!=='object'&&!(x.fat&&x.fat.id)));
   const pmFor=u=>pmList().filter(x=>String(x.pr).trim()===String(u.pr).trim()&&(!x.sn||String(x.sn).split(/[ ,]+/).includes(String(u.sn).trim())));
   const pmLine=x=>{ const op=x.status!=='closed'; return `<div class="ek${op?'':' closed'}"><b>${esc(x.no||'')} · ${esc(x.text||'(açıklama yok)')}</b><span class="pill p-mute" title="Punch ekranından girildi">şirket içi</span>${x.sn?`<span class="pill p-mute">Seri ${esc(x.sn)}</span>`:''}<span class="tiny mute">${esc(PDN[x.dept]||x.dept||'')}</span>${op?'<span class="pill p-warn">açık</span>':'<span class="pill p-ok">kapandı</span>'}<span class="sp"></span><span class="tiny mute">${esc(x.by||'')}${x.at?' · '+esc(new Date(x.at).toLocaleDateString('tr-TR')):''}</span></div>`; };
   window.__tmsPmHtml=u=>{ const L=pmFor(u); if(!L.length) return ''; L.sort((a,b)=>((b.status!=='closed')-(a.status!=='closed'))||String(a.no).localeCompare(String(b.no))); return `<div class="tiny" style="margin:8px 0 4px"><b>Şirket içi eksikler</b> · ${L.filter(x=>x.status!=='closed').length} açık <span class="mute">(bilgi amaçlı, planı durdurmaz)</span></div>${L.map(pmLine).join('')}`; };
@@ -3346,6 +3349,7 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
 ;(()=>{ try{ const _dr=doRender; doRender=function(){ const sel='.frame,.tblw,.pkcard .tw', a=[...document.querySelectorAll(sel)].map(e=>[e.className,e.scrollTop,e.scrollLeft]), wy=window.scrollY, wx=window.scrollX;
   const r=_dr.apply(this,arguments); const b=[...document.querySelectorAll(sel)]; if(b.length===a.length) b.forEach((e,i)=>{ if(e.className===a[i][0]){ e.scrollTop=a[i][1]; e.scrollLeft=a[i][2]; } });
   if(window.scrollY!==wy||window.scrollX!==wx) window.scrollTo(wx,wy); return r; }; }catch(e){ console.warn('scroll keep',e); } })();
+;(()=>{ const _d=doRender; doRender=function(){ const top=!MEMO; if(top) MEMO=new Map(); try{ return _d.apply(this,arguments); } finally{ if(top) MEMO=null; } }; })();   /* çizim süresince önbellek (memoG) */
 </script>
 <script>/* Etiket şablonları: kütüphane (00-Labels PDF ölçüleri), Argox plastik şablonları, boş şablon tasarımı ve etiketçi için PDF.
    Birimler: mm (ekranda SVG viewBox), yazı boyutu pt. Şablonlar S.cfg.lblTpl'de; arka plan PDF/görselleri ortak depoda (lblbg). */
