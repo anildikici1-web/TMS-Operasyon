@@ -3262,17 +3262,19 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
     if(!PROSN[s]) return false; ov.pros=Object.assign({},ov.pros);
     if(s==='PAK'){ if(ov.pros.PAK||(ov.prosF&&ov.prosF.PAK&&!tmOf(u).pak)) return true; ov.prosF=Object.assign({},ov.prosF,{PAK:1}); if(!tmOf(u).pak){ saveOv(k,ov,u.pr+'/'+u.sn+': paketleme formları onaylandı, paketleme fotoğrafı bekleniyor'); return true; } }
     if(ov.pros[s]) return true; ov.pros[s]=Date.now(); saveOv(k,ov,u.pr+'/'+u.sn+': '+PROSN[s]+' onaylandı (Proses Kontrol)'+(s==='PAK'&&stepDone(u,'SH')?' · Tamamlananlar\'a geçti':'')); return true; };
+  /* Günlük tarama: her tarayıcıda günde bir kez (ilk açılışta), sonra saatte bir "gün değişti mi" bakılır. Anlık işaretleme yine Proses / Fotoğraf ekranından gelir. */
+  const daily=(name,fn)=>{ const run=async()=>{ const d=new Date().toISOString().slice(0,10); if(LS.get('day.'+name)===d) return; try{ await fn(); LS.set('day.'+name,d); }catch(e){ console.warn(name,e); } }; setTimeout(run,15000); setInterval(run,3600000); };
   /* Proses Kontrol programı açılmasa da: Planlama proses kayıtlarını kendisi okur. Son kontrol formu onaylı → SH, Paketleme çeklisti onaylı → PAK */
-  (async()=>{ try{ const PR=H.store('proses'); let R={}; const seen=new Set();
+  daily('proses',async()=>{ const PR=H.store('proses'); let R={}; const seen=new Set();
     const sync=()=>{ for(const r of Object.values(R)){ if(!r||r.status!=='done'||r.res==='red'||!r.k) continue; const st=r.form==='son'?'SH':r.form==='pak'?'PAK':''; if(!st) continue;
         const key=r.k+'|'+st; if(seen.has(key)) continue; try{ if(window.__tmsProsSet(r.k,st)) seen.add(key); }catch(e){} } };
-    R=(await PR.all())||{}; sync(); setInterval(sync,60000); PR.watch(ch=>{ for(const x of ch){ if(x.del) delete R[x.k]; else R[x.k]=x.v; } sync(); }); }catch(e){ console.warn('prosWatch',e); } })();
+    R=(await PR.all())||{}; sync(); });
   /* Fotoğraf programı açılmasa / çağrı kaybolsa da: Planlama 'fotos' kayıtlarını kendisi okur. Tamamlanan paketleme fotoğrafı → tm.pak (formlar onaylıysa PAK);
      tamamlanan cihaz fotoğrafı → tm.foto. Kayıt başka bir ekrandan üzerine yazılıp silinirse bir sonraki taramada yeniden işlenir. */
-  (async()=>{ try{ const FS=H.store('fotos'); let F={};
+  daily('foto',async()=>{ const FS=H.store('fotos'); let F={};
     const sync=()=>{ for(const r of Object.values(F)){ if(!r||!r.done||!r.id||r.kind==='yag') continue; const f=r.kind==='pak'?'pak':'foto'; const u=unitsAll().find(x=>x.k===r.id); if(!u) continue;
         const t=tmOf(u), ov=u.ov||{}; const need=!t[f]||(f==='pak'&&ov.prosF&&ov.prosF.PAK&&!(ov.pros||{}).PAK); if(need) try{ window.__tmsTmSet(r.id,f); }catch(e){} } };
-    F=(await FS.all())||{}; sync(); setInterval(sync,60000); FS.watch(ch=>{ for(const x of ch){ if(x.del) delete F[x.k]; else F[x.k]=x.v; } sync(); }); }catch(e){ console.warn('fotoWatch',e); } })();
+    F=(await FS.all())||{}; sync(); });
   window.__tmsTmSet=(k,f)=>{ const u=unitsAll().find(x=>x.k===k); if(!u) return false; const ov=ovOf(k); ov.tm=Object.assign(tmOf({ov}),ov.tm||{}); if(f==='pak'&&ov.prosF&&ov.prosF.PAK&&!(ov.pros||{}).PAK){ ov.pros=Object.assign({},ov.pros,{PAK:Date.now()}); } if(ov.tm[f]&&!(f==='pak'&&ov.pros&&ov.pros.PAK&&ov.prosF&&ov.prosF.PAK)) return true; ov.tm[f]=true; saveOv(k,ov,u.pr+'/'+u.sn+': '+(f==='pak'?'paketleme fotoğrafı':'fotoğraf')+' yüklendi'); return true; };
   window.__tmsSerHtml=u=>{ const [sr,sm]=serOf(u), p=pairOf(u), M=SER[sr];
     return `<label class="fld"><span>Ürün serisi${p.ser?'':' (otomatik)'}</span><select data-pser="${esc(u.k)}" id="cl-ser"><option value="">—</option>${SER_L.map(k=>`<option ${sr===k?'selected':''}>${k}</option>`).join('')}</select></label>
