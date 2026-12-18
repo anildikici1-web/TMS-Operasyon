@@ -105,6 +105,8 @@ td.c,th.c{text-align:center}
 .gwrap{overflow:auto;max-height:calc(100vh - 270px);min-height:340px;background:var(--panel);border:1px solid var(--line);position:relative}
 .gin{position:relative}
 .ghead{position:sticky;top:0;z-index:4;display:flex;background:var(--panel2);border-bottom:1px solid var(--line)}
+.glrz{position:absolute;right:-4px;top:0;bottom:0;width:9px;cursor:col-resize;z-index:6}.glrz:hover,.glrz.on{background:color-mix(in srgb,var(--acc,#2563eb) 35%,transparent)}
+th.cwz{cursor:col-resize}
 .gcorner{position:sticky;left:0;z-index:5;width:var(--lab);flex:0 0 var(--lab);background:var(--panel2);border-right:1px solid var(--line);padding:6px 10px;font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;display:flex;align-items:flex-end;justify-content:space-between;gap:8px}
 .gcols{position:relative;height:48px;flex:0 0 auto}
 .gd{position:absolute;top:0;height:24px;border-left:1px solid var(--line);font-family:var(--f-disp);font-weight:600;font-size:13.5px;padding:3px 0 0 5px;white-space:nowrap;overflow:hidden;text-transform:uppercase;letter-spacing:.02em}
@@ -530,9 +532,21 @@ let rq=0; function render(){ if(rq) return; rq=requestAnimationFrame(()=>{rq=0;d
    Çizim süresince listeler memoG ile bir kez hesaplanır. Bu kontrol doRender'ın içinde: büyük sayfa yüklenirken sonraki <script>'ler gelmeden de çizim olabiliyor. */
 const planShown=()=>{ try{ const fe=window.frameElement; if(!fe) return true; return fe.getClientRects().length>0&&window.parent.getComputedStyle(fe).visibility!=='hidden'; }catch(e){ return true; } };
 let planPend=false; { const wake=()=>{ if(planPend&&planShown()) render(); }; window.addEventListener('resize',wake); document.addEventListener('visibilitychange',wake); setInterval(wake,500); }
+const cwKey=th=>'cw.'+UI.tab+'.'+th.textContent.trim().slice(0,40);
+function applyCW(){ for(const th of document.querySelectorAll('#app th')){ const w=LS.get(cwKey(th)); if(w){ th.style.width=th.style.minWidth=th.style.maxWidth=w+'px'; th.style.whiteSpace='normal'; } } }
+(()=>{ let drag=null; const EDGE=7;
+  const near=(th,x)=>{ const r=th.getBoundingClientRect(); return x>r.right-EDGE&&x<r.right+2; };
+  document.addEventListener('pointermove',e=>{ if(drag){ const w=Math.max(drag.min,Math.round(drag.w0+e.clientX-drag.x0)); if(drag.th){ drag.th.style.width=drag.th.style.minWidth=drag.th.style.maxWidth=w+'px'; drag.th.style.whiteSpace='normal'; } else { const g=document.querySelector('.gwrap'); if(g) g.style.setProperty('--lab',w+'px'); } drag.w=w; return; }
+    const th=e.target.closest&&e.target.closest('#app th'); document.querySelectorAll('th.cwz').forEach(x=>x!==th&&x.classList.remove('cwz')); if(th) th.classList.toggle('cwz',near(th,e.clientX)); },true);
+  document.addEventListener('pointerdown',e=>{ const h=e.target.closest&&e.target.closest('.glrz'); if(h){ const g=document.querySelector('.gwrap'); drag={th:null,x0:e.clientX,w0:parseFloat(getComputedStyle(g).getPropertyValue('--lab'))||240,min:160}; h.classList.add('on'); e.preventDefault(); return; }
+    const th=e.target.closest&&e.target.closest('#app th'); if(th&&near(th,e.clientX)){ drag={th,x0:e.clientX,w0:th.getBoundingClientRect().width,min:40}; e.preventDefault(); e.stopPropagation(); } },true);
+  document.addEventListener('pointerup',()=>{ if(!drag) return; if(drag.w){ if(drag.th) LS.set(cwKey(drag.th),drag.w); else LS.set('labW.'+UI.group,drag.w); } document.querySelectorAll('.glrz.on').forEach(x=>x.classList.remove('on')); drag=null; },true);
+  document.addEventListener('click',e=>{ if(e.target.closest&&e.target.closest('th.cwz')){ e.stopPropagation(); e.preventDefault(); } },true);   /* kenarı sürüklerken sıralama tıklaması tetiklenmesin */
+  document.addEventListener('dblclick',e=>{ const h=e.target.closest&&e.target.closest('.glrz'); if(h){ LS.set('labW.'+UI.group,null); render(); return; } const th=e.target.closest&&e.target.closest('#app th'); if(th&&near(th,e.clientX)){ LS.set(cwKey(th),null); th.style.width=th.style.minWidth=th.style.maxWidth=''; th.style.whiteSpace=''; } },true);
+})();
 function doRender(){
   if(!planShown()){ planPend=true; return; } planPend=false;
-  const top=!MEMO; if(top) MEMO=new Map(); try{ doRender0(); } finally{ if(top) MEMO=null; } }
+  const top=!MEMO; if(top) MEMO=new Map(); try{ doRender0(); } finally{ if(top) MEMO=null; } try{ applyCW(); }catch(e){} }
 function doRender0(){
   if(window.__tmsTabs&&!window.__tmsTabs.includes(UI.tab)) UI.tab=window.__tmsTabs[0];
   renderTabs(); renderKpis();
@@ -674,7 +688,9 @@ function markers(r,G,top){ let h='';
   for(const e of eksikFor(r.u)){ const t=new Date(e.at).getTime(); if(t>=G.t0&&t<G.t1) h+=`<div class="gm ek" data-u="${esc(r.u.k)}" style="left:${xOf(t,G)}px;top:${top}px" title="Eksik geliş: ${esc(e.text)} · ${fDT(t)}"></div>`; }
   return h; }
 function inRange(r,G){ const a=G.t0,b=G.t1; for(const s of STEPS){ const op=r.ops[s]; if(op.end>a&&op.start<b) return true; if(op.wait&&op.wait[1]>a&&op.wait[0]<b) return true; } if(UI.showPK&&r.pk&&r.pk.end>a&&r.pk.start<b) return true; if(r.sv&&r.sv>=a&&r.sv<b) return true; return false; }
-function textW(s,px){ return String(s).length*px; }
+let _tw=null; function textW(s,px){ try{ if(!_tw) _tw=document.createElement('canvas').getContext('2d'); _tw.font=(px>=7.3?'700 ':'')+'12px '+(getComputedStyle(document.body).fontFamily||'Calibri,Arial'); return _tw.measureText(String(s)).width+6; }catch(e){ return String(s).length*px; } }
+/* Gantt ad sütunu: kullanıcı sürükleyerek genişletebilir (çift tık: otomatik); tablolarda her sütun başlığının sağ kenarı sürüklenir */
+const LS={ get(k){ try{ return JSON.parse(localStorage.getItem('pl.'+k)); }catch(e){ return null; } }, set(k,v){ try{ if(v==null) localStorage.removeItem('pl.'+k); else localStorage.setItem('pl.'+k,JSON.stringify(v)); }catch(e){} } };
 function viewGantt(){
   if(window.__tmsGanttJump) window.__tmsGanttJump();
   const R=schedule(), G=buildCols();
@@ -691,7 +707,7 @@ function viewGantt(){
       const l1=unitLabel(u), l2=`${u.sn} · sevk ${fYmdTR(u.sv).slice(0,5)}${u.ov&&u.ov.svM?' (elle)':''}${r.late?` · +${fh(r.lateH)}`:''}${eksikFor(u).length?` · ${eksikFor(u).length} eksik`:''}`;
       labW=Math.max(labW,textW(l1,7.3),textW(l2,7.2));
       rows+=`<div class="grow" style="height:${RH}px;--pc:${pcolor(u)}"><div class="glab" style="box-shadow:inset 6px 0 0 var(--pc);background:color-mix(in srgb,var(--pc) 13%,var(--panel));padding-left:14px"><div class="gtx" data-u="${esc(u.k)}" title="${esc(l1+' · '+u.mu)}"><b>${esc(l1)}</b><span style="${r.late?'color:var(--c-bad)':''}">${esc(l2)}</span></div><div class="ticks">${ptick(u,'MK','MEK')}${ptick(u,'BR','BOR')}${ptick(u,'EL','ELK')}${STEPS.map(s=>tick(u,s,r)).join('')}${ptick(u,'PAK','PAK')}</div></div><div class="gtrack" style="width:${G.W}px;height:${RH}px;background:color-mix(in srgb,var(--pc) 5%,transparent)">${bars}</div></div>`; }
-    labW+=104;
+    labW+=7*26+6*3+30;   /* 7 tik kutusu (MEK…PAK) + boşluklar + kenar */
   } else {
     const groups=new Map(); const LD=loadOf(R);
     if(UI.group==='person'){
@@ -713,7 +729,7 @@ function viewGantt(){
       rows+=`<div class="grow" style="height:${h}px"><div class="glab grp" ${g.pc?`style="box-shadow:inset 6px 0 0 ${g.pc};background:color-mix(in srgb,${g.pc} 13%,var(--panel2));padding-left:14px"`:''}><div class="gtx"><b>${esc(g.lbl)}</b><span style="${extra.includes('mesai')?'color:var(--c-bad)':''}">${esc(g.sub||'')}${esc(extra)}</span></div></div><div class="gtrack" style="width:${G.W}px;height:${h}px">${bars}</div></div>`; }
     labW+=24;
   }
-  labW=Math.round(Math.min(innerWidth<600?220:560,Math.max(240,labW)));
+  labW=Math.round(Math.min(innerWidth<600?300:720,Math.max(240,labW))); { const m=LS.get('labW.'+UI.group); if(m) labW=Math.max(160,Math.min(1200,m)); }
   if(!rows) rows=`<div class="empty" style="position:sticky;left:0;width:min(100%,600px)">Bu aralıkta planlı iş yok${UI.q||UI.flt!=='all'?' (filtre açık)':''}. Önceki/sonraki aralığa geçin.</div>`;
   return `${capBanner()}
   <div class="bar">
@@ -731,7 +747,7 @@ function viewGantt(){
     <span><i style="border:1.5px dashed var(--c-bad)"></i>Eksik bekleme</span><span><i style="background:var(--ot);box-shadow:inset 0 -3px 0 var(--ot-h)"></i>Mesai</span><span><i style="outline:2px solid var(--c-bad);background:var(--panel)"></i>Çakışma</span><span>◆ Sevk</span><span>Satırdaki renk şeridi: aynı proje + model</span>
   </div>
   <div class="gwrap" style="--lab:${labW}px"><div class="gin" style="width:calc(var(--lab) + ${G.W}px)">
-    <div class="ghead"><div class="gcorner"><span>${UI.group==='person'?'Personel':UI.group==='pair'?'Proje · Model':'Cihaz'}</span>${UI.group==='unit'?'<span>Tamamlandı</span>':''}</div><div class="gcols" style="width:${G.W}px">${gHeader(G)}</div></div>
+    <div class="ghead"><div class="gcorner"><i class="glrz" title="Sürükleyerek genişlet · çift tık: yazıya göre otomatik"></i><span>${UI.group==='person'?'Personel':UI.group==='pair'?'Proje · Model':'Cihaz'}</span>${UI.group==='unit'?'<span>Tamamlandı</span>':''}</div><div class="gcols" style="width:${G.W}px">${gHeader(G)}</div></div>
     <div class="gbg" style="left:var(--lab);width:${G.W}px">${gBg(G)}</div>
     ${rows}
   </div></div>
@@ -3251,6 +3267,12 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
     const sync=()=>{ for(const r of Object.values(R)){ if(!r||r.status!=='done'||r.res==='red'||!r.k) continue; const st=r.form==='son'?'SH':r.form==='pak'?'PAK':''; if(!st) continue;
         const key=r.k+'|'+st; if(seen.has(key)) continue; try{ if(window.__tmsProsSet(r.k,st)) seen.add(key); }catch(e){} } };
     R=(await PR.all())||{}; sync(); setInterval(sync,60000); PR.watch(ch=>{ for(const x of ch){ if(x.del) delete R[x.k]; else R[x.k]=x.v; } sync(); }); }catch(e){ console.warn('prosWatch',e); } })();
+  /* Fotoğraf programı açılmasa / çağrı kaybolsa da: Planlama 'fotos' kayıtlarını kendisi okur. Tamamlanan paketleme fotoğrafı → tm.pak (formlar onaylıysa PAK);
+     tamamlanan cihaz fotoğrafı → tm.foto. Kayıt başka bir ekrandan üzerine yazılıp silinirse bir sonraki taramada yeniden işlenir. */
+  (async()=>{ try{ const FS=H.store('fotos'); let F={};
+    const sync=()=>{ for(const r of Object.values(F)){ if(!r||!r.done||!r.id||r.kind==='yag') continue; const f=r.kind==='pak'?'pak':'foto'; const u=unitsAll().find(x=>x.k===r.id); if(!u) continue;
+        const t=tmOf(u), ov=u.ov||{}; const need=!t[f]||(f==='pak'&&ov.prosF&&ov.prosF.PAK&&!(ov.pros||{}).PAK); if(need) try{ window.__tmsTmSet(r.id,f); }catch(e){} } };
+    F=(await FS.all())||{}; sync(); setInterval(sync,60000); FS.watch(ch=>{ for(const x of ch){ if(x.del) delete F[x.k]; else F[x.k]=x.v; } sync(); }); }catch(e){ console.warn('fotoWatch',e); } })();
   window.__tmsTmSet=(k,f)=>{ const u=unitsAll().find(x=>x.k===k); if(!u) return false; const ov=ovOf(k); ov.tm=Object.assign(tmOf({ov}),ov.tm||{}); if(f==='pak'&&ov.prosF&&ov.prosF.PAK&&!(ov.pros||{}).PAK){ ov.pros=Object.assign({},ov.pros,{PAK:Date.now()}); } if(ov.tm[f]&&!(f==='pak'&&ov.pros&&ov.pros.PAK&&ov.prosF&&ov.prosF.PAK)) return true; ov.tm[f]=true; saveOv(k,ov,u.pr+'/'+u.sn+': '+(f==='pak'?'paketleme fotoğrafı':'fotoğraf')+' yüklendi'); return true; };
   window.__tmsSerHtml=u=>{ const [sr,sm]=serOf(u), p=pairOf(u), M=SER[sr];
     return `<label class="fld"><span>Ürün serisi${p.ser?'':' (otomatik)'}</span><select data-pser="${esc(u.k)}" id="cl-ser"><option value="">—</option>${SER_L.map(k=>`<option ${sr===k?'selected':''}>${k}</option>`).join('')}</select></label>
