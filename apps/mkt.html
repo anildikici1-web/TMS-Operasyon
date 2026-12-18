@@ -1311,7 +1311,7 @@ const trl=s=>String(s||'').toLocaleLowerCase('tr');
 function qrSvg(t){const q=window.TMSQR(t,'M'),n=q.getModuleCount(),m=2;let d='';for(let r=0;r<n;r++)for(let c=0;c<n;c++)if(q.isDark(r,c))d+='M'+(c+m)+' '+(r+m)+'h1v1h-1z';return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+(n+2*m)+' '+(n+2*m)+'" shape-rendering="crispEdges" style="display:block;width:100%;height:auto"><rect width="100%" height="100%" fill="#fff"/><path d="'+d+'" fill="#000"/></svg>'}
 let F=[], CAN=false, SEL=null, ASK=null, NEWF=false; const UP={};   // UP[klasör] = [{name,size,done,err}]
 async function api(path,opt){ const r=await fetch('/api/mkdoc/'+path,Object.assign({credentials:'same-origin'},opt||{})); let j={}; try{ j=await r.json(); }catch(e){} if(!r.ok) throw new Error(j.err||('Sunucu hatası '+r.status)); return j; }
-async function load(){ try{ const j=await api('list'); F=j.folders||[]; CAN=!!j.canEdit; }catch(e){ $('L').innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; } $('ro').hidden=CAN; $('nf').hidden=!CAN; if(SEL&&!F.some(f=>f.id===SEL)) SEL=null; render(); }
+async function load(){ try{ let j; try{ j=await api('list'); }catch(e){ await new Promise(r=>setTimeout(r,2000)); j=await api('list'); } F=j.folders||[]; CAN=!!j.canEdit; }catch(e){ $('L').innerHTML='<div class="empty">'+esc(e.message)+'</div>'; return; } $('ro').hidden=CAN; $('nf').hidden=!CAN; if(SEL&&!F.some(f=>f.id===SEL)) SEL=null; render(); }
 function render(){
   const q=trl($('q').value.trim());
   const L=F.filter(f=>!q||trl(f.name).includes(q)).sort((a,b)=>trl(a.name).localeCompare(trl(b.name),'tr',{numeric:true}));
@@ -1331,14 +1331,14 @@ function render(){
     ${files.length?`<table><thead><tr><th>Doküman (${files.length})</th><th>Boyut</th><th>Yükleyen</th><th></th></tr></thead><tbody>${files.map(d=>`<tr><td class="n"><b>${esc(d.name)}</b></td><td class="m">${sz(d.size)}</td><td class="m">${esc(d.by||'')}<br>${esc(dt(d.at))}</td><td class="a"><a class="btn sm" style="text-decoration:none" target="_blank" rel="noopener" href="/api/mkdoc/file?f=${encodeURIComponent(f.id)}&id=${encodeURIComponent(d.id)}">Aç</a> <a class="btn sm" style="text-decoration:none" href="/api/mkdoc/file?f=${encodeURIComponent(f.id)}&id=${encodeURIComponent(d.id)}&dl=1">İndir</a>${CAN?` <button class="btn sm bad" data-del="${esc(d.id)}">Sil</button>`:''}</td></tr>`).join('')}</tbody></table>`:(up.length?'':'<div class="empty">Bu klasörde doküman yok.</div>')}</div>`;
   const dr=$('drop'); if(dr){ dr.onclick=()=>$('fi').click(); dr.ondragover=e=>{e.preventDefault();dr.classList.add('ov');}; dr.ondragleave=()=>dr.classList.remove('ov'); dr.ondrop=e=>{e.preventDefault();dr.classList.remove('ov'); upload(f.id,[...e.dataTransfer.files]);}; }
 }
-/* parça parça yükleme (8 MB): büyük dosyada vekil sunucu sınırına takılmaz */
+/* parça parça yükleme (896 KB): nginx'in 1 MB istek sınırına takılmaz; parça kopar ise 3 kez denenir */
 async function upload(fid,files){
   const L=(UP[fid]=UP[fid]||[]);
   const jobs=files.filter(x=>x&&x.size>=0).map(file=>{ const u={name:file.name,size:file.size,p:0,file}; L.push(u); return u; }); render();
   for(const u of jobs){
     try{
       if(u.size>4*1024**3) throw new Error('4 GB üstü');
-      const CH=8*1024*1024, n=Math.max(1,Math.ceil(u.size/CH)), id=[...crypto.getRandomValues(new Uint8Array(12))].map(b=>b.toString(16).padStart(2,'0')).join('');
+      const CH=896*1024,   /* sunucunun önündeki nginx 1 MB üstü isteği reddediyor (413) */ n=Math.max(1,Math.ceil(u.size/CH)), id=[...crypto.getRandomValues(new Uint8Array(12))].map(b=>b.toString(16).padStart(2,'0')).join('');
       for(let i=0;i<n;i++){ const part=u.file.slice(i*CH,Math.min(u.size,(i+1)*CH));
         const qs=`f=${encodeURIComponent(fid)}&u=${id}&i=${i}&n=${n}&name=${encodeURIComponent(u.name)}&type=${encodeURIComponent(u.file.type||'')}`;
         let ok=false, last=null;

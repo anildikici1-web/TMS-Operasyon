@@ -10,7 +10,7 @@ import os, re, json, time, hmac, hashlib, secrets, threading, html as _h
 from urllib.parse import quote
 
 STORE = 'mkdoc'
-CHUNK_MAX = 16 * 1024 * 1024          # tek parça (istemci 8 MB gönderir)
+CHUNK_MAX = 16 * 1024 * 1024          # tek parça (istemci 896 KB gönderir: nginx 1 MB sınırı)
 FILE_MAX = 4 * 1024 * 1024 * 1024     # tek dosya en çok 4 GB
 UP_LOCK = threading.Lock()
 
@@ -94,7 +94,7 @@ class MkDoc:
             try: i, n = int(q.get('i') or 0), int(q.get('n') or 1)
             except ValueError: return J(400, {'err': 'i'})
             ln = int(h.headers.get('Content-Length') or 0)
-            if ln > CHUNK_MAX or n < 1 or n > FILE_MAX // (1 << 20) or not (0 <= i < n): return J(413, {'err': 'parça çok büyük'})
+            if ln > CHUNK_MAX or n < 1 or n > FILE_MAX // (256 << 10) or not (0 <= i < n): return J(413, {'err': 'parça çok büyük'})
             tmp = os.path.join(self.root, f['id'], uid + '.part')
             with UP_LOCK:
                 if i == 0 and os.path.exists(tmp): os.remove(tmp)
