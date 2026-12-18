@@ -31,7 +31,7 @@ A = ap.parse_args()
 os.makedirs(A.data, exist_ok=True)
 DBF = os.path.join(A.data, 'tms_test.db')
 STORE_RE = re.compile(r'^[A-Za-z0-9_.:-]{1,48}$')
-NOFEED = {'tests', 'chunks', 'files', 'reports', 's5x', 'ik'}   # ik: İnsan Kaynakları (DISC) – gizli; akışa ve yedek JSON'una girmez      # Test Merkezi kendi okur; değişiklik akışına yazılmaz
+NOFEED = {'tests', 'chunks', 'files', 'reports', 's5x', 'ik', 'mkdoc'}   # ik: İnsan Kaynakları (DISC) – gizli; akışa ve yedek JSON'una girmez      # Test Merkezi kendi okur; değişiklik akışına yazılmaz
 MAX_BODY = 64 * 1024 * 1024
 LOCK = threading.Lock()
 
@@ -188,17 +188,21 @@ def backup_loop():
             print('yedek hatası:', e)
         time.sleep(3600)
 threading.Thread(target=backup_loop, daemon=True).start()
+BACKUP_IN = {'mkdoc'}   # akışa girmeyen ama yedeğe giren depolar (Pazarlama › Proje Dokümanları)
 
 def feed(store, k, dele):
     if store not in NOFEED:
         DB.execute('INSERT INTO chg (store,k,del,t) VALUES (?,?,?,?)', (store, k, 1 if dele else 0, time.time()))
 
 sys.path.insert(0, HERE)
+import tms_mkdoc
+MK = None   # aşağıda (FAILS / too_many tanımlandıktan sonra) kurulur
 try:
     import tms_5s
     S5 = tms_5s.Scanner(DB, LOCK, feed, A.s5)
 except Exception as e:
     print('5S tarayıcı başlatılamadı:', e); tms_5s = None; S5 = None
+MK = tms_mkdoc.MkDoc(DB, LOCK, A.data, too_many, FAILS)
 
 LOGIN_HTML = """<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TMS Operasyon Merkezi · Giriş</title><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-180.png"><link rel="icon" type="image/png" href="/favicon.png"><meta name="theme-color" content="#0b2d50">
@@ -386,9 +390,14 @@ class H(BaseHTTPRequestHandler):
             def flush(s): s.f.flush()
         with LOCK:
             kv = {}
-            for st, k, v in DB.execute('SELECT store,k,v FROM kv WHERE store NOT IN (%s)' % ','.join('?' * len(NOFEED)), tuple(NOFEED)):
+            NB = tuple(NOFEED - BACKUP_IN)
+            for st, k, v in DB.execute('SELECT store,k,v FROM kv WHERE store NOT IN (%s)' % ','.join('?' * len(NB)), NB):
                 kv.setdefault(st, {})[k] = scrub_users(json.loads(v)) if (st, k) == ('hub', 'users') else json.loads(v)
             ids = [r[0] for r in DB.execute('SELECT id FROM blob')]
+        docs = []   # Proje Dokümanları: diskteki dosyalar docs/<klasör>/<dosya>
+        for dp, dn, fn in os.walk(MK.root):
+            for x in fn:
+                if not x.endswith('.part'): docs.append(os.path.relpath(os.path.join(dp, x), MK.root).replace(os.sep, '/'))
         self.close_connection = True
         self.send_response(200)
         self.send_header('Content-Type', 'application/zip')
@@ -408,6 +417,10 @@ class H(BaseHTTPRequestHandler):
                     zi = zipfile.ZipInfo('blobs/' + bid); zi.file_size = len(r[1])
                     with z.open(zi, 'w', force_zip64=True) as f: f.write(bytes(r[1]))
                 z.writestr('blobs.json', json.dumps(types))
+                for rel in docs:
+                    fp = os.path.join(MK.root, *rel.split('/'))
+                    try: z.write(fp, 'docs/' + rel)
+                    except OSError: pass
         except (BrokenPipeError, ConnectionResetError): pass
         with LOCK: DB.execute('INSERT INTO log VALUES (?,?,?,?,?)', (time.time(), self.client_address[0], 'backup.zip', '*', str(len(ids)))); DB.commit()
     def restore_zip(self):
@@ -432,7 +445,7 @@ class H(BaseHTTPRequestHandler):
                 nk = nb = 0
                 with LOCK:
                     for st, m in kv.items():
-                        if not STORE_RE.match(st) or st in NOFEED or st == 'srvcfg': continue
+                        if not STORE_RE.match(st) or (st in NOFEED and st not in BACKUP_IN) or st == 'srvcfg': continue
                         for k, v in m.items():
                             if (st, k) == ('hub', 'users'): v = merge_users(v, users_doc())
                             DB.execute('INSERT OR REPLACE INTO kv (store,k,v,t) VALUES (?,?,?,?)', (st, k, json.dumps(v, ensure_ascii=False), time.time())); feed(st, k, False); nk += 1
@@ -443,6 +456,14 @@ class H(BaseHTTPRequestHandler):
                         if DB.execute('SELECT 1 FROM blob WHERE id=?', (bid,)).fetchone(): continue
                     data = z.read('blobs/' + bid)
                     with LOCK: DB.execute('INSERT OR IGNORE INTO blob VALUES (?,?,?,?)', (bid, typ, sqlite3.Binary(data), time.time())); DB.commit(); nb += 1
+                for zi in z.infolist():   # Proje Dokümanları dosyaları
+                    m = re.match(r'^docs/([a-f0-9]{8,40})/([a-f0-9]{8,40})$', zi.filename)
+                    if not m: continue
+                    out = os.path.join(MK.root, m.group(1), m.group(2))
+                    if os.path.exists(out): continue
+                    os.makedirs(os.path.dirname(out), exist_ok=True)
+                    with z.open(zi) as src, open(out + '.part', 'wb') as dst: shutil.copyfileobj(src, dst, 1 << 20)
+                    os.replace(out + '.part', out); nb += 1
                 with LOCK: DB.execute('INSERT INTO log VALUES (?,?,?,?,?)', (time.time(), self.client_address[0], 'restore.zip', '*', '%d kayıt, %d dosya' % (nk, nb))); DB.commit()
             return self.send(200, json.dumps({'ok': True, 'kv': nk, 'blobs': nb}))
         finally:
@@ -497,6 +518,17 @@ class H(BaseHTTPRequestHandler):
             n = push_to(to, None, j.get('title') or 'TMS', j.get('body') or '', j.get('url') or '/', j.get('tag') or '', skip=None if j.get('self') else k)
             return self.send(200, json.dumps({'ok': True, 'n': n}))
         return self.send(404, '{"err":"yok"}')
+    def mk_ok(self, write=False):
+        """Pazarlama › Proje Dokümanları: yöneticiler ve kartına 'Proje Dokümanları' yetkisi verilmiş kişiler"""
+        w = self.who()
+        if not w or w['uid'] == 'guest': return False
+        if w['role'] == 'admin': return True
+        if write and w['role'] not in ('admin', 'tester'): return False
+        with LOCK: d = users_doc() or {}
+        pe = next((x for x in (d.get('people') or []) if isinstance(x, dict) and x.get('id') == w['uid']), None)
+        if not pe: return False
+        po = next((x for x in ((d.get('org') or {}).get('pos') or []) if isinstance(x, dict) and x.get('id') == pe.get('pos')), None)
+        return bool(po and (po.get('tabs') or {}).get('mkdoc') in (('e', 'm') if write else ('e', 'v', 'm')))
     def ik_ok(self, write=False):
         """İnsan Kaynakları deposu: yöneticiler ve şemada kartına 'İnsan Kaynakları' yetkisi verilmiş kişiler"""
         w = self.who()
@@ -565,7 +597,7 @@ class H(BaseHTTPRequestHandler):
             DB.execute('INSERT INTO log VALUES (?,?,?,?,?)', (time.time(), self.ip(), 'aday', 'ik', pid)); DB.commit()
         push_to(tag='ik', title='İnsan Kaynakları', body='Yeni DISC testi dolduruldu', url='/', ntag='ik-aday')   # isim yazılmaz: kilit ekranında görünür
         return self.send(200, '{"ok":true}')
-    def okstore(self, p): return len(p) >= 3 and p[:2] == ['api', 'kv'] and STORE_RE.match(p[2]) and p[2] != 'srvcfg'   # srvcfg: yalnız sunucu ayarı, genel depodan okunmaz/yazılmaz
+    def okstore(self, p): return len(p) >= 3 and p[:2] == ['api', 'kv'] and STORE_RE.match(p[2]) and p[2] not in ('srvcfg', 'mkdoc')   # mkdoc: yalnız /api/mkdoc uçlarından (yetkili)   # srvcfg: yalnız sunucu ayarı, genel depodan okunmaz/yazılmaz
 
     def do_GET(self):
         u, p, q = self.route()
@@ -637,7 +669,7 @@ self.addEventListener('push',e=>{e.waitUntil((async()=>{let L=[];try{const s=awa
 if(!L||!L.length)L=[{title:'TMS Operasyon Merkezi',body:'Yeni bildiriminiz var',url:'/'}];
 for(const m of L)await self.registration.showNotification(m.title||'TMS',{body:m.body||'',tag:m.tag||undefined,icon:'/icon-192.png',badge:'/icon-192.png',data:{url:m.url||'/'}});})());});
 self.addEventListener('notificationclick',e=>{e.notification.close();const u=(e.notification.data&&e.notification.data.url)||'/';e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(L=>{for(const c of L){if('focus' in c)return c.focus();}return self.clients.openWindow(u);}));});""", 'text/javascript; charset=utf-8')
-        if p == ['api', 'ping']: return self.send(200, json.dumps({'app': 'tms-tim', 'ver': 2, 'name': 'TMS Kalite Merkezi', 'build': 5, 'feat': ['pkrem', 'bkzip', 'blobpart2', 'dirs', 'topdf', 'auth', 'disk', 'version', 'sw']}))
+        if p == ['api', 'ping']: return self.send(200, json.dumps({'app': 'tms-tim', 'ver': 2, 'name': 'TMS Kalite Merkezi', 'build': 5, 'feat': ['mkdoc', 'pkrem', 'bkzip', 'blobpart2', 'dirs', 'topdf', 'auth', 'disk', 'version', 'sw']}))
         if p == ['api', 'me']:
             w = self.who(); return self.send(200, json.dumps(w, ensure_ascii=False)) if w else self.deny(401)
         if p and p[0] == 'q' and len(p) in (2, 3, 4):   # ürün üstündeki QR etiketi: şifresiz, yalnız görüntüleme; anahtar tahmin edilemez, yalnız o cihazın dosyası
@@ -675,8 +707,10 @@ self.addEventListener('notificationclick',e=>{e.notification.close();const u=(e.
                     '<div class="c"><a class="b big" href="/q/' + p[1] + '/dosya">Kalite dosyası (özet + punch\'lar) PDF</a><div class="m" style="margin-top:8px;text-align:center">Güncelleme: ' + E(dt(j.get('at'))) + ' · Yalnız görüntüleme</div></div></main></body></html>')
             return self.send(200, page, 'text/html; charset=utf-8')
         if p and p[0] == 'aday': return self.aday(p)
+        if p and p[0] == 'p' and len(p) >= 2: return MK.portal(self, p, 'GET')   # müşteri: proje dokümanları (QR)
         if p and p[0] in ('api', '_blob') and self.gate(admin=(p in (['api', 'dump'], ['api', 'backup.zip']))): return
         if p == ['api', 'backup.zip']: return self.backup_zip()
+        if p[:2] == ['api', 'mkdoc']: return MK.api(self, p, q, 'GET', self.mk_ok)
         if p == ['api', 'iknew']:   # İK bildirimi: QR'dan testi tamamlayan, henüz açılmamış adaylar (yalnız ad)
             if not self.ik_ok(): return self.send(200, '[]')
             with LOCK: rows = DB.execute("SELECT v FROM kv WHERE store='ik' AND k LIKE 'p:%'").fetchall()
@@ -770,6 +804,8 @@ self.addEventListener('notificationclick',e=>{e.notification.close();const u=(e.
         u, p, q = self.route()
         if p == ['api', 'login']: return self.login()
         if p and p[0] == 'aday' and len(p) == 2: return self.aday(p, post=True)
+        if p and p[0] == 'p' and len(p) == 3 and p[2] == 'login': return MK.portal(self, p, 'POST')
+        if p[:2] == ['api', 'mkdoc']: return self.gate() or MK.api(self, p, q, 'POST', self.mk_ok)
         if p[:2] == ['api', 'push']: return self.push_api(p[2] if len(p) > 2 else '')
         if p == ['api', 'logout']:
             tok = self.token()
@@ -916,6 +952,7 @@ self.addEventListener('notificationclick',e=>{e.notification.close();const u=(e.
                 else: DB.execute('DELETE FROM err')
                 DB.commit()
             return self.send(200, '{"ok":true}')
+        if p[:2] == ['api', 'mkdoc']: return self.gate() or MK.api(self, p, q, 'DELETE', self.mk_ok)
         if self.gate(write=True): return
         if p[:2] == ['api', 'blob'] and len(p) == 3:
             with LOCK: DB.execute('DELETE FROM blob WHERE id=?', (p[2],)); DB.commit()
