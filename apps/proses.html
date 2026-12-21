@@ -1935,6 +1935,11 @@ async function xlsxPage(w, z, sheet) {
         pg.drawImage(img, { x: PX(x0), y: PY(y1), width: (x1 - x0) * sc, height: (y1 - y0) * sc }); } } } catch (e) { console.warn('xlsx resim', e); }
   return pg; }
 
+/* FG-O-09.29 Excel'i ayrı indirilir (rapordaki ilk sayfanın aynısı; dil formdaki TR / EN) */
+async function exp29(r, btn) { const old = btn.textContent; btn.disabled = true;
+  try { const tr = LANG !== 'en', f = FM.vak, z = await fill29(r, tr ? 'tr' : 'en'), out = await z.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const nm = `${f.code} ${r.pr} ${r.mo} ${r.sn} ${tr ? f.tr : f.en}.xlsx`.replace(/[\\/:*?"<>|]/g, '_'); if (HUB && HUB.saveBlob) HUB.saveBlob(nm, out); toast(L('Excel indirildi: ', 'Excel downloaded: ') + nm); }
+  catch (e) { console.error(e); toast(L('Excel oluşturulamadı: ', 'Excel failed: ') + e.message); } finally { btn.disabled = false; btn.textContent = old; } }
 /* tek form raporu (FG-O-09.29): en başta doldurulmuş Excel formu (aynı biçim), sonra eklenen bütün PDF'ler başlıklarıyla alt alta; dil: formdaki TR / EN */
 async function recPdf(r, btn) { if (!window.PDFW || !window.PDFLib) { toast('PDF kütüphanesi yüklenemedi.'); return; }
   const old = btn.textContent; btn.disabled = true; btn.textContent = L('Rapor hazırlanıyor…', 'Preparing report…');
@@ -2005,7 +2010,7 @@ function viewForm() {
   const its = itemsFor(f, r);
   let h = `<div class="bar" style="margin-top:0"><button type="button" class="sm" data-act="back">${OV ? '✕ ' + L('Kapat', 'Close') : '← ' + L('Geri', 'Back')}</button><span class="sp"></span>
     <div class="seg"><button type="button" class="sm ${LANG === 'tr' ? 'on na' : ''}" data-lang="tr">TR</button><button type="button" class="sm ${LANG === 'en' ? 'on na' : ''}" data-lang="en">EN</button></div>
-    ${f.id === 'vak' ? `<button type="button" class="sm pri" data-act="rpdf">📄 ${L('Rapor (PDF)', 'Report (PDF)')}</button>` : TPL[f.code] ? '<button type="button" class="sm" data-act="xlsx">Excel</button>' : ''}${!ro ? `<button type="button" class="sm" data-act="prop">＋ ${L('Soru öner', 'Suggest question')}</button>` : ''}${done && isAdm() ? '<button type="button" class="sm" data-act="reopen">Yeniden aç</button>' : ''}${isAdm() ? '<button type="button" class="sm" data-act="del">Sil</button>' : ''}</div>
+    ${f.id === 'vak' ? `<button type="button" class="sm" data-act="x29">📊 Excel</button><button type="button" class="sm pri" data-act="rpdf">📄 ${L('Rapor (PDF)', 'Report (PDF)')}</button>` : TPL[f.code] ? '<button type="button" class="sm" data-act="xlsx">Excel</button>' : ''}${!ro ? `<button type="button" class="sm" data-act="prop">＋ ${L('Soru öner', 'Suggest question')}</button>` : ''}${done && isAdm() ? '<button type="button" class="sm" data-act="reopen">Yeniden aç</button>' : ''}${isAdm() ? '<button type="button" class="sm" data-act="del">Sil</button>' : ''}</div>
     <h1>${esc(L(f.tr, f.en))}</h1><div class="sub">${f.code} · ${esc(L(UT[r.ut || 'dis'][0], UT[r.ut || 'dis'][1]))}</div>
     <div class="card hdr"><div><span>${L('Proje no', 'Project no')}</span><b>${esc(r.pr)}</b></div><div><span>${L('Cihaz modeli', 'Device model')}</span><b>${esc(r.mo)}</b>${(r.atex ?? atexOf(r.mo).atex) ? ` <span class="pill acc">ATEX${(r.zone || atexOf(r.mo).zone) ? ' · Zone ' + esc(r.zone || atexOf(r.mo).zone) : ''}</span>` : ''}</div><div><span>${L('Seri no', 'Serial no')}</span><b>${esc(r.sn)}</b></div>
     <div><span>${L('Ünite', 'Unit')}</span><b>${esc(L(UT[r.ut || 'dis'][0], UT[r.ut || 'dis'][1]))}</b></div><div><span>${L('Kontrol tarihi', 'Control date')}</span><b>${dTR(r.start)}</b></div>
@@ -2211,6 +2216,7 @@ document.addEventListener('click', async e => { const im = e.target.closest && e
   if (act === 'back') { if (OV) return ovClose(); CUR = null; render(); return; }
   if (act === 'xlsx') return exportX(r);
   if (act === 'rpdf') return recPdf(r, t);
+  if (act === 'x29') return exp29(r, t);
   if (act === 'prop') return propose(r);
   if (act === 'reopen' && isAdm()) { r.status = 'open'; r.end = null; r.reopened = (r.reopened || 0) + 1; saveRec(r); render(); return; }
   if (act === 'del' && isAdm()) { if (t.dataset.sure !== '1') { t.dataset.sure = '1'; t.textContent = 'Emin misiniz?'; return; } delete R[r.id]; if (ST) ST.del('r:' + r.id); CUR = null; render(); toast('Form silindi (açılan punch\'lar duruyor).'); return; }
