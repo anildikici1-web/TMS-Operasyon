@@ -2521,7 +2521,7 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
       catch(x){ b.disabled=false; b.textContent='Tekrar dene'; toast('Kaydedilemedi: '+x.message); } }); }
   document.addEventListener('click',e=>{ const t=e.target.closest&&e.target.closest('[data-pkxl],[data-pkxlp],[data-pkclr],[data-pmclose],[data-pmafter]'); if(!t) return;
     if(t.dataset.pkxl) pkExcel(t.dataset.pkxl); else if(t.dataset.pkxlp) pkExcel('pr',t.dataset.pkxlp);
-    else if(t.dataset.pkclr){ Object.assign(UI.__pk,{qp:'',qm:'',qs:'',qn:'',src:'',stg:'',dep:''}); render(); }
+    else if(t.dataset.pkclr){ Object.assign(UI.__pk,{qp:'',qm:'',qs:'',qn:'',src:'',stg:'',dep:'',pf:'',by:'',tm:''}); render(); }
     else if(t.dataset.pmclose) pkDialog(t.dataset.pmclose,'close'); else if(t.dataset.pmafter) pkDialog(t.dataset.pmafter,'after'); });
 
   /* ---- yeni punch (telefon + masaüstü tek ekran): proje → cihaz → tür → birim → açıklama → fotoğraf ---- */
@@ -2650,7 +2650,11 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
   window.__PFORMN=PFORMN;
   const pkKey=x=>x.src+':'+x.id;
   const pkAll=()=>punchRows().filter(x=>x.src!=='plan');
-  const pkFiltered=(all,F,U)=>all.filter(x=>(!F.src||x.src===F.src)&&(!F.stg||x.stg===F.stg)&&(!F.pf||x.pf===F.pf)&&(!F.by||x.by===F.by)&&(!F.dep||pkDepHas(x,F.dep))&&pkMatch(x,F,U));
+  const pkFiltered=(all,F,U)=>all.filter(x=>(!F.src||x.src===F.src)&&(!F.stg||x.stg===F.stg)&&(!F.pf||x.pf===F.pf)&&(!F.by||x.by===F.by)&&(!F.dep||pkDepHas(x,F.dep))&&pkTmOk(x,F.tm)&&pkMatch(x,F,U));
+  /* termin filtresi: Proje özetindeki 'Termini geçen / Termin yok' ile aynı hesap */
+  function pkTmOk(x,tm){ if(!tm) return true; const D=pkDues(x), t0=new Date(new Date().toDateString()).getTime();
+    if(tm==='nod') return !D.length; if(!D.length) return false; const mn=Math.min(...D);
+    if(tm==='late') return pkNotDone(x)&&mn<t0; if(tm==='soon') return mn>=t0&&mn<t0+7*864e5; if(tm==='ok') return mn>=t0; return true; }
   /* en son girilen (kapananlarda en son kapatılan) en önde */
   const pkTs=x=>(UI.__pk&&UI.__pk.st==='closed'?(x.cat2||x.at):x.at)||0;
   const pkSort=L=>L.sort((a,b)=>pkTs(b)-pkTs(a)||String(b.no).localeCompare(String(a.no),'tr',{numeric:true}));
@@ -2685,7 +2689,7 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
       return `<section class="pkgrp"><div class="pkgh"><label class="pkchk" title="Projenin listelenen punch'larını seç"><input type="checkbox" data-pkselg="${esc(g)}" ${all?'checked':''} aria-label="Grubu seç"></label><div class="pkgt"><b>${esc(pr)}</b> · ${list[0].mo?esc(list[0].mo):'<i>Bütün proje</i>'}${u&&u.mu?`<div class="tiny mute">${esc(u.mu)}</div>`:''}${F.st==='all'?pkDepSum(list):''}</div>${apMe().admin?`<button type="button" class="btn sm${apOn(pr)?' primary':''}" data-apcfg="${esc(pr)}" title="Kapanan punch'lar önce kalite, sonra tasarım onayından geçer">Çift onay: ${apOn(pr)?'açık':'kapalı'}</button>`:apOn(pr)?'<span class="pill p-mute">Çift onay</span>':''}${F.st==='all'?(()=>{ const o=list.filter(x=>x.open).length; return `<span class="pill p-warn" title="Açık">Açık ${o}</span><span class="pill p-ok" title="Kapalı">Kapalı ${list.length-o}</span>`; })():`<span class="pill ${F.st==='closed'?'p-ok':'p-warn'}">${list.length}</span>`}</div>
         <div class="pktw"><table class="pktb"><thead><tr><th></th><th>No</th><th>Punch</th><th>Seri no</th><th>Sorumlu birim</th><th>Termin</th><th>Durum</th><th>Görseller</th><th></th></tr></thead><tbody>${list.map(x=>pkRow(x)).join('')}</tbody></table></div></section>`; }).join('');
     const nSel=Object.keys(UI.__pkSel).length;
-    return `<div class="pkcount tiny mute">${L.length} punch listeleniyor${base.length!==L.length?'':''}</div>${grp||`<div class="empty">${F.st==='closed'?'Kapanan punch yok.':F.st==='all'?'Punch yok.':'Açık punch yok.'}${F.qp||F.qm||F.qs||F.src||F.stg||F.dep?' Filtreleri temizleyip tekrar bakın.':''}</div>`}
+    return `<div class="pkcount tiny mute">${L.length} punch listeleniyor${base.length!==L.length?'':''}</div>${grp||`<div class="empty">${F.st==='closed'?'Kapanan punch yok.':F.st==='all'?'Punch yok.':'Açık punch yok.'}${F.qp||F.qm||F.qs||F.src||F.stg||F.dep||F.tm?' Filtreleri temizleyip tekrar bakın.':''}</div>`}
       ${nSel?`<div class="pksbar"><b>${nSel} seçili</b><button class="btn sm primary" data-pkxl="sel">Excel indir</button><button class="btn sm" data-pkselclr="1">Seçimi temizle</button></div>`:''}`; }
 
   /* ===== sade tablo: satırda yalnız "Tamamlandı" + "Düzenle"; diğer bütün işlemler Düzenle penceresinde (eski kartın tamamı) ===== */
@@ -2806,10 +2810,10 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
     const all=pkAll(), U=unitsAll(), base=pkFiltered(all,F,U), nO=base.filter(x=>x.open).length;
     const deps=[...new Set(all.flatMap(x=>String(x.dep||'').split(', ')).map(depN).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'tr'));
     const sel=(k,opts,lab)=>`<select data-pkf="${k}" aria-label="${lab}"><option value="">${lab}: tümü</option>${opts.map(([v,n])=>`<option value="${esc(v)}" ${F[k]===v?'selected':''}>${esc(n)}</option>`).join('')}</select>`;
-    const SR=Object.entries(SRCN).filter(([k])=>k!=='plan'), anyF=F.qp||F.qm||F.qs||F.qn||F.src||F.stg||F.dep;
+    const SR=Object.entries(SRCN).filter(([k])=>k!=='plan'), anyF=F.qp||F.qm||F.qs||F.qn||F.src||F.stg||F.dep||F.pf||F.by||F.tm;
     return `<div class="pkpage"><div class="pktabs" role="tablist" style="grid-template-columns:repeat(${(apAny()?5:4)+(pkR('open')?1:0)},1fr)"><button type="button" role="tab" data-pkst="open" aria-selected="${F.st==='open'}" class="${F.st==='open'?'on':''}">Açık <span>${nO}</span></button><button type="button" role="tab" data-pkst="red" aria-selected="${F.st==='red'}" class="${F.st==='red'?'on':''}" style="${F.st==='red'?'':'color:#b42318'}">Red verilen / geri açılan <span>${base.filter(pkReo).length}</span></button>${apAny()?`<button type="button" role="tab" data-pkst="wait" aria-selected="${F.st==='wait'}" class="${F.st==='wait'?'on':''}">Onay bekleyen <span>${base.filter(x=>x.apw).length}</span></button>`:''}<button type="button" role="tab" data-pkst="closed" aria-selected="${F.st==='closed'}" class="${F.st==='closed'?'on':''}">Kapanan <span>${base.filter(x=>pkStOk(x,'closed')).length}</span></button><button type="button" role="tab" data-pkst="all" aria-selected="${F.st==='all'}" class="${F.st==='all'?'on':''}">Tümü <span>${base.length}</span></button>${pkR('open')?`<button type="button" role="tab" data-pkst="new" aria-selected="${F.st==='new'}" class="${F.st==='new'?'on':''}">＋ Yeni punch</button>`:''}</div>
       ${F.st==='new'?pkNewHtml():`<div class="pkfil"><div class="pkq"><input type="search" data-pkq="qp" id="pkq-qp" placeholder="Proje no / müşteri" value="${esc(F.qp)}" autocomplete="off"><input type="search" data-pkq="qm" id="pkq-qm" placeholder="Cihaz modeli" value="${esc(F.qm)}" autocomplete="off"><input type="search" data-pkq="qs" id="pkq-qs" placeholder="Seri no" value="${esc(F.qs)}" autocomplete="off"><input type="search" data-pkq="qn" id="pkq-qn" placeholder="Punch no / metin" value="${esc(F.qn||'')}" autocomplete="off"></div>
-        <div class="pksel3">${sel('src',SR,'Kaynak')}${sel('pf',[...new Set(pkAll().map(x=>x.pf).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'tr')).map(v=>[v,v]),'Proses formu')}${sel('by',[...new Set(pkAll().map(x=>x.by).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'tr')).map(v=>[v,v]),'Punch oluşturan')}${sel('dep',deps.map(d=>[d,d]),'Birim')}</div>
+        <div class="pksel3">${sel('src',SR,'Kaynak')}${sel('pf',[...new Set(pkAll().map(x=>x.pf).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'tr')).map(v=>[v,v]),'Proses formu')}${sel('by',[...new Set(pkAll().map(x=>x.by).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'tr')).map(v=>[v,v]),'Punch oluşturan')}${sel('dep',deps.map(d=>[d,d]),'Birim')}${sel('tm',[['late','Termini geçen'],['soon','7 gün içinde dolacak'],['ok','Termini gelmemiş'],['nod','Termin yok']],'Termin')}</div>
         <div class="pkact"><button class="btn sm primary" data-pkxl="list">Excel indir</button><span class="pkseg2" role="group" aria-label="Excel dili"><button type="button" data-pkxlang="tr" class="${(F.xlang||'en')==='tr'?'on':''}">Türkçe</button><button type="button" data-pkxlang="en" class="${(F.xlang||'en')==='en'?'on':''}">English</button></span><button class="btn sm" data-pkselall="1">Listelenenlerin hepsini seç</button>${anyF?'<button class="btn sm" data-pkclr="1">Filtreleri temizle</button>':''}</div>${pkSubBar(F,base)}</div>
         <div id="pksum">${pkSumHtml()}</div><div id="pklist">${pkListHtml()}</div>`}</div>`; };
   /* arama: yalnız liste yenilenir (kutular yeniden çizilmez → telefonda klavye kapanmaz) */
@@ -3217,7 +3221,7 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
     .pktabs{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
     .pktabs button{border:0;background:transparent;padding:10px 6px;font:inherit;font-weight:600;cursor:pointer;color:inherit}.pktabs button+button{border-left:1px solid var(--line)}
     .pktabs button.on{background:var(--accent);color:#fff}.pkseg2{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;vertical-align:middle}.pkseg2 button{border:0;background:var(--panel);padding:4px 10px;font:inherit;font-size:12px;cursor:pointer;color:inherit}.pkseg2 button.on{background:var(--ink);color:var(--panel);font-weight:700}.pkstb{display:inline-block;font-size:11px;font-weight:700;border-radius:10px;padding:1px 8px;margin-left:6px}.pkstb.o{background:#fde8d7;color:#8a3b0a}.pkstb.c{background:#dff4e6;color:#0d5a2c}.pktabs span{font-weight:400;opacity:.85;margin-left:4px}
-    .pkfil{display:flex;flex-direction:column;gap:6px}.pkq{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.pksel3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+    .pkfil{display:flex;flex-direction:column;gap:6px}.pkq{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.pksel3{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
     .pkq input,.pksel3 select{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg,#fff);color:inherit}
     .pkact{display:flex;flex-wrap:wrap;gap:6px}
     .pkgrp{border:1px solid var(--line);border-radius:10px;background:var(--bg,#fff);margin-bottom:10px;overflow:hidden}
