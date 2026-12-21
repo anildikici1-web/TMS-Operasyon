@@ -245,6 +245,15 @@ async function shrink(blob, max) {
 
 /* ---------------- otomatik atama ---------------- */
 function mapName(n, z) { CFG.amap = Object.assign({}, CFG.amap, { [norm(n)]: z }); saveCfg(); const L = Object.values(A).filter(x => norm(srcName(x)) === norm(n)); autoAssign(L); toast('“' + (n || '—') + '” → ' + (z === '-' ? 'alınmayacak' : z + ' (' + L.length + ' aksiyon)')); if ((CFG.unkDirs || []).includes(n)) { CFG.unkDirs = CFG.unkDirs.filter(x => x !== n); saveCfg(); if (z !== '-') dirScan(true); } render(); }
+/** aksiyonun alanını değiştirir (a.z). Atanan kişi eski alanın sorumlusuysa yeni alanın sorumlusuna geçer; başka birine elle atandıysa kişi kalır. */
+function moveZ(list, z) { let n = 0; const re = [];
+  for (const a of list) { const old = grp(a); if (old === z) continue;
+    const wasOwner = a.assignee && orgPeople().some(p => p.id === a.assignee && (p.s5 || []).some(x => norm(x) === norm(old)));
+    a.z = z; a.log = (a.log || []).concat([{ at: Date.now(), t: 'Alan değişti: ' + (old || '—') + ' → ' + z + ' (' + ME().name + ')' }]);
+    if (wasOwner && a.status !== 'closed') { a.assignee = ''; re.push(a); }
+    save(a); n++; }
+  if (re.length) autoAssign(re);
+  toast(n ? n + ' aksiyon “' + z + '” alanına taşındı.' : 'Seçilen aksiyonlar zaten bu alanda.'); render(); }
 function autoAssign(list) {
   const P = people(), open = {}; for (const a of Object.values(A)) if (a.status === 'open' && a.assignee) open[a.assignee] = (open[a.assignee] || 0) + 1;
   let n = 0;
@@ -411,7 +420,7 @@ function row(a) {
   const P = people(), open = OPEN === a.id;
   let h = `<tr class="r ${open ? 'on' : ''} ${isLate(a) ? 'late' : ''}" data-row="${esc(a.id)}"><td class="c"><input type="checkbox" data-f="sel" data-id="${esc(a.id)}" ${SEL.has(a.id) ? 'checked' : ''} aria-label="Seç"></td>
     <td class="ph2">${th1(a.before)}${th1(a.after, 'aft')}</td>
-    <td class="dsc"><b>${esc(a.desc)}</b><div class="sub">${a.src === 'manual' ? '<span class="pill" style="background:#e0e7ff;color:#1e3a8a;margin-right:4px">Birim içi</span>' : '<span class="pill" style="background:#fef3c7;color:#92400e;margin-right:4px">Denetim</span>'}${grp(a) ? esc(grp(a)) : (isAdm() ? `<select data-f="z" data-id="${esc(a.id)}" style="font-size:12px"><option value="">Alan seçin (${esc(a.area || '—')})</option>${AREAS3.map(z => `<option>${esc(z)}</option>`).join('')}</select>` : esc(a.area))}${a.owner ? ' · sorumlu ' + esc(a.owner) : ''}</div></td>
+    <td class="dsc"><b>${esc(a.desc)}</b><div class="sub">${a.src === 'manual' ? '<span class="pill" style="background:#e0e7ff;color:#1e3a8a;margin-right:4px">Birim içi</span>' : '<span class="pill" style="background:#fef3c7;color:#92400e;margin-right:4px">Denetim</span>'}${isAdm() ? `<select data-f="z" data-id="${esc(a.id)}" title="Alanı değiştir" style="font-size:12px;max-width:190px">${grp(a) ? '' : `<option value="">Alan seçin (${esc(a.area || '—')})</option>`}${AREAS3.map(z => `<option ${grp(a) === z ? 'selected' : ''}>${esc(z)}</option>`).join('')}</select>` : grp(a) ? esc(grp(a)) : esc(a.area)}${a.owner ? ' · sorumlu ' + esc(a.owner) : ''}</div></td>
     <td class="nw">${fTR(a.audit)}</td><td class="nw">${monthName(a.audit)}</td><td class="nw ${isLate(a) ? 'lt' : ''}">${fTR(a.due)}</td>
     <td>${isAdm() ? `<select data-f="asg" data-id="${esc(a.id)}"><option value="">—</option>${orgPeople().concat(P.filter(p => p.id === a.assignee && !orgPeople().includes(p))).map(p => `<option value="${esc(p.id)}" ${a.assignee === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>` : esc(pName(a.assignee) || '—')}</td>
     <td>${stPill(a)}</td></tr>`;
@@ -458,7 +467,7 @@ function viewMain() {
       ${F.month || F.from || F.to || F.aud || F.who || F.q || F.mine || F.ph ? '<button type="button" class="sm" data-f="fclr">Filtreleri temizle</button>' : ''}</div>`;
   const sel = [...SEL].filter(id => A[id]);
   h += `<div class="bulk ${sel.length ? 'on' : ''}"><b>${sel.length} seçili</b><button type="button" class="sm pri" data-f="pptN" ${sel.length ? '' : 'disabled'}>PowerPoint oluştur</button><button type="button" class="sm pri" data-f="mailN" ${sel.length ? '' : 'disabled'}>✉ E-posta gönder</button>
-    ${isAdm() ? `<select data-f="asgN" ${sel.length ? '' : 'disabled'}><option value="">Personele ata…</option>${people().map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select><button type="button" class="sm" data-f="closeN" ${sel.length ? '' : 'disabled'}>Onayla ve kapat</button>` : ''}<button type="button" class="sm" data-f="selNone" ${sel.length ? '' : 'disabled'}>Seçimi temizle</button></div>`;
+    ${isAdm() ? `<select data-f="asgN" ${sel.length ? '' : 'disabled'}><option value="">Personele ata…</option>${people().map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select><select data-f="zN" ${sel.length ? '' : 'disabled'}><option value="">Alana taşı…</option>${AREAS3.map(z => `<option>${esc(z)}</option>`).join('')}</select><button type="button" class="sm" data-f="closeN" ${sel.length ? '' : 'disabled'}>Onayla ve kapat</button>` : ''}<button type="button" class="sm" data-f="selNone" ${sel.length ? '' : 'disabled'}>Seçimi temizle</button></div>`;
   h += L.length ? `<div class="tw"><table class="lst"><thead><tr><th class="c"><input type="checkbox" data-f="selAll" ${L.length && L.every(a => SEL.has(a.id)) ? 'checked' : ''} aria-label="Hepsini seç"></th><th>Önce · Sonra</th><th>Aksiyon</th><th>Denetim</th><th>Ay</th><th>Planlanan</th><th>Personel</th><th>Durum</th></tr></thead><tbody>${L.slice(0, LIM).map(row).join('')}</tbody></table></div>${L.length > LIM ? `<div class="bar"><button type="button" class="sm" data-f="more">${L.length - LIM} aksiyon daha</button></div>` : ''}`
     : `<div class="empty">${all.length ? 'Seçili filtrelere uyan aksiyon yok. <button type="button" class="sm" data-f="fclr">Filtreleri temizle</button>' : 'Henüz aksiyon yok. Ayarlar › 5S bölümünde 5S klasörünü girin (sunucu tarar) ya da <b>Klasörden içe aktar</b> ile 18_5S klasörünü seçin.'}</div>`;
   return h;
@@ -688,7 +697,8 @@ document.addEventListener('change', e => { const t = e.target, d = t.dataset;
   if (d.f === 'selAll') { const L = filtered().slice(0, LIM); L.forEach(x => t.checked ? SEL.add(x.id) : SEL.delete(x.id)); render(); return; }
   if (d.f === 'asg' && a) { a.assignee = t.value; a.asgBy = ME().id; a.log = (a.log || []).concat([{ at: Date.now(), t: 'Atandı: ' + (pName(t.value) || '—') + ' (' + ME().name + ')' }]); save(a); render(); toast('Aksiyon ' + (pName(t.value) || 'kimseye') + ' atandı.'); }
   if (d.f === 'asgN' && t.value) { const n = pName(t.value); for (const id of SEL) { const x = A[id]; if (!x) continue; x.assignee = t.value; x.log = (x.log || []).concat([{ at: Date.now(), t: 'Atandı: ' + n + ' (' + ME().name + ')' }]); save(x); } toast(SEL.size + ' aksiyon ' + n + ' kişisine atandı.'); SEL.clear(); render(); }
-  if (d.f === 'z' && a && t.value) { mapName(srcName(a), t.value); return; }
+  if (d.f === 'z' && a && t.value) { if (grp(a)) { moveZ([a], t.value); return; } mapName(srcName(a), t.value); return; }
+  if (d.f === 'zN' && t.value) { const L = [...SEL].map(id => A[id]).filter(Boolean); moveZ(L, t.value); return; }
   if (d.f === 'zn' && t.value) { mapName(d.k, t.value); return; }
   if (d.f === 'due' && a) { a.due = t.value; save(a); render(); }
   if (d.f === 'note' && a) { a.note = t.value; save(a); }
