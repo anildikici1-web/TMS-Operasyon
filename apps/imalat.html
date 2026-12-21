@@ -2593,25 +2593,29 @@ function askPlate(project, g, parts){ return new Promise(res=>{
     <p class="hint"><b>${esc(grpLabel(g))}</b> · ${parts.length} parça${net?` · parçaların ağırlığı ${kgFmt(net)} kg`:""}. Ham madde tüketimi girilmeden parça ABKANT'a geçmez.</p>
     ${rw?`<p class="err" style="margin:6px 0">↻ Yeniden üretilen parça: kullanılan <b>yeni plakayı</b> girin (hurda maliyeti için zorunlu).</p>`:""}
     <div class="qreasons">
-      <label><input type="radio" name="pk" value="new"${pl.length?"":" checked"}> <span><b>Yeni plaka gir</b>
+      <label><input type="checkbox" name="pk" value="new"${pl.length?"":" checked"}> <span><b>Yeni plaka gir</b>
         <span class="padd" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px"><span class="pcombo"><input type="text" id="apW" placeholder="örn. 3000x1500" style="width:150px" aria-label="Plaka ölçüsü (mm)" autocomplete="off">${pszHtml()}</span><span>mm</span>
         <input type="number" id="apN" value="1" min="1" step="1" style="width:64px" aria-label="Plaka adedi"><span>adet</span><span class="hint" id="apKg"></span></span></span></label>
-      ${pl.map(r=>`<label><input type="radio" name="pk" value="${esc(r.id)}"> <span>Daha önce girilen plaka: <b class="mono">${r.w} × ${r.h} mm × ${r.n} adet</b>${g.t?` · ${kgFmt(plateKg(r,g))} kg`:""} <span class="hint">(${esc(r.by)} · ${esc(r.at)}) — aynı plakadan kesildiyse seçin</span></span></label>`).join("")}
+      ${pl.length>1?`<label class="hint" style="border:0;padding:2px 4px"><input type="checkbox" id="apAll"> <span>Daha önce girilen plakaların hepsini seç (${pl.length})</span></label>`:""}
+      ${pl.map(r=>`<label><input type="checkbox" name="pk" value="${esc(r.id)}"> <span>Daha önce girilen plaka: <b class="mono">${r.w} × ${r.h} mm × ${r.n} adet</b>${g.t?` · ${kgFmt(plateKg(r,g))} kg`:""} <span class="hint">(${esc(r.by)} · ${esc(r.at)}) — aynı plakadan kesildiyse işaretleyin</span></span></label>`).join("")}
+      <p class="hint" style="margin:2px 0 0">Parçalar birden çok plakadan kesildiyse hepsini işaretleyin.</p>
     </div>
     <p class="err" id="apErr" hidden></p>
     <div class="row" style="margin-top:10px"><button class="btn pri" id="apOk">✔ Kesildi olarak onayla</button> <button class="btn" id="apNo">Vazgeç</button></div>`);
   const W=$("apW"), N=$("apN"), K=$("apKg"), E=$("apErr");
   const val=()=>{ const s=parsePlate(W.value), n=Math.max(1,Math.round(+N.value||1)); K.textContent=!W.value?"":s?(g.t?`= ${kgFmt(plateKg({w:s.w,h:s.h,n},g))} kg`:"kalınlık okunamadı"):"3000x1500 gibi yazın"; return s?{w:s.w,h:s.h,n}:null; };
   const pickNew=()=>{ const r=d.querySelector('input[name="pk"][value="new"]'); if(r) r.checked=true; };
+  const all=$("apAll"); if(all) { all.addEventListener("change",()=>d.querySelectorAll('input[name="pk"]:not([value="new"])').forEach(c=>{ c.checked=all.checked; }));
+    d.querySelectorAll('input[name="pk"]:not([value="new"])').forEach(c=>c.addEventListener("change",()=>{ const L=[...d.querySelectorAll('input[name="pk"]:not([value="new"])')]; all.checked=L.every(x=>x.checked); })); }
   W.addEventListener("input",()=>{ pickNew(); val(); }); N.addEventListener("input",()=>{ pickNew(); val(); }); W.addEventListener("focus",pickNew);
   pszWire(d, W, ()=>{ pickNew(); val(); E.hidden=true; });
   let done=false; const fin=v=>{ if(done) return; done=true; if(d.open) d.close(); res(v); };
   onDlgClose(d,()=>fin(null));
   $("apNo").addEventListener("click",()=>fin(null));
-  const ok=()=>{ const s=d.querySelector('input[name="pk"]:checked');
-    if(!s){ E.hidden=false; E.textContent="Plaka seçin ya da yeni plaka girin."; return; }
-    if(s.value!=="new") return fin({id:s.value});
-    const v=val(); if(!v){ E.hidden=false; E.textContent="Plaka ölçüsünü 3000x1500 gibi yazın."; W.classList.add("need"); W.focus(); return; } fin({add:v}); };
+  const ok=()=>{ const S=[...d.querySelectorAll('input[name="pk"]:checked')].map(x=>x.value), ids=S.filter(v=>v!=="new");
+    if(!S.length){ E.hidden=false; E.textContent="Plaka işaretleyin ya da yeni plaka girin."; return; }
+    let add=null; if(S.includes("new")){ add=val(); if(!add){ E.hidden=false; E.textContent="Plaka ölçüsünü 3000x1500 gibi yazın."; W.classList.add("need"); W.focus(); return; } }
+    fin({ids, add}); };   /* çoklu seçim: işaretli eski plakalar + (varsa) yeni plaka */
   $("apOk").addEventListener("click",ok); W.addEventListener("keydown",e=>{ if(e.key==="Enter") ok(); });
   if(!pl.length) setTimeout(()=>W.focus(),30);
 }); }
@@ -2674,11 +2678,11 @@ async function approve(list, key, extra){
   if(key==="lazer"){   // sac grubu başına plaka sor
     const grs=new Map(); list.forEach(p=>{ const g=grpOf(p), pp=plateProj(p), k=pkey(p); if(!grs.has(k)) grs.set(k,{project:pp,g,parts:[]}); grs.get(k).parts.push(p); });
     for(const [k,x] of grs){ const a=await askPlate(x.project,x.g,x.parts); if(!a) return false;
-      const id=a.id||newPlate(x.project,x.g.key,a.add.w,a.add.h,a.add.n,by); plateOf.set(k,id); }
+      const ids=(a.ids||(a.id?[a.id]:[])).slice(); if(a.add) ids.push(newPlate(x.project,x.g.key,a.add.w,a.add.h,a.add.n,by)); plateOf.set(k,ids); }
     await kvSet("plates",PLATES);
   }
   const t=Date.now(), at=nowStr();
-  for(const p of list){ p.st=p.st||{}; const pid=key==="lazer"?plateOf.get(pkey(p)):null; p.st[key]=Object.assign({by, at, t}, pid?{plate:pid}:{}, extra||{}); await IDB.put("parts",p.rwOf||p); selSet.delete(p.id); }
+  for(const p of list){ p.st=p.st||{}; const pids=key==="lazer"?(plateOf.get(pkey(p))||[]):[]; p.st[key]=Object.assign({by, at, t}, pids.length?{plate:pids[0]}:{}, pids.length>1?{plates:pids}:{}, extra||{}); await IDB.put("parts",p.rwOf||p); selSet.delete(p.id); }
   // K'lı parçanın kaynağı bitince alt parçaları da tamamlanır (bağlı oldukları tüm K'lılar bittiyse)
   const auto=[]; if(key==="kaynak") for(const k of list){ if(!allDone(k)) continue;
     for(const s of kSubs(k)){ if(eff(s,"kaynak")||auto.includes(s)) continue; if(!kParents(s).every(allDone)) continue;
@@ -2751,10 +2755,11 @@ async function addPlate(project,key,w,h,n){
   const by=actor("lazer"); if(!by) return false;
   newPlate(project,key,w,h,n,by);
   await kvSet("plates",PLATES); renderProjects(); await syncNow([{project}]); return true; }
-async function delPlate(project,key,id){ const r=((PLATES[project]||{})[key]||[]).find(x=>x.id===id); if(!r) return;
-  // Giriş yapmış CNC LAZER operatörü kendi hatasını silebilir; diğerleri yönetici şifresiyle
+async function delPlate(project,key,id,adminOnly){ const r=((PLATES[project]||{})[key]||[]).find(x=>x.id===id); if(!r) return;
+  // Giriş yapmış CNC LAZER operatörü kendi hatasını silebilir; diğerleri yönetici şifresiyle. Rapordan silme yalnız yönetici (istek İST-261219-0857)
   const u=authOn()?curUser():null; let by;
-  if(u && (u.st==="lazer"||isLead(u.st))) by=u.name;
+  if(adminOnly){ if(!(await askAdmin("Rapor kaydını sadece imalat yöneticisi silebilir."))) return; by="YÖNETİCİ"; }
+  else if(u && (u.st==="lazer"||isLead(u.st))) by=u.name;
   else if(!authOn() && !AYAR.admin){ by=actor("lazer"); if(!by) return; }
   else { if(!(await askAdmin("Plaka kaydını CNC LAZER operatörü (giriş yapmış) veya yönetici silebilir."))) return; by="YÖNETİCİ"; }
   Object.assign(r,{del:true,t:Date.now(),at:nowStr(),by}); await kvSet("plates",PLATES); renderProjects(); await syncNow([{project}]); }
@@ -2815,6 +2820,7 @@ function lazerHtml(cur, card, bar){
       ${g.wait.length?splitParts(g.wait, card, ""):""}</section>`; }).join("")||`<div class="hint">CNC LAZER istasyonunda bekleyen parça yok.</div>`}
 `;
 }
+const PADD={};   // açık 'yeni plaka' satırları (sac grubu → yazılan ölçü / adet)
 function bindLazer(A, cur){
   const xb=A.querySelector("#xlsShow"); if(xb) xb.addEventListener("click",()=>showXls(projSel));
   A.querySelectorAll("[data-borrow]").forEach(b=>b.addEventListener("click",async()=>{ const g=grpFromKey(b.dataset.borrow), host=projSel;
@@ -2823,16 +2829,21 @@ function bindLazer(A, cur){
   A.querySelectorAll("[data-gok]").forEach(b=>b.addEventListener("click",()=>approve(cur.filter(p=>selSet.has(p.id)&&stageOf(p)==="lazer"&&grpOf(p).key===b.dataset.gok), "lazer")));
   A.querySelectorAll("[data-gsel]").forEach(c=>c.addEventListener("change",()=>{ cur.filter(p=>stageOf(p)==="lazer"&&!p.missing&&grpOf(p).key===c.dataset.gsel).forEach(p=>c.checked?selSet.add(p.id):selSet.delete(p.id)); renderProjects(); }));
   A.querySelectorAll(".grp").forEach(sec=>{ const g=grpFromKey(sec.dataset.g), pin=sec.querySelector(".pin"), pn=sec.querySelector(".pn"), pv=sec.querySelector(".pprev");
+    const keep=()=>{ PADD[projSel+'|'+g.key]={v:pin.value, n:pn.value}; };
     const prev=()=>{ const s=parsePlate(pin.value), n=Math.max(1,Math.round(+pn.value||1)); pv.textContent = !pin.value?"":(s?(g.t?`= ${kgFmt(plateKg({w:s.w,h:s.h,n},g))} kg`:"kalınlık okunamadı"):"ölçüyü 3000x1500 gibi yazın"); return s?{...s,n}:null; };
-    pin.addEventListener("input",prev); pn.addEventListener("input",prev); pszWire(sec, pin, prev);
-    const add=async()=>{ const s=prev(); if(!s){ pin.focus(); pin.classList.add("need"); pv.textContent="ölçüyü 3000x1500 gibi yazın"; return; } await addPlate(projSel,g.key,s.w,s.h,s.n); };
+    pin.addEventListener("input",()=>{ prev(); keep(); }); pn.addEventListener("input",()=>{ prev(); keep(); }); pszWire(sec, pin, ()=>{ prev(); keep(); });
+    const add=async()=>{ const s=prev(); if(!s){ pin.focus(); pin.classList.add("need"); pv.textContent="ölçüyü 3000x1500 gibi yazın"; return; }
+      PADD[projSel+'|'+g.key]={v:pin.value, n:"1", ok:`${s.w} × ${s.h} mm × ${s.n} adet eklendi ✓`};   /* eklendikten sonra satır aynı ölçüyle açık kalır: bir sonraki plaka tek tıkla */
+      if(!(await addPlate(projSel,g.key,s.w,s.h,s.n))) { PADD[projSel+'|'+g.key].ok=""; } };
     sec.querySelector("[data-padd]").addEventListener("click",add);
     pin.addEventListener("keydown",e=>{ if(e.key==="Enter") add(); else if(e.key==="Escape") cancel(); });
     // "+ Yeni plaka ekle" giriş satırını açar; "✔ Plakayı onayla" kaydeder; "İptal" kapatır
     const row=sec.querySelector(".padd"), nb=sec.querySelector("[data-pnew]");
-    const open=()=>{ row.hidden=false; nb.parentElement.hidden=true; pin.focus(); };
-    const cancel=()=>{ row.hidden=true; nb.parentElement.hidden=false; pin.value=""; pn.value=1; pv.textContent=""; pin.classList.remove("need"); };
-    nb.addEventListener("click",open); sec.querySelector("[data-pcancel]").addEventListener("click",cancel); });
+    const lastSz=()=>{ const r=g.plates[g.plates.length-1]; return r?`${r.w}x${r.h}`:""; };
+    const open=()=>{ row.hidden=false; nb.parentElement.hidden=true; if(!pin.value) pin.value=lastSz(); prev(); keep(); pin.focus(); try{ pin.select(); }catch(e){} };   /* son girilen ölçü hazır gelir */
+    const cancel=()=>{ delete PADD[projSel+'|'+g.key]; row.hidden=true; nb.parentElement.hidden=false; pin.value=""; pn.value=1; pv.textContent=""; pin.classList.remove("need"); };
+    nb.addEventListener("click",open); sec.querySelector("[data-pcancel]").addEventListener("click",cancel);
+    const st=PADD[projSel+'|'+g.key]; if(st){ row.hidden=false; nb.parentElement.hidden=true; pin.value=st.v||""; pn.value=st.n||1; prev(); if(st.ok){ pv.textContent=st.ok; st.ok=""; } } });   /* ekran yeniden çizilse de açık satır ve yazılan ölçü kaybolmaz */
   A.querySelectorAll("[data-pdel]").forEach(b=>b.addEventListener("click",()=>delPlate(projSel,b.dataset.g,b.dataset.pdel)));
   if($("copyCanias")) $("copyCanias").addEventListener("click",async()=>{ const P=PLATES[projSel]||{};
     const lines=Object.keys(P).map(k=>{ const g=grpFromKey(k), rs=P[k].filter(r=>!r.del); if(!rs.length) return null; return `${grpLabel(g)}\t${rs.map(r=>`${r.w}x${r.h}mm x${r.n}`).join(", ")}\t${kgFmt(rs.reduce((a,r)=>a+plateKg(r,g),0))} kg`; }).filter(Boolean);
@@ -2890,7 +2901,7 @@ function renderReport(){
     <section><h3>Canias girişi için: proje × sac</h3><table class="rt"><thead><tr><th>Proje</th><th>Sac</th>${HEAD}</tr></thead><tbody>${byPS.map(([k,v])=>{ const [p,s]=k.split("\u0000"); return `<tr><td>${esc(p)}</td><td>${esc(s)}</td><td class="r">${v.n}</td><td class="r"><b>${kgFmt(v.kg)}</b></td>${hCells(v)}</tr>`; }).join("")}</tbody>
       <tfoot><tr><td colspan="2">Toplam</td><td class="r">${plates}</td><td class="r"><b>${kgFmt(total)}</b></td>${hCells(tot)}</tr></tfoot></table></section>
     <p class="hint">Hurda = tüketilen sac kg − kesilen parçaların ağırlığı (PDF'teki Weight × kartta girilen adet). Parça ağırlığı, CNC LAZER'de "kesildi" onayının tarihine göre sayılır. ⚠ işaretli satırlarda parça ağırlığı sacı geçiyor: plaka eksik girilmiş ya da parçalar başka (artık) plakadan kesilmiş olabilir.</p>
-    <details id="rpAll"${RP.open?" open":""}><summary><b>Tüm kayıtlar</b> (${rows.length}) — kim, ne zaman, hangi plaka · yanlış/deneme kaydını × ile silin (lazer operatörü veya yönetici)</summary><table class="rt"><thead><tr><th>Tarih</th><th>Proje</th><th>Sac</th><th>Plaka (mm)</th><th class="r">Adet</th><th class="r">kg</th><th>Giren</th><th></th></tr></thead><tbody>${rows.map(r=>`<tr><td>${new Date(r.t).toLocaleString("tr-TR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})}</td><td>${esc(r.proj)}</td><td>${esc(r.sac)}</td><td class="mono">${r.w}×${r.h}</td><td class="r">${r.n}</td><td class="r">${kgFmt(r.kg)}</td><td>${esc(r.by)}</td><td><button class="x" data-rdel="${esc(r.id)}" data-p="${esc(r.pkey)}" data-g="${esc(r.key)}" title="Bu plaka kaydını sil (lazer operatörü veya yönetici)" aria-label="Plaka kaydını sil">×</button></td></tr>`).join("")}</tbody></table></details>`
+    <details id="rpAll"${RP.open?" open":""}><summary><b>Tüm kayıtlar</b> (${rows.length}) — kim, ne zaman, hangi plaka · yanlış/deneme kaydını × ile silin (sadece imalat yöneticisi)</summary><table class="rt"><thead><tr><th>Tarih</th><th>Proje</th><th>Sac</th><th>Plaka (mm)</th><th class="r">Adet</th><th class="r">kg</th><th>Giren</th><th></th></tr></thead><tbody>${rows.map(r=>`<tr><td>${new Date(r.t).toLocaleString("tr-TR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})}</td><td>${esc(r.proj)}</td><td>${esc(r.sac)}</td><td class="mono">${r.w}×${r.h}</td><td class="r">${r.n}</td><td class="r">${kgFmt(r.kg)}</td><td>${esc(r.by)}</td><td><button class="x" data-rdel="${esc(r.id)}" data-p="${esc(r.pkey)}" data-g="${esc(r.key)}" title="Bu plaka kaydını sil (lazer operatörü veya yönetici)" aria-label="Plaka kaydını sil">×</button></td></tr>`).join("")}</tbody></table></details>`
     :(all.length?`<p class="hint">Seçilen tarih aralığında / filtrede plaka kaydı yok.</p>`:"")}
     <p class="hint">Not: Rapor bu bilgisayarın bildiği projeleri kapsar (PROJELER klasöründeki ortak dosyalardan dakikada bir güncellenir). Klasörden kaldırılan projelerin kayıtları da burada kalır.</p>`;
   const re=()=>renderReport();
@@ -2905,7 +2916,7 @@ function renderReport(){
   if($("rpAll")) $("rpAll").addEventListener("toggle",e=>{ RP.open=e.target.open; });
   $("partArea").querySelectorAll("[data-rdel]").forEach(b=>b.addEventListener("click",async()=>{
     if(b.dataset.sure!=="1"){ b.dataset.sure="1"; b.textContent="Sil?"; b.classList.add("sure"); return; }
-    RP.open=true; await delPlate(b.dataset.p, b.dataset.g, b.dataset.rdel); }));
+    RP.open=true; await delPlate(b.dataset.p, b.dataset.g, b.dataset.rdel, true); }));
   $("rpXls").addEventListener("click",()=>exportReport(rows, bySac, byProj, byPS, total, plates, netAll));
 }
 // Excel (SpreadsheetML 2003 XML — Excel doğrudan açar, Türkçe karakterler korunur)
@@ -3157,10 +3168,16 @@ function renderSure(){ const all=sureRows(), rows=all.filter(r=>!SP.d||(SP.d==="
     <div class="rfilt"><label class="f">Durum<select id="spD"><option value="">Tümü</option><option value="devam"${SP.d==="devam"?" selected":""}>Devam eden</option><option value="bitti"${SP.d==="bitti"?" selected":""}>Biten</option></select></label>
       <button class="btn pri" id="spXls"${rows.length?"":" disabled"}>⬇ Excel'e aktar</button></div>
     <div class="hlegend"><b>Nasıl sayılır:</b><span>CNC LAZER · KAYNAK · proje toplamı: Pzt–Cum 08:00–18:00 (1 iş günü = 10 sa)</span><span>ABKANT 2 vardiya: 08:00–23:30 (1 iş günü = 15,5 sa)</span><span>Akşam ve hafta sonu: sadece "🌙 Mesai başlat" ile, ayrı mesai saati</span><span class="twait">Bekleme: ABKANT/KAYNAK açıkken önceki istasyondan parça beklenen süre (çalışmaya katılmaz)</span></div>
-    ${rows.length?`<section><table class="rt"><thead><tr><th>Proje</th><th>CNC LAZER</th><th>ABKANT</th><th>KAYNAK</th><th>Proje toplamı</th><th>Toplam mesai</th><th>Durum</th></tr></thead>
-      <tbody>${rows.map(r=>`<tr><td><b>${MODE==="araya"?"İş ":""}${esc(r.lab)}</b></td>${STEPS.map(k=>`<td>${cell(r.st[k],k)}</td>`).join("")}<td><b>${fmtDur(r.P.norm,"proj")}</b><br><span class="hint">${tStr(r.P.s)} → ${r.P.done?tStr(r.P.e):"…"}</span></td><td>${otTxt(r.P.ot)}</td><td>${r.P.done?'<span class="chip ok">Bitti</span>':'<span class="chip warn">Devam ediyor</span>'}</td></tr>`).join("")}</tbody></table></section>`
+    ${rows.length?`<section><table class="rt"><thead><tr><th>Proje</th><th>CNC LAZER</th><th>ABKANT</th><th>KAYNAK</th><th>Proje toplamı</th><th>Toplam mesai</th><th>Durum</th><th></th></tr></thead>
+      <tbody>${rows.map(r=>`<tr><td><b>${MODE==="araya"?"İş ":""}${esc(r.lab)}</b></td>${STEPS.map(k=>`<td>${cell(r.st[k],k)}</td>`).join("")}<td><b>${fmtDur(r.P.norm,"proj")}</b><br><span class="hint">${tStr(r.P.s)} → ${r.P.done?tStr(r.P.e):"…"}</span></td><td>${otTxt(r.P.ot)}</td><td>${r.P.done?'<span class="chip ok">Bitti</span>':'<span class="chip warn">Devam ediyor</span>'}</td><td><button class="x" data-spdel="${esc(r.pr)}" title="Bu projenin süre kayıtlarını sil (sadece imalat yöneticisi)" aria-label="Süre kayıtlarını sil">×</button></td></tr>`).join("")}</tbody></table></section>`
       :`<p class="hint">${all.length?"Filtreye uyan proje yok.":"Henüz başlatılmış proje yok. İstasyonda proje seçip \"▶ Projeyi başlat\" düğmesine basılınca süre burada görünür."}</p>`}`;
   $("spD").addEventListener("change",e=>{ SP.d=e.target.value; renderSure(); });
+  /* rapor kaydı silme: yalnız imalat yöneticisi (istek İST-261219-0857); kayıtlar silindi olarak işaretlenir, ortak dosyaya yazılır */
+  $("partArea").querySelectorAll("[data-spdel]").forEach(b=>b.addEventListener("click",async()=>{ const pr=b.dataset.spdel;
+    if(!(await askAdmin(`${projLabel(pr)}: proje süre kayıtları (başlatma, bitiş, mesai, bekleme) sadece imalat yöneticisi tarafından silinebilir.`))) return;
+    if(!confirm(`${projLabel(pr)} projesinin bütün istasyonlardaki süre kayıtları silinsin mi? Proje yeniden başlatılınca süre sıfırdan sayılır.`)) return;
+    const t=Date.now(); STEPS.forEach(k=>{ const R=tRec(pr,k); [...R.seg,...R.ot,...R.wt].forEach(x=>{ if(!x.del){ x.del=true; x.t=t; x.delBy="YÖNETİCİ"; } }); });
+    await tSave(pr); renderSure(); }));
   $("spXls").addEventListener("click",()=>exportSure(rows)); }
 function exportSure(rows){
   const x=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
@@ -3441,7 +3458,7 @@ $("ayarBtn").addEventListener("click",openSettings);
   await updateFolderInfo();
   const le=await kvGet("lastError"); if(le) setBar("bad", le);
   /* klasör: program açılınca bir kez, sonra 3 saatte bir okunur (onaylar sunucuda ortak olduğu için dakikalık kontrol gerekmez) */
-  if(fsOK){ scanFolder(false); setInterval(()=>scanFolder(false), 3*3600*1000); if(!window.__imNoFileWrite) setInterval(refreshStatus, 60*1000); }
+  if(fsOK){ scanFolder(false); setInterval(()=>scanFolder(false), 3*3600*1000); if(!window.__imNoFileWrite) setInterval(refreshStatus, 60*1000); }  window.__imlDbg={askPlate, grpFromKey, plates:()=>PLATES, PADD};   /* tanılama / otomatik test için (veri değiştirmez) */
 })();
 
 /* ================= BAŞLAT ================= */
