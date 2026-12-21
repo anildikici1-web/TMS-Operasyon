@@ -39768,6 +39768,21 @@ Açık punch list maddeleri açıkça dokümante edilir.`,
     w.ensure(40); w.gap(10); w.text(T.by + ' ' + (pr.by || ''), { size: 9, bold: true });
   }
 
+  /* ---- 3b. Boya kalınlık (Proses Kontrol FG-O-09.24 kayıtlarından; proje + model bazlı) ---- */
+  async function boyReport(w, c, list) {
+    const tr = c.lang === 'tr', F1 = n => n == null || isNaN(n) ? '' : String(Math.round(n * 10) / 10);
+    useHeader(w, c, tr ? 'BOYA KALINLIK ÖLÇÜM TABLOSU' : 'COATING THICKNESS MEASUREMENT TABLE', 'FG-O-09.24', '01', '11.06.2025', true); intro(w, c, 'paint');
+    for (const r of list) { const mn = num(r.mn), mx = num(r.mx), tl = (r.tools || {}).boy1;
+      const calc = y => { const S = (y.s || []).map(num).filter(x => !isNaN(x)); if (!S.length) return { avg: NaN, res: '' }; const avg = S.reduce((a, b) => a + b, 0) / S.length; if (isNaN(mn) || isNaN(mx)) return { avg, res: '' }; return { avg, res: Math.min(...S) < mn * 0.8 || Math.max(...S) > mx * 3 || avg < mn ? 'red' : 'ok' }; };
+      sectionTitle(w, (tr ? 'Model: ' : 'Model: ') + (r.mo || '') + ' · ' + (tr ? 'Seri no: ' : 'Serial no: ') + (r.sn || ''));
+      await w.table([{ w: 1 }, { w: 1 }, { w: 1 }, { w: 1 }, { w: 1.3 }, { w: 1.2 }], [[tr ? 'Mikron (min – maks)' : 'Micron (min – max)', tr ? 'Korozyon sınıfı' : 'Corrosion class', tr ? 'Kontrol tarihi' : 'Control date', tr ? 'Kalite personeli' : 'Quality personnel', tr ? 'Ölçüm aleti' : 'Instrument', tr ? 'Sonuç' : 'Result'],
+        [(r.mn || '') + ' – ' + (r.mx || '') + ' µm', r.cls || '', r.end ? new Date(r.end).toLocaleDateString('tr-TR') : '', r.endBy || r.by || '', tl ? 'TMS ' + tl.tms + ' ' + (tl.name || '') : '', { t: r.status !== 'done' ? (tr ? 'Devam ediyor' : 'In progress') : r.res === 'red' ? (tr ? 'Red' : 'Rejected') : (tr ? 'Kabul' : 'Accepted'), b: true, fill: r.status !== 'done' ? WARNF : r.res === 'red' ? BADF : OKF, align: 'center' }]], { head: 1, size: 8.2, align: 'center' });
+      w.gap(4);
+      const head = ['No', tr ? 'Stok kodu' : 'Code', tr ? 'Açıklama' : 'Description', tr ? 'Malzeme' : 'Material', tr ? 'Adet' : 'Qty', 'Spot 1', 'Spot 2', 'Spot 3', 'Spot 4', 'Spot 5', tr ? 'Ort. (µm)' : 'Avg (µm)', tr ? 'Kabul / Red' : 'Accept / Reject'];
+      await w.table([0.4, 1.1, 2.4, 1, 0.5, 0.6, 0.6, 0.6, 0.6, 0.6, 0.7, 0.9].map(x => ({ w: x })), [head].concat((r.rows || []).map((y, i) => { const k = calc(y); return [String(i + 1), y.code || '', { t: y.desc || '', align: 'left' }, y.mat || '', y.qty || '', ...[0, 1, 2, 3, 4].map(j => (y.s || [])[j] || ''), { t: F1(k.avg), b: true }, { t: k.res === 'red' ? (tr ? 'Red' : 'Rejected') : k.res === 'ok' ? (tr ? 'Kabul' : 'Accepted') : '', b: true, fill: k.res === 'red' ? BADF : k.res === 'ok' ? OKF : null }]; })), { head: 1, size: 7.6, align: 'center' });
+      w.gap(8); }
+  }
+
   /* ---- 4. Ağırlık raporu ---- */
   async function weightReport(w, c, wr) {
     const T = lab(c);
@@ -39996,7 +40011,7 @@ Açık punch list maddeleri açıkça dokümante edilir.`,
   }
 
   root.TMS_REP = { L, lab, isoC, dimTol, dimEval, tolTxt, num, fmt, iso2tr, megEq, megFix, MEG_PE, megVal, megTxt, formHeader, useHeader, sectionTitle, infoGrid, photoGrid, drawLabel,
-    calList, dimGroups, note, dimDrawings, dimTable, dimSheet, paintReport, weightReport, megReport, megSummary, alarmReport, perfReport, punchReport, fatCover, fatContents, itpResults, divider, stampPages, signRow };
+    calList, dimGroups, note, dimDrawings, dimTable, dimSheet, paintReport, boyReport, weightReport, megReport, megSummary, alarmReport, perfReport, punchReport, fatCover, fatContents, itpResults, divider, stampPages, signRow };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 </script>
@@ -40546,7 +40561,7 @@ function audit() {
     us.forEach(u => { const miss = bs.filter(b => !((b.vals || {})[u.id] || {}).v && ((b.vals || {})[u.id] || {}).v !== 0).length; if (miss) add('warn', 'kayit', `Boyut raporu ${unitLabel(u)}: ${miss} ölçü girilmedi`, 'dim');
       bs.forEach(b => { const e = REP.dimEval(b, u.id); if (e.st === 'reject' && e.act === 'other' && !(((b.vals || {})[u.id] || {}).cm)) add('err', 'kayit', `Boyut ${dwL(b)} (${unitLabel(u)}): karar "Diğer" – yorum yazılmadı`, 'dim'); if (e.st === 'reject' && !e.act) add('err', 'kayit', `Boyut ${dwL(b)} (${unitLabel(u)}) tolerans dışı – karar seçilmedi (revize / yeniden üretim / diğer)`, 'dim'); }); });
   }
-  if (o.coating) { const pr = S.rec[recId('paint')]; if (!pr || !(pr.insp || []).length) add('warn', 'kayit', 'Boya raporu: ölçüm girilmedi', 'paint'); else (pr.insp || []).forEach((r, i) => { if (!r.actual) add('warn', 'kayit', `Boya ölçümü ${i + 1}: ölçülen değer boş`, 'paint'); else if (num(r.actual) < num(r.spec)) add('err', 'kayit', `Boya ölçümü ${i + 1}: ${r.actual} µm şartın (${r.spec}) altında`, 'paint'); }); }
+  if (o.coating) { if (!BOY) boyLoad().then(() => softRender()); else { const bl = boyRecs(p); if (!bl.length) add('warn', 'kayit', 'Boya: Proses Kontrol\'de boya kalınlık formu (FG-O-09.24) yok', 'paint'); else bl.forEach(r => { if (r.status !== 'done') add('warn', 'kayit', `Boya ${r.mo}: proses formu tamamlanmadı`, 'paint'); else if (r.res === 'red') add('err', 'kayit', `Boya ${r.mo}: proses formu Red`, 'paint'); }); } }
   if (o.weight) { const wr = S.rec[recId('weight')]; if (!wr || !(wr.rows || []).some(r => r.weight)) add('warn', 'kayit', 'Ağırlık raporu: ölçülen ağırlık girilmedi', 'weight'); }
   /* megger FAT'tan kaldırıldı (21.12.2026): Proses Kontrol › FG-O-09.17 */
   if (o.energized) { const al = S.rec[recId('alarms')]; if (!al || !(al.list || []).length) add('warn', 'kayit', 'Alarm kontrol listesi boş (I/O listesi / elektrik projesinden çıkarın)', 'alarm'); }
@@ -41749,6 +41764,15 @@ async function dimAiRead() {
 
 /* ---------- BOYA ---------- */
 function viewPaint() {
+  if (!BOY) { boyLoad().then(() => softRender()); }
+  const L = boyRecs(), old = S.rec[recId('paint')], tr1 = r => (r.rows || []).length;
+  return recHead('Boya raporu (Proses Kontrol FG-O-09.24)', 'Boya kalınlık ölçümü artık Proses Kontrol › Boya Kalınlık Ölçüm Tablosu (FG-O-09.24) formunda, proje + model bazlı bir kez girilir ve o modelin bütün seri nolarını kapsar. FAT raporu bu formu kullanır; burada ayrıca giriş yapılmaz.', `<button class="btn" type="button" data-boyref="1">Yenile</button><button class="btn pri" type="button" data-recpdf="paint">Boya raporu (PDF)</button>`) +
+  `<div class="card">${BOY == null ? '<p class="muted">Proses Kontrol kayıtları okunuyor…</p>' : L.length ? `<div class="tbl"><table class="res"><thead><tr><th>Model</th><th>Seri nolar</th><th>Mikron</th><th>Korozyon</th><th>Parça</th><th>Red</th><th>Durum</th><th>Tarih</th><th>Personel</th></tr></thead><tbody>${L.map(r => { const red = (r.rows || []).filter(y => { const S2 = (y.s || []).map(num).filter(x => !isNaN(x)); if (!S2.length) return false; const a = S2.reduce((p, q) => p + q, 0) / S2.length, mn = num(r.mn), mx = num(r.mx); return !isNaN(mn) && !isNaN(mx) && (Math.min(...S2) < mn * 0.8 || Math.max(...S2) > mx * 3 || a < mn); }).length;
+      return `<tr><td><b>${esc(r.mo || '')}</b></td><td>${esc(r.sn || '')}</td><td>${esc((r.mn || '') + ' – ' + (r.mx || ''))} µm</td><td>${esc(r.cls || '')}</td><td>${tr1(r)}</td><td>${red ? `<b style="color:#b42318">${red}</b>` : '0'}</td><td>${r.status === 'done' ? (r.res === 'red' ? '<b style="color:#b42318">Red</b>' : '<b style="color:#1a7f37">Tamamlandı</b>') : '<b style="color:#946200">Devam ediyor</b>'}</td><td>${r.end ? new Date(r.end).toLocaleDateString('tr-TR') : ''}</td><td>${esc(r.endBy || r.by || '')}</td></tr>`; }).join('')}</tbody></table></div>`
+    : `<div class="alert">Bu proje (${esc(P().no || '')}) için Proses Kontrol'de boya kalınlık formu yok. Proses Kontrol › cihaz dosyası › Boya Kalınlık Ölçüm Tablosu'ndan girin.</div>`}
+    ${old && !L.length ? '<p class="small muted" style="margin-top:8px">Bu projede eski FAT boya kaydı var; Proses Kontrol formu girilene kadar FAT raporunda o kullanılır.</p>' : ''}</div>`;
+}
+function viewPaintOld() {
   const pr = getRec('paint', '', { rows: [], plan: [{ desc: '', colour: '', primer: '', top: '', micron: '', cls: '' }], jobs: [{ coat: 'Primer', date: '', start: '', finish: '' }, { coat: 'Top Coat', date: '', start: '', finish: '' }], insp: [{ date: '', time: '', coat: 'Primer', spec: '', visual: 'OK', actual: '' }, { date: '', time: '', coat: 'Top Coat', spec: '', visual: 'OK', actual: '' }], photos: [] });
   if (!pr.rows.length) pr.rows = units().map(u => ({ equipment: u.name || P().unit, desc: '', area: '', tag: u.tag || '', serial: u.serial || '', qty: u.qty || 1 }));
   const tbl = (key, cols, labels, rows, opts) => `<div class="tbl"><table class="res"><thead><tr>${labels.map(l => `<th>${l}</th>`).join('')}<th></th></tr></thead><tbody>${rows.map((r, i) => `<tr>${cols.map(c => `<td><input ${c === 'date' ? 'type="date"' : c === 'start' || c === 'finish' || c === 'time' ? 'type="time"' : ''} data-rf="paint" data-arr="${key}" data-i="${i}" data-c="${c}" value="${esc(r[c] == null ? '' : r[c])}"${(opts || {}).miss && (opts.miss.includes(c)) && !r[c] ? ' class="miss"' : ''}></td>`).join('')}<td><button class="btn sm ghost danger" type="button" data-rdel="paint" data-arr="${key}" data-i="${i}" aria-label="Sil">×</button></td></tr>`).join('')}</tbody></table></div><button class="btn sm" type="button" data-radd="paint" data-arr="${key}" style="margin-top:6px">+ Satır</button>`;
@@ -42168,6 +42192,14 @@ async function pdfOne(fn, label) {
   return new Blob([await w.save()], { type: 'application/pdf' });
 }
 function punchItems() { return curPunch().map(it => Object.assign({}, it, { status: units().length > 1 ? plOverall(it) : it.status })); }
+/* Boya ölçümü 21.12.2026'dan beri Proses Kontrol'de (FG-O-09.24, proje + model bazlı). FAT bu kayıtları okur. */
+const moKeyB = m => (String(m || '').toLocaleUpperCase('tr').trim().split(/[\s(]/)[0] || '');   /* temel model kodu: 'VP3500H3 (I.M. - LEFT UNIT)' → VP3500H3 */
+let BOY = null, BOYT = 0;
+async function boyLoad(force) { if (!force && BOY && Date.now() - BOYT < 60000) return BOY; try { const H = window.parent !== window && window.parent.TMSHUB; if (!H || !H.store) { BOY = BOY || []; BOYT = Date.now(); return BOY; } const m = await H.store('proses').all() || {}; BOY = Object.values(m).filter(r => r && r.form === 'boy'); BOYT = Date.now(); } catch (e) { BOY = BOY || []; } return BOY; }
+function boyRecs(p) { p = p || P(); if (!BOY || !p) return []; const no = String(p.no || '').trim(), sers = new Set(units(p).map(u => String(u.serial || '').trim()).filter(Boolean));
+  const L = BOY.filter(r => String(r.pr || '').trim() === no); const byM = L.filter(r => moKeyB(r.mo) === moKeyB(p.unit) || (r.sns || []).some(s => sers.has(String(s))));
+  const best = new Map(); for (const r of (byM.length ? byM : L)) { const k = moKeyB(r.mo), o = best.get(k); const sc = x => (x.status === 'done' ? 1e15 : 0) + (x.start || 0); if (!o || sc(r) > sc(o)) best.set(k, r); }   /* model başına son (tamamlanan) kayıt */
+  return [...best.values()].sort((a, b) => (b.start || 0) - (a.start || 0)); }
 function paintData() { const pr = clone(getRec('paint')); pr.instrName = calName(pr.instr); return pr; }
 function weightData() { const wr = clone(getRec('weight')); wr.scaleName = calName(wr.scale); if (wr.scale && S.calib[wr.scale]) wr.scaleDev = S.calib[wr.scale]; return wr; }
 function megData(id) { const m = clone(getRec('meg', id)); m.instrName = calName(m.instr); return m; }
@@ -42181,7 +42213,7 @@ async function recPdf(kind) {
       const d = dimNorm(getRec('dim'));
       if (kind === 'dim') { blob = await pdfOne(async (w, c) => { await REP.dimDrawings(w, c, d); for (const u of us) await REP.dimTable(w, c, d, u.id); }, 'Dimension Report'); name = base + ' - Dimension Report.pdf'; }
       else { blob = await pdfOne(async (w, c) => { await REP.dimDrawings(w, c, d); await REP.dimSheet(w, c, d, us.map(u => u.id)); }, 'Dimension Sheet'); name = base + ' - Dimension Measurement Sheet.pdf'; }
-    } else if (kind === 'paint') { blob = await pdfOne((w, c) => REP.paintReport(w, c, paintData()), 'Painting Report'); name = base + ' - Painting Report.pdf'; }
+    } else if (kind === 'paint') { await boyLoad(true); const bl = boyRecs(); blob = await pdfOne((w, c) => bl.length ? REP.boyReport(w, c, bl) : REP.paintReport(w, c, paintData()), 'Painting Report'); name = base + ' - Coating Thickness Report.pdf'; }
     else if (kind === 'weight') { blob = await pdfOne((w, c) => REP.weightReport(w, c, weightData()), 'Weight Report'); name = base + ' - Weight Report.pdf'; }
     else if (kind === 'meg1') { const id = S.unitSel.meg; const u = us.find(x => x.id === id) || us[0]; blob = await pdfOne((w, c) => REP.megReport(w, c, megData(u.id), u.id), 'Megger Report'); name = base + ' - Megger ' + safe(u.serial || '') + '.pdf'; }
     else if (kind === 'megall') { blob = await pdfOne(async (w, c) => { const list = us.filter(u => hasRec('meg', u.id)).map(u => ({ uid: u.id, m: megData(u.id) })); for (const x of list) await REP.megReport(w, c, x.m, x.uid); await REP.megSummary(w, c, list); }, 'Megger Report'); name = base + ' - Megger Report (all).pdf'; }
@@ -42219,6 +42251,7 @@ async function appendCerts(w, c, divider) {
 /* ================= FAT RAPORU sekmesi ================= */
 function reportParts() {
   const p = P(), o = G.derived(p), us = units(), tr = p.lang === 'tr';
+  if (!BOY) boyLoad().then(() => softRender());
   const dim = S.rec[recId('dim')], al = S.rec[recId('alarms')], pf = S.rec[recId('perf')];
   const devs = calDevs(), certs = devs.filter(d => d.cert).length, pl = curPunch();
   const F = k => projFiles(k);
@@ -42228,7 +42261,7 @@ function reportParts() {
     { k: 'cal', t: 'Measurement Device Calibration List', has: devs.length > 0, info: devs.length + ' cihaz' },
     { k: 'certs', t: tr ? 'Kalibrasyon sertifikaları' : 'Calibration certificates', has: certs > 0, info: certs + ' / ' + devs.length + ' sertifika' },
     { k: 'dim', t: tr ? 'Boyut raporu' : 'Dimension report', has: !!(dim && (dim.balloons || []).length), info: dim ? (dim.balloons || []).length + ' ölçü · ' + (dim.pages || []).length + ' resim sayfası' : 'girilmedi' },
-    { k: 'paint', t: tr ? 'Boya raporu' : 'Painting report', has: !!S.rec[recId('paint')], info: o.coating ? '' : 'üründe seçili değil', opt: !o.coating },
+    { k: 'paint', t: tr ? 'Boya kalınlık raporu (Proses FG-O-09.24)' : 'Coating thickness report', has: boyRecs(p).length > 0 || !!S.rec[recId('paint')], info: (boyRecs(p).length ? boyRecs(p).length + ' model kaydı' : S.rec[recId('paint')] ? 'eski FAT boya kaydı' : 'Proses Kontrol\'de form yok') + (o.coating ? '' : ' · üründe seçili değil'), opt: !o.coating },
     { k: 'weight', t: tr ? 'Ağırlık raporu' : 'Weight report', has: !!S.rec[recId('weight')], info: o.weight ? '' : 'üründe seçili değil', opt: !o.weight },
     ...(us.some(u => hasRec('meg', u.id)) ? [{ k: 'meg', t: tr ? 'Megger raporları + özet (eski FAT kaydı)' : 'Megger reports + summary', has: true, info: us.filter(u => hasRec('meg', u.id)).length + ' / ' + us.length + ' ünite · artık Proses Kontrol FG-O-09.17' }] : []),
     { k: 'alarm', t: tr ? 'Alarm kontrol listesi' : 'Alarm test checklist', has: !!(al && al.list.length), info: al ? al.list.filter(a => a.inc !== false).length + ' alarm' : 'girilmedi' },
@@ -42270,7 +42303,7 @@ async function buildFatReport() {
       else if (x.k === 'cal') await REP.calList(w, c, calDevs());
       else if (x.k === 'certs') await appendCerts(w, c, true);
       else if (x.k === 'dim') { const d = dimNorm(getRec('dim')); const G = REP.dimGroups(d); let pi = w.doc.getPageCount(); G.forEach((g, gi) => { if (G.length > 1 || g.name) entries.push({ t: T.drawing + ' ' + (gi + 1) + (g.name ? ': ' + g.name : ''), idx: pi, sub: true }); pi += g.pages.length; }); await REP.dimDrawings(w, c, d); const ti = w.doc.getPageCount(); entries.push({ t: T.dimT, idx: ti, sub: true }); for (const u of us) await REP.dimTable(w, c, d, u.id); }
-      else if (x.k === 'paint') await REP.paintReport(w, c, paintData());
+      else if (x.k === 'paint') { await boyLoad(true); const bl = boyRecs(); if (bl.length) await REP.boyReport(w, c, bl); else await REP.paintReport(w, c, paintData()); }
       else if (x.k === 'weight') await REP.weightReport(w, c, weightData());
       else if (x.k === 'meg') { const list = us.filter(u => hasRec('meg', u.id)).map(u => ({ uid: u.id, m: megData(u.id) })); for (const y of list) await REP.megReport(w, c, y.m, y.uid); if (list.length > 1) await REP.megSummary(w, c, list); }
       else if (x.k === 'alarm') await REP.alarmReport(w, c, getRec('alarms', '', { list: [] }).list, us.map(u => u.id));
@@ -42575,6 +42608,7 @@ document.addEventListener('click', async e => {
   if (d.baldel) { const r = getRec('dim'); r.balloons = r.balloons.filter(x => x.id !== d.baldel); saveRec(r, true); render(); return; }
   if (d.radd) { const r = recFor(d.radd); const last = r[d.arr][r[d.arr].length - 1] || {}; r[d.arr].push(d.arr === 'insp' ? { date: last.date || '', time: '', coat: last.coat || '', spec: last.spec || '', visual: 'OK', actual: '' } : {}); saveRec(r, true); render(); return; }
   if (d.rdel) { const r = recFor(d.rdel); r[d.arr].splice(+d.i, 1); saveRec(r, true); render(); return; }
+  if (d.boyref) { await boyLoad(true); render(); return; }
   if (d.recpdf) return recPdf(d.recpdf);
   if (d.phadd2) { const fs = await pickFiles('image/*', true); if (!fs.length) return; const m = $('#recMsg'); if (m) { m.className = 'msg'; m.textContent = 'Fotoğraflar işleniyor…'; } try { const [r, arr] = phTarget(d.phadd2); for (const f of fs) arr.push(await putPhoto(f, 1600)); saveRec(r, true); render(); } catch (err) { if (m) { m.className = 'msg err'; m.textContent = err.message; } } return; }
   if (d.phrm) { const [r, arr] = phTarget(d.phrm); const ref = arr.splice(+d.i, 1)[0]; Files.del(ref); saveRec(r, true); render(); return; }
