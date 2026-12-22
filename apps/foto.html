@@ -222,9 +222,9 @@ function addPhoto(u, kind, blob, ext, meta) { const at = Date.now(), by = me().n
     r.ph.push(Object.assign({ b: id, at, by, ext: ext || '.jpg', size: blob.size }, meta || {})); PH[key] = r; await PS.put(key, r); });
   ADDQ = p.catch(() => {}); return p; }
 async function upload(kind, files) {
-  const u = SEL; if (!u || !PS) return; files = [...files]; if (!files.length) return; const pk = window.__tmsPick && Date.now() - window.__tmsPick.at < 60000 ? window.__tmsPick : null; window.__tmsPick = null; UP = { n: 0, t: files.length, ok: 0, e: 0, sel: pk ? pk.sel : files.length, drop: pk ? pk.drop : 0 }; upDraw(); render(); let ok = 0;
-  await Promise.all(files.map(async f => { try { await addPhoto(u, kind, f, (/\.(jpe?g|png|heic|heif|webp|mp4|mov|m4v|webm|3gp|avi)$/i.exec(f.name || '') || [/^video\//.test(f.type || '') ? (/quicktime/.test(f.type) ? '.mov' : '.mp4') : '.jpg'])[0].toLowerCase()); ok++; } catch (err) { toast('Kaydedilemedi: ' + (err.code === 'too_large' ? 'sunucu programı güncel değil (büyük dosya parça parça gönderilemedi)' : (err.message || err))); } UP.n++; UP.ok = ok; UP.e = UP.n - ok; upDraw(); }));
-  const fin = UP; UP = null; render(); thumbs(); upDraw(fin); if (ok) toast(ok + ' dosya kaydedildi (' + KN[kind] + ').');
+  const u = SEL; if (!u || !PS) return; files = [...files]; if (!files.length) return; const pk = window.__tmsPick && Date.now() - window.__tmsPick.at < 60000 ? window.__tmsPick : null; window.__tmsPick = null; const U = UP = { n: 0, t: files.length, ok: 0, e: 0, sel: pk ? pk.sel : files.length, drop: pk ? pk.drop : 0 }; upDraw(); render(); let ok = 0;   /* U: bu yüklemenin sayacı (başka yükleme / kamera UP'ı değiştirse de) */
+  await Promise.all(files.map(async f => { try { await addPhoto(u, kind, f, (/\.(jpe?g|png|heic|heif|webp|mp4|mov|m4v|webm|3gp|avi)$/i.exec(f.name || '') || [/^video\//.test(f.type || '') ? (/quicktime/.test(f.type) ? '.mov' : '.mp4') : '.jpg'])[0].toLowerCase()); ok++; } catch (err) { toast('Kaydedilemedi: ' + (err.code === 'too_large' ? 'sunucu programı güncel değil (büyük dosya parça parça gönderilemedi)' : (err.message || err))); } U.n++; U.ok = ok; U.e = U.n - ok; if (UP === U) upDraw(); }));
+  const fin = U; if (UP === U) UP = null; render(); thumbs(); upDraw(fin); if (ok) toast(ok + ' dosya kaydedildi (' + KN[kind] + ').');
 }
 /* ---------------- fotoğraf görüntüleyici: büyük görünüm, ‹ › / kaydırma / ok tuşları ile gezinme ---------------- */
 let VW = null;

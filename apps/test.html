@@ -438,7 +438,7 @@ html.only-live #top,html.only-live #strip,html.only-live #tvBtn{display:none!imp
   <div id="liveBar" hidden></div>
   <section id="tab-info" hidden></section><section id="tab-monitor" hidden></section><section id="tab-charts" hidden></section>
   <section id="tab-elec" hidden></section><section id="tab-airflow" hidden></section><section id="tab-multi" hidden></section><section id="tab-bp" hidden></section>
-  <section id="tab-check" hidden></section><section id="tab-plc" hidden></section><section id="tab-files" hidden></section><section id="tab-compare" hidden></section><section id="tab-archive" hidden></section>
+  <section id="tab-check" hidden></section><section id="tab-pset" hidden></section><section id="tab-plc" hidden></section><section id="tab-files" hidden></section><section id="tab-compare" hidden></section><section id="tab-archive" hidden></section>
   <section id="tab-probes" hidden></section><section id="tab-settings" hidden></section><section id="tab-coolzone" hidden></section>
 </main>
 <div id="tip" class="tip" hidden></div><div id="toasts" aria-live="polite"></div>
@@ -662,6 +662,7 @@ const hubItem = t => ({ id: t.id, ref: t.systems.slice(0, t.sysCount).map(s => s
   pEl: t.summaryDev && isNum(t.summaryDev.pEl) ? t.summaryDev.pEl : null, pElMode: t.summaryDev && isNum(t.summaryDev.qHeat) && !isNum(t.summaryDev.qCool) ? 'heat' : 'cool',
   plc: !!t.prod.plc, type: t.info.testType || 'perf', started: t.rec && t.rec.start || null, finished: isDone(t) ? (t.rec.end || t.updated) : null, approved: !!(t.approval && t.approval.state === 'ok'),
   water: isWaterUnit(t), rep: { done: !!(t.rec && t.rec.done) || (t.reports || []).some(r => r.type !== 'air'), water: (t.pdfs || []).some(p => p.kind === 'water'), plc: !!(t.prod.plc && t.plc.io.length && t.plc.io.every(x => x.ok)) }, pr: String(t.info.project || '').trim(), sn: String(t.info.serial || '').trim(), model: [t.info.series, t.info.model || t.info.modelText].filter(Boolean).join(' '), device: t.info.deviceName || '', customer: t.info.customer || '',
+  pset: t.pset ? { hp: t.pset.hp || '', lp: t.pset.lp || '', ok: t.pset.ok == null ? null : t.pset.ok } : null, deviceName: t.info.deviceName || '',
   status: t.approval && t.approval.state === 'ok' ? 'Test kabul edildi' : t.approval && t.approval.state === 'rej' ? 'Test reddedildi' : isDone(t) ? 'Onay bekliyor' : t.rec && t.rec.done ? 'Ölçüm bitti – tamamlanmadı' : t.rec && t.rec.start ? 'Test sürüyor' : 'Test açıldı',
   run: t.run && t.run.name ? 'Test ' + (t.run.no || 1) + ' – ' + t.run.name : '', at: t.updated || t.created });
 function hubPublishOne(t) { try { if (HUB && t && (t.info.project || t.info.serial)) HUB.publish('test', [hubItem(t)], false); } catch (e) {} }
@@ -1189,6 +1190,7 @@ function setDiffIssues(t) {
   { const so = isNum(num(t.sound.out)), si = isNum(num(t.sound.inn));
     if (isSplitUnit(t)) { if (!so) out.push(_('Dış ünite ses seviyesi girilmedi (split üründe iç ve dış ünite sesi zorunlu)', 'Outdoor unit sound level not entered (split: indoor and outdoor required)')); if (!si) out.push(_('İç ünite ses seviyesi girilmedi (split üründe iç ve dış ünite sesi zorunlu)', 'Indoor unit sound level not entered (split: indoor and outdoor required)')); }
     else if (!so) out.push(_('Dış ünite ses seviyesi girilmedi (zorunlu)', 'Outdoor unit sound level not entered (required)')); }
+  { const c = psChk(t); if (c.exp) for (const [k, m] of (c.items || [])) if (k !== 'ok') out.push(_('Basınç set değerleri: ', 'Pressure set values: ') + m); }
   if (!isNum(P.diff)) out.push(_('Diferansiyel girilmedi', 'Differential not entered'));
   else if (P.diff < DIFF_RANGE[0] || P.diff > DIFF_RANGE[1]) out.push(_('Diferansiyel 0–10 K arasında olmalı', 'Differential must be 0–10 K'));
   return out;
@@ -3480,6 +3482,7 @@ const TABS = [
   ['airflow', { tr: 'Hava Debisi', en: 'Air Flow' }],
   ['multi', { tr: 'Çoklu Ölçüm', en: 'Multi Measurement' }],
   ['check', { tr: 'Kontrol Listesi', en: 'Checklist' }],
+  ['pset', { tr: 'Basınç set değerleri', en: 'Pressure set values' }],
   ['plc', { tr: 'PLC / IO', en: 'PLC / IO' }],
   ['files', { tr: 'Fotoğraf ve Ekler', en: 'Photos & Attachments' }],
   ['compare', { tr: 'Test Karşılaştırma', en: 'Test Comparison' }],
@@ -3491,6 +3494,28 @@ const TABS = [
 let curTab = 'monitor';
 const RENDER = {}; // sekme → çizim fonksiyonu
 RENDER.multi = renderMulti;
+/* ---------------- Basınç set değerleri (FG-O-09.22): testçi cihazdaki yüksek / alçak basınç switch ayarını girer; ürün basınç set değeriyle (Kalite Kontrol › Basınç set değerleri) karşılaştırılır. Girilmeden / uyuşmadan test tamamlanmaz. ---------------- */
+const PSM = (() => { try { return parent && parent !== window ? parent.TMSPSET : null; } catch (e) { return null; } })();
+if (PSM) PSM.load().then(() => { if (curTab === 'pset') renderPset(); });
+function psExp(t) { t = t || T; if (!PSM) return null; const ref = (t.systems || [])[0] && t.systems[0].ref; return PSM.forUnit(t.info.project || '', t.info.deviceName || [t.info.series, t.info.model].filter(Boolean).join(''), ref); }
+function psChk(t) { t = t || T; const e = psExp(t), p = t.pset || {}; return PSM ? Object.assign(PSM.check(e, p.hp, p.lp), { exp: e }) : { ok: null, msg: [], exp: null }; }
+const f2b = v => v == null || !isFinite(v) ? '—' : String(Math.round(v * 100) / 100).replace('.', ',');
+function renderPset() { const el = $('tab-pset'); if (!el) return; const c = psChk(), e = c.exp, p = T.pset || {}, ro = !can('edit') || isDone(T);
+  el.innerHTML = `<div class="card"><h3 style="margin-top:0">${_('Basınç switch set değerleri', 'Pressure switch set values')} <span class="u">FG-O-09.22</span></h3>
+    ${e ? `<table class="grid" style="max-width:760px"><tbody>
+      <tr><th>${_('Cihaz', 'Unit')}</th><td>${esc(T.info.project || '')} · ${esc(T.info.deviceName || '')} · ${esc(e.ref)}</td></tr>
+      <tr><th>${_('Maks. dış ortam / kondenzasyon', 'Max. ambient / condensing')}</th><td>${f2b(e.amb)} °C (${e.water ? _('su soğutmalı', 'water cooled') : _('hava soğutmalı', 'air cooled')}) → ${f2b(e.tk)} °C${e.def ? ' <span class="u">' + _('varsayılan; Kalite Kontrol › Basınç set değerleri\'nde değiştirilebilir', 'default') + '</span>' : ''}</td></tr>
+      <tr><th>${_('Yüksek basınç set değeri (PS)', 'High pressure set value (PS)')}</th><td><b>${f2b(e.PS)} bar</b></td></tr>
+      <tr><th>${_('Alçak basınç set değeri', 'Low pressure set value')}</th><td><b>${e.lp != null ? f2b(e.lp) + ' bar' : '—'}</b></td></tr>
+      <tr><th>${_('Kaçak test basıncı · emniyet valfi · HP switch', 'Leak test · relief valve · HP switch')}</th><td>${f2b(e.leak)} bar · ${f2b(e.valve)} bar · ${f2b(e.hpSw)} bar</td></tr></tbody></table>` : `<p class="note">${_('Ürün basınç set değeri hesaplanamadı: soğutucu akışkan seçilmemiş ya da tabloda yok.', 'No product set value (refrigerant missing).')}</p>`}
+    <div class="row" style="gap:14px;margin-top:12px;flex-wrap:wrap">
+      <label>${_('Cihazda ayarlanan yüksek basınç (bar)', 'High pressure set on unit (bar)')} *<br><input id="psHp" inputmode="decimal" value="${esc(p.hp ?? '')}" ${ro ? 'disabled' : ''} style="width:120px;font-size:18px"></label>
+      <label>${_('Cihazda ayarlanan alçak basınç (bar)', 'Low pressure set on unit (bar)')} *<br><input id="psLp" inputmode="decimal" value="${esc(p.lp ?? '')}" ${ro ? 'disabled' : ''} style="width:120px;font-size:18px"></label></div>
+    <div id="psRes" style="margin-top:10px">${psResHtml(c)}</div>
+    <p class="u">${_('Uygun: yüksek basınç PS\'i geçmez ve PS\'ten en çok 1 bar düşük; alçak basınç tablodaki değer ±0,3 bar. Girilmeden ya da uyuşmadan test tamamlanmaz.', 'OK: HP ≤ PS and within 1 bar; LP within ±0.3 bar. Required to complete the test.')}</p></div>`;
+  for (const id of ['psHp', 'psLp']) { const i = $(id); if (i) i.oninput = () => { T.pset = Object.assign({}, T.pset, { [id === 'psHp' ? 'hp' : 'lp']: i.value.trim(), by: (ME() && ME().name) || '', at: Date.now() }); const r = psChk(); T.pset.ok = r.ok; $('psRes').innerHTML = psResHtml(r); touch(); try { hubPublishOne(T); } catch (e) {} updateBadges(); }; } }
+function psResHtml(c) { return (c.items || []).map(([k, m]) => `<div class="${k === 'ok' ? 'ok' : 'bad'}" style="font-weight:700;margin:3px 0;color:var(--${k === 'ok' ? 'ok' : 'bad'})">${k === 'ok' ? '✓' : k === 'miss' ? '•' : '✗'} ${esc(m)}</div>`).join('') || (c.msg || []).map(m => `<div class="u">${esc(m)}</div>`).join(''); }
+RENDER.pset = renderPset;
 
 /* ---------------- yol tabanlı bağlama ---------------- */
 function getPath(o, p) { return p.split('.').reduce((a, k) => a == null ? a : a[k], o); }
@@ -3702,7 +3727,8 @@ function finishTestDialog() {
   if (iss.length) {
     const m = modal(`<h3>${_('Test bitirilemiyor', 'Cannot finish the test')}</h3><p>${_('Aşağıdaki bilgiler zorunludur (set 5–35 °C, diferansiyel 0–10 K, besleme, ses seviyesi):', 'The following are required (set 5–35 °C, differential 0–10 K, supply, sound level):')}</p>
       <ul class="pre">${iss.map(x => `<li class="bad">${esc(x)}</li>`).join('')}</ul>
-      <div class="foot"><button data-close>${_('Kapat', 'Close')}</button><button class="primary" id="sdGo">${_('Test Bilgileri\'ne git', 'Go to Test Info')}</button></div>`);
+      <div class="foot"><button data-close>${_('Kapat', 'Close')}</button>${iss.some(x => /^Basınç set|^Pressure set/.test(x)) ? `<button id="sdPs">${_('Basınç set değerleri\'ne git', 'Go to pressure set values')}</button>` : ''}<button class="primary" id="sdGo">${_('Test Bilgileri\'ne git', 'Go to Test Info')}</button></div>`);
+    const sp = m.el.querySelector('#sdPs'); if (sp) sp.onclick = () => { m.close(); showTab('pset'); };
     m.el.querySelector('#sdGo').onclick = () => { m.close(); showTab('info'); setTimeout(() => { const e = document.querySelector('#tab-info .bad') || document.querySelector('[data-b="prod.setT"]'); if (e) { e.scrollIntoView({ block: 'center' }); e.focus(); } }, 50); };
     return;
   }

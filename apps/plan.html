@@ -1982,6 +1982,11 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
   const base=s=>{ const m=nm(s).match(/^[A-Z]+\d+/); return m?m[0]:nm(s); };
   const H_IDX={full:new Map(),base:new Map()};
   /* Mobil › Cihaz kilosu: geçmiş ağırlıklar – etiket listesi (Cihaz_Etiketleri.xlsm, 4'lü malzeme kodu) + programda kaydedilen etiketler. Satır: [malzeme kodu, model, kg, kaynak, seri, yıl] */
+  /* Cihaz kilosu (Mobil › Fotoğraf, depo "kilo"): tartılan kilo etikete Unit Weight olarak gelir; ürün basınç set değeri (TMSPSET) etikete PS olarak */
+  let KILO={}; try{ if(H&&H.store){ const ks=H.store('kilo'); ks.all().then(o=>{ KILO=o||{}; }).catch(()=>{}); ks.watch(ch=>{ for(const x of ch){ if(x.del) delete KILO[x.k]; else KILO[x.k]=x.v; } }); } }catch(e){}
+  const PSM=(()=>{ try{ const p=window.parent!==window&&window.parent.TMSPSET; if(p) p.load(); return p||null; }catch(e){ return null; } })();
+  const kiloOf=u=>{ for(const r of Object.values(KILO)){ if(!r||String(r.pr)!==String(u.pr)||r.part==='ic') continue; const kg=parseFloat(String(r.kg==null?'':r.kg).replace(',','.')); if(kg>0&&(r.sn||[]).map(String).includes(String(u.sn))) return {kg,hist:!!r.hist,by:r.by||'',at:r.at||0}; } return null; };
+  window.__tmsLblWt=()=>unitsAll().map(u=>{ const l=etOf(u).lbl, f=l&&(l.f||l), v=f&&f.wt, w=v&&typeof v==='object'?v.v:v, est=new Set((l&&l.est)||[]).has('wt'); return w?[u.pr,u.sn,u.mo,parseFloat(String(w).replace(',','.')),est]:null; }).filter(Boolean);
   window.__tmsKgHist=()=>{ const out=[], kgv=v=>{ v=v&&typeof v==='object'?v.v:v; const n=parseFloat(String(v==null?'':v).replace(',','.')); return n>0?n:null; };
     for(const r of (D.lbl||[])){ const kg=kgv(r[18]); if(kg) out.push([String(r[4]||'').trim(),String(r[3]||''),kg,'etiket',String(r[0]||''),String(r[5]||'')]); }
     for(const u of unitsAll()){ const l=etOf(u).lbl, f=l&&(l.f||l); const kg=f&&kgv(f.wt); if(kg) out.push([String(u.ma||'').trim(),String(u.mo||''),kg,'etiket',u.pr+'/'+u.sn,String(kgv(f.year)||'')]); }
@@ -2052,8 +2057,10 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
     if(t&&fin(t.air)) set('air',String(Math.round(t.air)),'Test Merkezi tasarım şartı');
     const total=c&&c.total>0?c.total:num(String((f.chg||{}).v||'').split('+').reduce((s,x)=>s+(num(x)||0),0)), g=num((f.gwp||{}).v);
     if(total>0&&g>0) set('co2',fdot(total*g/1000,3),'hesap: '+fdot(total,2)+' kg × GWP '+g,!!(f.chg&&f.chg.est));
+    { const pe=PSM&&ak&&!NOGAS.has(ak)?PSM.forUnit(u.pr,u.mo,ak):null; if(pe) set('ps',fdot(pe.PS,2),'Basınç set değerleri (FG-O-09.22) · '+pe.amb+' °C dış ortam'); }
     if(K&&(isWater(u,t)?PS_W[K]:null)) set('ps',fdot(PS_W[K],2),'hesap: '+K+' su soğutmalı (55 °C)'); else if(PS[K]) set('ps',fdot(PS[K],2),'hesap: '+K+' maks. yoğuşma');
     const HC=vp==='kon'||vp==='pano'?[]:histFor(u), pick=(i,f)=>{ for(const h of HC){ const v=f(h.rows.map(r=>r[i])); if(v!=null&&v!=='') return [v,'geçmiş etiket · '+h.how+' ('+h.rows.length+')']; } return [null]; };
+    { const kw=vp?null:kiloOf(u); if(kw) set('wt',fdot(kw.kg,0),kw.hist?'Cihaz kilosu (geçmiş kayıttan)':'Cihaz kilosu (tartı)'); }
     { const [w,s]=pick(18,median); if(w) set('wt',fdot(w,0),s,true); }
     for(const [k,i] of [['amb',12],['ctv',14],['hz',15],['opv',13],['qc',11],['qh',10],['pc',16],['ph',17],['model',2],['series',1]]){ let [v,s]=pick(i,mode); if(!v) continue; v=String(v).trim(); if(k==='amb') v=v.replace(/\s*°\s*C/gi,'').replace(/\s*\/\s*/g,'/'); else if(k!=='opv') v=v.replace(/^([\d.,\/\s]+?)\s*(VAC|V|Hz|kW)$/i,'$1').replace(',','.'); set(k,v,s,true); }
     /* katalogdan yalnız seri (model tipi seri/modelden gelir); kapasite, güç, ağırlık gibi değer önerileri kaldırıldı */

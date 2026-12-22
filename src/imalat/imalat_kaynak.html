@@ -2797,7 +2797,7 @@ function bindLazer(A, cur){
     pin.addEventListener("keydown",e=>{ if(e.key==="Enter") add(); else if(e.key==="Escape") cancel(); });
     // "+ Yeni plaka ekle" giriş satırını açar; "✔ Plakayı onayla" kaydeder; "İptal" kapatır
     const row=sec.querySelector(".padd"), nb=sec.querySelector("[data-pnew]");
-    const lastSz=()=>{ const r=g.plates[g.plates.length-1]; return r?`${r.w}x${r.h}`:""; };
+    const lastSz=()=>{ const P=livePlates(projSel,g.key), r=P[P.length-1];   /* plakası olmayan grupta g.plates yok (Kadir Ç. hatası) */ return r?`${r.w}x${r.h}`:""; };
     const open=()=>{ row.hidden=false; nb.parentElement.hidden=true; if(!pin.value) pin.value=lastSz(); prev(); keep(); pin.focus(); try{ pin.select(); }catch(e){} };   /* son girilen ölçü hazır gelir */
     const cancel=()=>{ delete PADD[projSel+'|'+g.key]; row.hidden=true; nb.parentElement.hidden=false; pin.value=""; pn.value=1; pv.textContent=""; pin.classList.remove("need"); };
     nb.addEventListener("click",open); sec.querySelector("[data-pcancel]").addEventListener("click",cancel);
