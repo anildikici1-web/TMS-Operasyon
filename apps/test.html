@@ -692,7 +692,7 @@ const hubItem = t => ({ id: t.id, ref: t.systems.slice(0, t.sysCount).map(s => s
   plc: !!t.prod.plc, type: t.info.testType || 'perf', started: t.rec && t.rec.start || null, finished: isDone(t) ? (t.rec.end || t.updated) : null, approved: !!(t.approval && t.approval.state === 'ok'),
   water: isWaterUnit(t), rep: { done: !!(t.rec && t.rec.done) || (t.reports || []).some(r => r.type !== 'air'), water: (t.pdfs || []).some(p => p.kind === 'water'), plc: !!(t.prod.plc && t.plc.io.length && t.plc.io.every(x => x.ok)) }, pr: String(t.info.project || '').trim(), sn: String(t.info.serial || '').trim(), model: [t.info.series, t.info.model || t.info.modelText].filter(Boolean).join(' '), device: t.info.deviceName || '', customer: t.info.customer || '',
   pset: t.pset ? { hp: t.pset.hp || '', lp: t.pset.lp || '', ok: t.pset.ok == null ? null : t.pset.ok } : null, deviceName: t.info.deviceName || '',
-  status: t.approval && t.approval.state === 'ok' ? 'Test kabul edildi' : t.approval && t.approval.state === 'rej' ? 'Test reddedildi' : isDone(t) ? 'Onay bekliyor' : t.rec && t.rec.done ? 'Ölçüm bitti – tamamlanmadı' : t.rec && t.rec.start ? 'Test sürüyor' : 'Test açıldı',
+  status: t.cancel ? 'Vazgeçildi' : t.approval && t.approval.state === 'ok' ? 'Test kabul edildi' : t.approval && t.approval.state === 'rej' ? 'Test reddedildi' : isDone(t) ? 'Onay bekliyor' : t.rec && t.rec.done ? 'Ölçüm bitti – tamamlanmadı' : t.rec && t.rec.start ? 'Test sürüyor' : 'Test açıldı',
   run: t.run && t.run.name ? 'Test ' + (t.run.no || 1) + ' – ' + t.run.name : '', at: t.updated || t.created });
 function hubPublishOne(t) { try { if (HUB && t && (t.info.project || t.info.serial)) HUB.publish('test', [hubItem(t)], false); } catch (e) {} }
 async function hubPublishAll() { try { if (!HUB) return; const all = (await DB.all('tests')).filter(t => t && t.info && (t.info.project || t.info.serial)); HUB.publish('test', all.map(hubItem), true); } catch (e) {} }
@@ -3681,7 +3681,7 @@ RENDER.home = async () => {
   const el = $('tab-home'); if (!el) return;
   let all = []; try { all = (await DB.all('tests')).filter(t => t && t.info); } catch (e) {}
   if (curTab !== 'home') return;
-  const open = all.filter(t => !isDone(t) && (t.info.serial || t.info.project)).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  const open = all.filter(t => !isDone(t) && !t.cancel && (t.info.serial || t.info.project)).sort((a, b) => (b.updated || 0) - (a.updated || 0));
   const has = new Set(all.map(t => String(t.info.project || '').trim() + '|' + String(t.info.serial || '').trim()));
   const eod = new Date(); eod.setHours(23, 59, 59, 999);
   const tcDue = x => x.tc && x.tc[0] && !x.tc[1] && new Date(x.tc[0]) <= eod;
@@ -3693,6 +3693,7 @@ RENDER.home = async () => {
   const cur = rec.on && T.info.serial ? T : null;
   el.innerHTML = `<div class="hm">
     <div class="hm-head"><div><h1>${_('Test Merkezi', 'Test Center')}</h1><p class="u">${esc(today)}${me ? ' · ' + esc(me) : ''} · ${_('teste hazır', 'ready for test')} ${ready.length} · ${_('devam eden', 'in progress')} ${open.length}</p></div>
+      ${can('approve') && open.some(t => ageD(t) >= 7) ? `<button id="hmClean" class="hm-live">${_('Eski yarım testleri kapat', 'Close old unfinished tests')} (${open.filter(t => ageD(t) >= 7).length})</button>` : ''}
       ${cur ? `<button class="hm-live" data-hopen="${esc(cur.id)}"><span class="dot"></span>${_('Şu an ölçümde', 'Measuring now')}: <b>${esc(cur.info.serial)}</b> ${esc(cur.info.deviceName || '')}</button>` : ''}</div>
     <div class="hm-cards">
       <button class="hm-card pri" id="hmNew"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M10 8l6 4-6 4z"/></svg>
@@ -3700,18 +3701,23 @@ RENDER.home = async () => {
       <button class="hm-card" id="hmCont" ${open.length ? '' : 'disabled'}><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="var(--warn)" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
         <b>${_('Devam eden test', 'Continue a test')}</b><span>${open.length ? esc((open[0].info.serial || '') + ' · ' + (open[0].info.deviceName || open[0].info.project || '')) + ' — ' + _('kaldığın adımdan devam et', 'continue where you left off') : _('Yarım kalan test yok', 'No unfinished test')}</span></button>
       <div class="hm-card"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10h14V9M10 13h4"/></svg>
-        <b>${_('Test arşivi', 'Test archive')}</b><span>${_('Seri no, proje veya model ile ara; raporu aç.', 'Search by serial, project or model; open the report.')}</span>
+        <b>${_('Test arşivi', 'Test archive')}</b><span>${_('Bütün testler, raporlar ve onay bekleyenler. Seri no, proje veya model ile de arayabilirsiniz.', 'All tests, reports and pending approvals; or search by serial, project or model.')}</span>
+        <button type="button" class="primary" id="hmArcOpen" style="align-self:flex-start">${_('Arşivi aç', 'Open archive')} →</button>
         <form id="hmArc" class="inl" style="margin-top:auto"><input id="hmQ" value="${esc(HOME_Q)}" placeholder="${_('Seri no / proje no…', 'Serial / project no…')}" style="flex:1;min-width:0"><button type="submit">${_('Ara', 'Search')}</button></form></div>
     </div>
     <div class="hm-lists">
       <div class="card"><h3>${_('Devam eden testler', 'Tests in progress')} <span class="u">${open.length}</span></h3>
-        ${open.length ? open.slice(0, 12).map(t => { const [ph, c] = phase(t); return `<div class="hm-row"><b>${esc(t.info.serial || '—')}</b><span class="g">${esc([t.info.project, t.info.deviceName].filter(Boolean).join(' · '))}${runTitle(t) ? ` <span class="u">${esc(runTitle(t))}</span>` : ''}<small>${esc(t.info.personnel || '')} · ${dt(t.updated)}</small></span><span class="hp ${c}">${esc(ph)}</span><button class="small" data-hopen="${esc(t.id)}">${_('Devam et', 'Continue')} →</button></div>`; }).join('') : `<p class="u">${_('Yarım kalan test yok.', 'No unfinished test.')}</p>`}</div>
+        <p class="u" style="margin-top:-4px">${_('Testi bitiren personel "Onay ve rapor" adımında "✓ Testi tamamla" demeli; yapılmayacak testten "Vazgeç" ile çıkın. Ölçümü bitip tamamlanmamış testi olan personel yeni test açamaz.', 'Complete finished tests in "Approval & report"; leave tests that will not be done with "Cancel". Personnel with a measured but uncompleted test cannot open a new one.')}</p>
+        ${open.length ? open.slice(0, 15).map(t => { const [ph, c] = phase(t), d = ageD(t); return `<div class="hm-row"><b>${esc(t.info.serial || '—')}</b><span class="g">${esc([t.info.project, t.info.deviceName].filter(Boolean).join(' · '))}${runTitle(t) ? ` <span class="u">${esc(runTitle(t))}</span>` : ''}<small>${esc(t.info.personnel || '')} · ${dt(t.updated)}${d >= 2 ? ` · <b style="color:var(--bad)">${d} ${_('gündür bekliyor', 'days idle')}</b>` : ''}</small></span><span class="hp ${d >= 2 ? 'bad' : c}">${esc(ph)}</span>${canCancelT(t) ? `<button class="small" data-hcan="${esc(t.id)}">${_('Vazgeç', 'Cancel')}</button>` : ''}<button class="small" data-hopen="${esc(t.id)}">${_('Devam et', 'Continue')} →</button></div>`; }).join('') + (open.length > 15 ? `<p class="u">+${open.length - 15} ${_('test daha', 'more')}</p>` : '') : `<p class="u">${_('Yarım kalan test yok.', 'No unfinished test.')}</p>`}</div>
       <div class="card"><h3>${_('Teste hazır (planlamadan)', 'Ready for test (from planning)')} <span class="u">${ready.length}</span></h3>
         <p class="u" style="margin-top:-4px">${_('Planlamada test hazırlığı bitmiş ya da testi bugüne planlanmış, henüz testi açılmamış cihazlar.', 'Units whose test preparation is done or whose test is planned for today, with no test opened yet.')}</p>
         ${ready.length ? ready.slice(0, 30).map(x => `<div class="hm-row"><b>${esc(x.sn)}</b><span class="g">${esc([x.pr, x.model].filter(Boolean).join(' · '))}<small>${esc([x.ak, x.customer, x.date ? _('termin ', 'due ') + x.date : ''].filter(Boolean).join(' · '))}</small></span>${(() => { const late = x.tc && x.tc[0] && new Date(x.tc[0]) < new Date(new Date().toDateString()); return x.status === 'Test hazırlık bitti' ? `<span class="hp ok">${_('Hazırlık bitti', 'Prep done')}</span>` : late ? `<span class="hp warn">${_('Test planı geçti', 'Test overdue')}</span>` : `<span class="hp">${_('Bugün planlı', 'Planned today')}</span>`; })()}${can('edit') ? `<button class="small primary" data-hplan="${esc(x.id)}">${_('Başlat', 'Start')} →</button>` : ''}</div>`).join('') : `<p class="u">${_('Planlamadan gelen bekleyen cihaz yok.', 'No waiting units from planning.')}</p>`}</div>
     </div></div>`;
   $('hmNew').onclick = () => startTestPick(ready);
   if ($('hmCont')) $('hmCont').onclick = () => open.length && continueTest(open[0].id);
+  $('hmArcOpen').onclick = () => { try { archQ.q = ''; } catch (e) {} HOME_Q = ''; showTab('archive'); };
+  if ($('hmClean')) $('hmClean').onclick = () => cleanupDialog(open.filter(t => ageD(t) >= 7));
+  $$('[data-hcan]', el).forEach(b => b.onclick = () => { const t = open.find(x => x.id === b.dataset.hcan); if (t) cancelDialog([t]); });
   $('hmArc').onsubmit = e => { e.preventDefault(); HOME_Q = $('hmQ').value.trim(); try { archQ.q = HOME_Q; } catch (e) {} showTab('archive'); };
   $$('[data-hopen]', el).forEach(b => b.onclick = () => continueTest(b.dataset.hopen));
   $$('[data-hplan]', el).forEach(b => b.onclick = () => { const x = ready.find(y => y.id === b.dataset.hplan); if (x) startFromPlan(x); });
@@ -3721,8 +3727,9 @@ async function continueTest(id) {
   showTab(firstOpenStep());
 }
 /** yeni test: planlamadaki cihazdan ya da boş */
-function startTestPick(ready) {
+async function startTestPick(ready) {
   if (!can('edit')) return denied();
+  if (!(await pendingGuard())) return;
   if (rec.on) { alert(_('Önce süren ölçümü bitirin.', 'Finish the running measurement first.')); return; }
   const L1 = hubLookup().filter(x => x.src === 'plan' && x.sn && !x.done && !x.wait);
   const m = modal(`<h3>${_('Yeni test başlat', 'Start new test')}</h3>
@@ -3742,6 +3749,7 @@ function startTestPick(ready) {
 }
 async function startFromPlan(x) {
   if (!can('edit')) return denied();
+  if (!(await pendingGuard())) return;
   if (rec.on) { alert(_('Önce süren ölçümü bitirin.', 'Finish the running measurement first.')); return; }
   const ex = (await DB.all('tests')).filter(t => t && t.info && String(t.info.serial || '') === x.sn && String(t.info.project || '') === String(x.pr || ''));
   const m = modal(`<h3>${_('Teste başla', 'Start test')}</h3><p><b>${esc(x.sn)}</b> · ${esc([x.pr, x.model, x.ak].filter(Boolean).join(' · '))}</p>
@@ -3761,6 +3769,68 @@ async function startFromPlan(x) {
   };
   m.el.querySelector('#spC').onclick = () => go('cool');
   m.el.querySelector('#spH').onclick = () => go('heat');
+}
+
+
+/* ---------------- yarım kalan testler: poka-yoke ----------------
+   1) Ölçüm bitince doğrudan "Onay ve rapor" adımı ve tamamla sorusu açılır.
+   2) Ölçümü bitmiş ama tamamlanmamış testi olan personel yeni test açamaz (tamamla ya da vazgeç).
+   3) Yapılmayacak test "Vazgeç" ile kapatılır (neden zorunlu); devam edenlerden çıkar, arşivde "Vazgeçildi" görünür.
+   4) Yönetici 7 günden eski yarım testleri toplu kapatabilir. */
+const ageD = t => Math.floor((Date.now() - (t.updated || t.created || Date.now())) / 86400000);
+const canCancelT = t => { const me = ME(); if (!me) return true; return can('approve') || me.role === 'admin' || (can('edit') && (!t.info.personnel || t.info.personnel === me.name)); };
+function afterStopPrompt() {
+  if (stepsOn()) showTab('finish');
+  const m = modal(`<h3>${_('Ölçüm bitti', 'Measuring stopped')}</h3><p>${_('Test henüz tamamlanmadı. Şimdi "✓ Testi tamamla" deyin: zorunlu bilgiler denetlenir ve test yönetici onayına düşer. Tamamlanmayan test "devam eden" olarak kalır.', 'The test is not completed yet. Press "✓ Complete test" now; the test then goes to manager approval. An uncompleted test stays "in progress".')}</p>
+    <div class="foot"><button data-close>${_('Sonra', 'Later')}</button><button id="asCont">${_('▶ Ölçüme devam', '▶ Resume measuring')}</button><button class="primary" id="asDone">✓ ${_('Testi tamamla', 'Complete test')}</button></div>`);
+  m.el.querySelector('#asDone').onclick = () => { m.close(); completeTestDialog(); };
+  m.el.querySelector('#asCont').onclick = () => { m.close(); toggleRec(); };
+}
+/** yeni test açmadan önce: bu personelin ölçümü bitmiş ama tamamlanmamış testi varsa açtırmaz */
+async function pendingGuard() {
+  const me = (ME() && ME().name) || ''; if (!me) return true;
+  let all = []; try { all = await DB.all('tests'); } catch (e) { return true; }
+  const L1 = all.filter(t => t && t.info && t.info.personnel === me && !t.cancel && t.rec && t.rec.done && !isDone(t) && !(rec.on && t.id === T.id));
+  if (!L1.length) return true;
+  const m = modal(`<h3>${_('Tamamlanmamış testiniz var', 'You have uncompleted tests')}</h3>
+    <p>${_('Ölçümü bitmiş ama "✓ Testi tamamla" denmemiş testleriniz var. Yeni teste başlamadan önce her birini tamamlayın ya da yapılmayacaksa vazgeçin.', 'You have measured tests that were not completed. Complete each one, or cancel it, before starting a new test.')}</p>
+    <div class="tw"><table class="grid"><tbody>${L1.map(t => `<tr><td><b>${esc(t.info.serial || '—')}</b></td><td>${esc([t.info.project, t.info.deviceName, runTitle(t)].filter(Boolean).join(' · '))}</td><td class="nw">${dt(t.rec.end || t.updated)}</td><td class="nw"><button class="small primary" data-pgo="${esc(t.id)}">${_('Tamamla', 'Complete')} →</button> <button class="small" data-pcan="${esc(t.id)}">${_('Vazgeç', 'Cancel')}</button></td></tr>`).join('')}</tbody></table></div>
+    <div class="foot"><button data-close>${_('Kapat', 'Close')}</button></div>`, { wide: true });
+  $$('[data-pgo]', m.el).forEach(b => b.onclick = async () => { m.close(); await openTest(b.dataset.pgo, true); showTab('finish'); });
+  $$('[data-pcan]', m.el).forEach(b => b.onclick = () => { m.close(); cancelDialog([L1.find(t => t.id === b.dataset.pcan)]); });
+  return false;
+}
+/** testten vazgeç: neden zorunlu; birden çok test (yönetici toplu kapatma) */
+function cancelDialog(L1, why0) {
+  L1 = L1.filter(Boolean); if (!L1.length) return;
+  if (L1.some(t => !canCancelT(t))) { toast(_('Başkasının testinden yalnız yönetici vazgeçebilir.', 'Only a manager can cancel someone else\'s test.'), 'bad'); return; }
+  if (L1.some(t => t.id === T.id) && rec.on) { toast(_('Önce ölçümü bitirin.', 'Stop measuring first.'), 'bad'); return; }
+  const m = modal(`<h3>${_('Testten vazgeç', 'Cancel test')}${L1.length > 1 ? ' (' + L1.length + ')' : ''}</h3>
+    <p class="u">${esc(L1.slice(0, 6).map(t => [t.info.serial, t.info.project, t.info.deviceName].filter(Boolean).join(' · ')).join(' | '))}${L1.length > 6 ? ' …' : ''}</p>
+    <p>${_('Test silinmez; devam eden testlerden çıkar, arşivde "Vazgeçildi" olarak kalır. Gerekirse "Onay ve rapor" adımından geri alınır.', 'The test is not deleted; it leaves the in-progress list and stays in the archive as "Cancelled". It can be undone.')}</p>
+    <label class="u" for="cnWhy">${_('Neden', 'Reason')} *</label><select id="cnSel" style="width:100%;margin-bottom:6px"><option value="">${_('Seçin…', 'Choose…')}</option>${[_('Yanlışlıkla açıldı', 'Opened by mistake'), _('Aynı cihazın testi başka kayıtta yapıldı', 'Tested in another record'), _('Cihaz teste gelmedi / iptal oldu', 'Unit not tested / cancelled'), _('Geçmişten kalan, tamamlanmamış test', 'Old unfinished test')].map(x => `<option>${esc(x)}</option>`).join('')}</select>
+    <textarea id="cnWhy" rows="2" style="width:100%" placeholder="${_('Açıklama (isteğe bağlı)', 'Details (optional)')}">${esc(why0 || '')}</textarea>
+    <div class="u" id="cnMsg" style="color:var(--bad);min-height:18px"></div>
+    <div class="foot"><button data-close>${_('Vazgeç', 'Back')}</button><button class="danger" id="cnGo">${_('Testten vazgeç', 'Cancel test')}</button></div>`);
+  m.el.querySelector('#cnGo').onclick = async () => {
+    const why = [m.el.querySelector('#cnSel').value, m.el.querySelector('#cnWhy').value.trim()].filter(Boolean).join(' – ');
+    if (!why) { m.el.querySelector('#cnMsg').textContent = _('Nedenini seçin veya yazın.', 'Choose or enter the reason.'); return; }
+    m.close(); const c = { at: Date.now(), by: (ME() && ME().name) || '', why };
+    for (const t of L1) { if (t.id === T.id) { T.cancel = c; touch(); await saveTestNow(); hubPublishOne(T); } else { const raw = await DB.get('tests', t.id); if (raw) { raw.cancel = c; raw.updated = Date.now(); await DB.put('tests', t.id, raw); try { hubPublishOne(upgradeTest(raw)); } catch (e) {} } } }
+    toast(L1.length + _(' testten vazgeçildi.', ' test(s) cancelled.'));
+    if (curTab === 'home') RENDER.home(); else if (curTab === 'finish') RENDER.finish(); else if (curTab === 'archive') RENDER.archive(); renderStrip();
+  };
+}
+function cleanupDialog(L1) {
+  if (!L1.length) return;
+  const m = modal(`<h3>${_('Eski yarım testleri kapat', 'Close old unfinished tests')}</h3>
+    <p>${_('7 günden uzun süredir hareketsiz, tamamlanmamış testler. Kapatılacakları seçin; test silinmez, "Vazgeçildi" olur. Tamamlanması gerekenleri işaretlemeyin, personele tamamlatın.', 'Unfinished tests idle for more than 7 days. Choose which to close; they are not deleted.')}</p>
+    <label class="inl"><input type="checkbox" id="clAll"> ${_('Hepsini seç', 'Select all')}</label>
+    <div class="tw" style="max-height:50vh;overflow:auto"><table class="grid"><tbody>${L1.map(t => `<tr><td><input type="checkbox" data-cl="${esc(t.id)}" ${!(t.rec && t.rec.start) ? 'checked' : ''}></td><td><b>${esc(t.info.serial || '—')}</b></td><td>${esc([t.info.project, t.info.deviceName].filter(Boolean).join(' · '))}</td><td>${esc(t.info.personnel || '')}</td><td>${t.rec && t.rec.done ? _('ölçüm bitti', 'measured') : t.rec && t.rec.start ? _('ölçüm yarım', 'measuring') : _('ölçüm yok', 'no measurement')}</td><td class="nw">${ageD(t)} ${_('gün', 'd')}</td></tr>`).join('')}</tbody></table></div>
+    <p class="u">${_('Ölçümü olmayanlar önceden seçili geldi.', 'Tests without measurement are preselected.')}</p>
+    <div class="foot"><button data-close>${_('İptal', 'Cancel')}</button><button class="danger" id="clGo">${_('Seçilenleri kapat…', 'Close selected…')}</button></div>`, { wide: true });
+  m.el.querySelector('#clAll').onchange = e => $$('[data-cl]', m.el).forEach(c => c.checked = e.target.checked);
+  m.el.querySelector('#clGo').onclick = () => { const ids = $$('[data-cl]', m.el).filter(c => c.checked).map(c => c.dataset.cl); if (!ids.length) return; m.close(); cancelDialog(L1.filter(t => ids.includes(t.id)), ''); };
 }
 
 /* ---------------- 6 · Alarmlar ve kontrol listesi ---------------- */
@@ -3830,13 +3900,17 @@ RENDER.finish = () => {
       ${iss.length && !done ? `<p>${_('Tamamlamak için eksikler:', 'Missing to complete:')}</p><ul class="pre">${iss.map(x => `<li class="bad">${esc(x)}</li>`).join('')}</ul>` : !done ? `<p style="color:var(--ok);font-weight:600">✓ ${_('Zorunlu bilgiler tamam.', 'Required data complete.')}</p>` : ''}
       <div class="inl" style="gap:8px;margin-top:8px">${!T.rec.start ? `<span class="u">${_('Ölçüm başlatılmadı: önce', 'Measurement not started: first')} <button class="small" data-tab="monitor">${esc(stepName('monitor'))}</button></span>`
         : !T.rec.done ? `<span class="u">${_('Ölçüm sürüyor: üstteki "■ Ölçüm bitir" ile bitirin, sonra tamamlayın.', 'Measuring: stop with "■ Stop measuring", then complete.')}</span>`
-        : `<button id="fnDone" class="${done ? '' : 'primary'}" ${done && !canUndoComplete(T) ? 'disabled' : ''}>${done ? _('↺ Tamamlamayı geri al', '↺ Undo completion') : _('✓ Testi tamamla', '✓ Complete test')}</button>`}</div></div>
+        : `<button id="fnDone" class="${done ? '' : 'primary'}" ${done && !canUndoComplete(T) ? 'disabled' : ''}>${done ? _('↺ Tamamlamayı geri al', '↺ Undo completion') : _('✓ Testi tamamla', '✓ Complete test')}</button>`}
+        ${!done && !T.cancel && canCancelT(T) && !rec.on ? `<button id="fnCan" class="danger">${_('Bu testten vazgeç…', 'Cancel this test…')}</button>` : ''}</div></div>
+    ${T.cancel ? `<div class="card" style="border-color:var(--bad)"><h3>${_('Bu testten vazgeçildi', 'This test was cancelled')}</h3><p>${esc(T.cancel.by || '')} · ${dt(T.cancel.at)} · ${esc(T.cancel.why || '')}</p>${canCancelT(T) ? `<button id="fnUncan">${_('Vazgeçmeyi geri al', 'Undo cancel')}</button>` : ''}</div>` : ''}
     <div class="card"><h3>${_('Yönetici onayı', 'Manager approval')}</h3>${approvalHTML(T)}</div>
     <div class="card"><h3>${_('Raporlar', 'Reports')}</h3><div class="inl" style="gap:8px"><button class="primary" id="fnRep">${_('Rapor oluştur', 'Create report')}</button><button id="fnAir">${_('Hava debisi raporu', 'Air flow report')}</button><button id="fnCsv">${_('Excel (CSV)', 'Excel (CSV)')}</button></div>
       <p class="u">${_('Yönetici onayı olmadan müşteri raporu TASLAK olarak çıkar.', 'Without manager approval the customer report is marked DRAFT.')}</p></div>`;
   bindApproval(el, T, () => RENDER.finish());
   $$('[data-tab]', el).forEach(b => b.onclick = () => showTab(b.dataset.tab));
   if ($('fnDone')) $('fnDone').onclick = () => isDone(T) ? undoComplete(T) : completeTestDialog();
+  if ($('fnCan')) $('fnCan').onclick = () => cancelDialog([T]);
+  if ($('fnUncan')) $('fnUncan').onclick = async () => { T.cancel = null; touch(); await saveTestNow(); hubPublishOne(T); renderAll(); toast(_('Test yeniden devam edenlere alındı.', 'Test is in progress again.')); };
   $('fnRep').onclick = () => preReportCheck(openReportDialog);
   $('fnAir').onclick = () => openAirReport();
   $('fnCsv').onclick = exportCsv;
@@ -4015,7 +4089,7 @@ function startGate() {
 }
 async function toggleRec() {
   if (!can('edit')) return denied();
-  if (rec.on) { await stopRec(); hubPublishOne(T); updateRecInfo(); renderStrip(); toast(_('Ölçüm bitti. Test henüz tamamlanmadı: "✓ Testi tamamla" deyin; gerekirse "▶ Ölçüme devam" ile sürdürebilirsiniz.', 'Measuring stopped. The test is not completed yet: press "✓ Complete test", or "▶ Resume measuring".')); if (curTab === 'info') RENDER.info(); if (curTab === 'archive') RENDER.archive(); return; }
+  if (rec.on) { await stopRec(); hubPublishOne(T); updateRecInfo(); renderStrip(); afterStopPrompt(); return; }
   if (isDone(T)) { toast(_('Test tamamlandı. Devam etmek için önce "↺ Tamamlamayı geri al", ya da "+ Yeni test".', 'The test is completed. To continue first "↺ Undo completion", or "+ New test".')); return; }
   if (T.rec && T.rec.done) {   // aynı testte ölçüme devam: başlangıç korunur, ara süre çalışmadığı süreye girer
     rec.on = true; rec.paused = false; rec.start = T.rec.start; rec.end = null; T.rec.end = null; T.rec.done = false; T.cmpv = 1; touch(); await saveTestNow(); hubPublishOne(T);
@@ -4180,6 +4254,7 @@ function copyDeviceSetup(from, to) {
 }
 async function newTestFlow() {
   if (!can('edit')) return denied();
+  if (!(await pendingGuard())) return;
   if (rec.on) { alert(_('Önce testi bitirin.', 'Finish the test first.')); return; }
   const I = T.info, same = !!(I.project || I.deviceName || I.series);
   await saveTestNow();
@@ -4289,7 +4364,7 @@ const autoCopyDesign = debounce(async () => {
 /* ---------------- test tamamlama ----------------
    Ölçüm başlat / Ölçüm bitir yalnız kaydı açar-kapatır; "Testi tamamla" zorunlu alanları denetler ve testi yönetici onayına gönderir.
    Eski testler: ölçümü bitmiş ve onay kaydı olan test tamamlanmış sayılır. */
-const isDone = t => !!(t && (t.complete || (t.rec && t.rec.done && !t.cmpv && !t.complete0)));   // cmpv: yeni akışla ölçülen test (açıkça tamamlanmalı)
+const isDone = t => !!(t && (t.complete || (t.rec && t.rec.done && !t.cmpv && !t.complete0 && t.approval && ['ok', 'rej'].includes(t.approval.state))));   // eski testler: tamamlama kaydı yoksa yalnız karar verilmişse bitmiş   // cmpv: yeni akışla ölçülen test (açıkça tamamlanmalı)
 function canUndoComplete(t) { const me = ME(); if (!me) return true; if (me.role === 'admin') return true; if (t.approval && t.approval.state === 'ok') return false; const by = (t.complete && t.complete.by) || (t.approval && t.approval.by) || t.info.personnel || ''; return can('edit') && (!by || by === me.name || t.info.personnel === me.name); }
 function completeTestDialog() {
   if (!can('edit')) return denied();
@@ -4325,7 +4400,7 @@ function completeTestDialog2(vm) {
   m.el.querySelector('#cmpGo').onclick = async () => {
     let why = ''; if (bad) { why = (m.el.querySelector('#vmWhy').value || '').trim(); if (!why) { m.el.querySelector('#vmMsg').textContent = _('Gerekçe zorunlu.', 'Reason required.'); return; } }
     m.close(); const by = (ME() && ME().name) || T.info.personnel || '';
-    T.complete = { at: Date.now(), by }; if (bad) T.complete.vakOverride = { by, at: Date.now(), why, miss: (vm.rec ? vm.miss : VAK_ATT).map(x => x[0]) }; delete T.complete0; T.approval = { state: 'pending', at: Date.now(), by }; touch(); await saveTestNow(); hubPublishOne(T);
+    T.cancel = null; T.complete = { at: Date.now(), by }; if (bad) T.complete.vakOverride = { by, at: Date.now(), why, miss: (vm.rec ? vm.miss : VAK_ATT).map(x => x[0]) }; delete T.complete0; T.approval = { state: 'pending', at: Date.now(), by }; touch(); await saveTestNow(); hubPublishOne(T);
     updateRecInfo(); renderStrip(); toast(_('Test tamamlandı ve yönetici onayına gönderildi.', 'Test completed and sent for manager approval.'));
     if (curTab === 'info') RENDER.info(); if (curTab === 'archive') RENDER.archive();
   };
@@ -4344,6 +4419,7 @@ async function undoComplete(t) {
 }
 /* ---------------- yönetici onayı ---------------- */
 function apvChip(t) {
+  if (t.cancel) return `<span class="chip apv rej" title="${esc((t.cancel.why || '') + ' · ' + (t.cancel.by || ''))}">${_('Vazgeçildi', 'Cancelled')}</span>`;
   if (!t.rec || !t.rec.start) return '';
   if (!isDone(t)) return `<span class="chip apv pend">${t.rec.done ? _('Ölçüm bitti – tamamlanmadı', 'Measured – not completed') : _('Ölçüm sürüyor', 'Measuring')}</span>`;
   const A = t.approval || { state: 'pending' };
@@ -4363,6 +4439,7 @@ function approvalHTML(t) {
 function bindApproval(root, t, after) { $$('[data-apv]', root).forEach(b => b.onclick = () => approveDialog(t, b.dataset.apv, after)); $$('[data-uncmp]', root).forEach(b => b.onclick = () => undoComplete(t)); }
 function approveDialog(t, act, after) {
   if (!can('approve')) return denied('approve');
+  if (act !== 'undo' && (!isDone(t) || t.cancel || (t.rec && t.rec.start && !t.rec.end))) { toast(_('Devam eden test onaylanamaz / reddedilemez: önce test personeli ölçümü bitirip "✓ Testi tamamla" demeli.', 'A test in progress cannot be approved: the tester must stop measuring and complete it first.'), 'bad'); return; }
   const ttl = act === 'ok' ? _('Testi onayla', 'Approve test') : act === 'rej' ? _('Testi reddet', 'Reject test') : _('Onayı geri al', 'Withdraw approval');
   const m = modal(`<h3>${ttl}</h3><p class="u">${esc([t.info.project, t.info.serial, runTitle(t)].filter(Boolean).join(' · '))}</p>
     <label class="u" for="apNote">${act === 'rej' ? _('Red nedeni', 'Reason') + ' *' : _('Not (isteğe bağlı)', 'Note (optional)')}</label><textarea id="apNote" rows="3" style="width:100%"></textarea>
@@ -7494,7 +7571,7 @@ function ezBind(el) {
     if (!T.check.controller) T.check.controller = ezMe(); if (!T.check.date) T.check.date = new Date().toISOString().slice(0, 10); touch(); const row = b.closest('.ezq'), y = row.getBoundingClientRect().top; ezRender();
     const rows = $$('#easy .ezq'), i = [...rows].findIndex(r => r.querySelector(`[data-ezchk="${CSS.escape(b.dataset.ezchk)}"]`)); if (rows[i]) window.scrollBy(0, rows[i].getBoundingClientRect().top - y); });
   if ($('ezEnd')) $('ezEnd').onclick = async () => { $('ezEnd').disabled = true; await stopRec();
-    T.complete = { at: Date.now(), by: ezMe() || T.info.personnel || '' }; delete T.complete0; T.approval = { state: 'pending', at: Date.now(), by: ezMe() || T.info.personnel || '' }; touch(); await saveTestNow(); hubPublishOne(T); updateRecInfo(); renderStrip(); ezGo('done'); };
+    T.cancel = null; T.complete = { at: Date.now(), by: ezMe() || T.info.personnel || '' }; delete T.complete0; T.approval = { state: 'pending', at: Date.now(), by: ezMe() || T.info.personnel || '' }; touch(); await saveTestNow(); hubPublishOne(T); updateRecInfo(); renderStrip(); ezGo('done'); };
   el.querySelectorAll('[data-ezk]').forEach(b => b.onclick = ezEksik);
 }
 /* ---------- eksik bildir (planlamaya yazılır) ---------- */
