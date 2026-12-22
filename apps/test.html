@@ -3699,7 +3699,7 @@ RENDER.home = async () => {
   const cur = rec.on && T.info.serial ? T : null;
   el.innerHTML = `<div class="hm">
     <div class="hm-head"><div><h1>${_('Test Merkezi', 'Test Center')}</h1><p class="u">${esc(today)}${me ? ' · ' + esc(me) : ''} · ${_('teste hazır', 'ready for test')} ${ready.length} · ${_('devam eden', 'in progress')} ${open.length}</p></div>
-      ${can('approve') && open.some(t => ageD(t) >= 7) ? `<button id="hmClean" class="hm-live">${_('Eski yarım testleri kapat', 'Close old unfinished tests')} (${open.filter(t => ageD(t) >= 7).length})</button>` : ''}
+      ${isQcLead() && open.some(t => ageD(t) >= 7) ? `<button id="hmClean" class="hm-live">${_('Eski yarım testleri kapat', 'Close old unfinished tests')} (${open.filter(t => ageD(t) >= 7).length})</button>` : ''}
       ${cur ? `<button class="hm-live" data-hopen="${esc(cur.id)}"><span class="dot"></span>${_('Şu an ölçümde', 'Measuring now')}: <b>${esc(cur.info.serial)}</b> ${esc(cur.info.deviceName || '')}</button>` : ''}</div>
     <div class="hm-cards">
       <button class="hm-card pri" id="hmNew"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M10 8l6 4-6 4z"/></svg>
@@ -3713,7 +3713,7 @@ RENDER.home = async () => {
     </div>
     <div class="hm-lists">
       <div class="card"><h3>${_('Devam eden testler', 'Tests in progress')} <span class="u">${open.length}</span></h3>
-        <p class="u" style="margin-top:-4px">${_('Testi bitiren personel "Onay ve rapor" adımında "✓ Testi tamamla" demeli; yapılmayacak testten "Vazgeç" ile çıkın.', 'Complete finished tests in "Approval & report"; leave tests that will not be done with "Cancel".')}</p>
+        <p class="u" style="margin-top:-4px">${_('Testi bitiren personel "Onay ve rapor" adımında "✓ Testi tamamla" demeli; yapılmayacak testi kalite kontrol sorumlusu "Vazgeç" ile kapatır.', 'Complete finished tests in "Approval & report"; leave tests that will not be done with "Cancel".')}</p>
         ${open.length ? open.slice(0, 15).map(t => { const [ph, c] = phase(t), d = ageD(t); return `<div class="hm-row"><b>${esc(t.info.serial || '—')}</b><span class="g">${esc([t.info.project, t.info.deviceName].filter(Boolean).join(' · '))}${runTitle(t) ? ` <span class="u">${esc(runTitle(t))}</span>` : ''}<small>${esc(t.info.personnel || '')} · ${dt(t.updated)}${d >= 2 ? ` · <b style="color:var(--bad)">${d} ${_('gündür bekliyor', 'days idle')}</b>` : ''}</small></span><span class="hp ${d >= 2 ? 'bad' : c}">${esc(ph)}</span>${canCancelT(t) ? `<button class="small" data-hcan="${esc(t.id)}">${_('Vazgeç', 'Cancel')}</button>` : ''}<button class="small" data-hopen="${esc(t.id)}">${_('Devam et', 'Continue')} →</button></div>`; }).join('') + (open.length > 15 ? `<p class="u">+${open.length - 15} ${_('test daha', 'more')}</p>` : '') : `<p class="u">${_('Yarım kalan test yok.', 'No unfinished test.')}</p>`}</div>
       <div class="card"><h3>${_('Teste hazır (planlamadan)', 'Ready for test (from planning)')} <span class="u">${ready.length}</span></h3>
         <p class="u" style="margin-top:-4px">${_('Planlamada test hazırlığı bitmiş ya da testi bugüne planlanmış, henüz testi açılmamış cihazlar.', 'Units whose test preparation is done or whose test is planned for today, with no test opened yet.')}</p>
@@ -3781,7 +3781,9 @@ async function startFromPlan(x) {
    3) Yapılmayacak test "Vazgeç" ile kapatılır (neden zorunlu); devam edenlerden çıkar, arşivde "Vazgeçildi" görünür.
    4) Yönetici 7 günden eski yarım testleri toplu kapatabilir. */
 const ageD = t => Math.floor((Date.now() - (t.updated || t.created || Date.now())) / 86400000);
-const canCancelT = t => { const me = ME(); if (!me) return true; return can('approve') || me.role === 'admin' || (can('edit') && (!t.info.personnel || t.info.personnel === me.name)); };
+/** Vazgeç ve toplu kapatma: yalnız yönetici ve kalite kontrol sorumlusu (Test Merkezi'nde "Yönetir" yetkisi ya da Kalite Kontrol Sorumlusu / Müdürü / Şefi unvanı) */
+const isQcLead = () => { const me = ME(); if (!me || me.role === 'guest') return false; if (me.role === 'admin') return true; const x = me.x || {}; return (x.mgr || []).includes('test') || /kalite kontrol (sorumlusu|şefi|müdürü|yöneticisi)|quality control (manager|supervisor|chief|lead|responsible)|qc (manager|supervisor|lead)/i.test(String(me.title || '') + ' ' + String(me.titleTr || '')); };
+const canCancelT = t => isQcLead();
 function afterStopPrompt() {
   if (stepsOn()) showTab('finish');
   const m = modal(`<h3>${_('Ölçüm bitti', 'Measuring stopped')}</h3><p>${_('Test henüz tamamlanmadı. Şimdi "✓ Testi tamamla" deyin: zorunlu bilgiler denetlenir ve test yönetici onayına düşer. Tamamlanmayan test "devam eden" olarak kalır.', 'The test is not completed yet. Press "✓ Complete test" now; the test then goes to manager approval. An uncompleted test stays "in progress".')}</p>
@@ -3806,7 +3808,7 @@ async function pendingGuard() {
 /** testten vazgeç: neden zorunlu; birden çok test (yönetici toplu kapatma) */
 function cancelDialog(L1, why0) {
   L1 = L1.filter(Boolean); if (!L1.length) return;
-  if (L1.some(t => !canCancelT(t))) { toast(_('Başkasının testinden yalnız yönetici vazgeçebilir.', 'Only a manager can cancel someone else\'s test.'), 'bad'); return; }
+  if (L1.some(t => !canCancelT(t))) { toast(_('Testten yalnız yönetici ve kalite kontrol sorumlusu vazgeçebilir.', 'Only a manager or the QC lead can cancel a test.'), 'bad'); return; }
   if (L1.some(t => t.id === T.id) && rec.on) { toast(_('Önce ölçümü bitirin.', 'Stop measuring first.'), 'bad'); return; }
   const m = modal(`<h3>${_('Testten vazgeç', 'Cancel test')}${L1.length > 1 ? ' (' + L1.length + ')' : ''}</h3>
     <p class="u">${esc(L1.slice(0, 6).map(t => [t.info.serial, t.info.project, t.info.deviceName].filter(Boolean).join(' · ')).join(' | '))}${L1.length > 6 ? ' …' : ''}</p>

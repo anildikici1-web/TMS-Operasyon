@@ -535,7 +535,7 @@ class H(BaseHTTPRequestHandler):
         """İnsan Kaynakları deposu: yöneticiler ve şemada kartına 'İnsan Kaynakları' yetkisi verilmiş kişiler"""
         w = self.who()
         if not w or w['uid'] == 'guest': return False
-        if w['role'] == 'admin': return True   # yöneticiler İnsan Kaynakları'nı görür
+        # yöneticiler dahil: İnsan Kaynakları yalnız pozisyonunda İK yetkisi olana açılır (Ayarlar › Organizasyon)
         with LOCK: d = users_doc() or {}
         pe = next((x for x in (d.get('people') or []) if isinstance(x, dict) and x.get('id') == w['uid']), None)
         if not pe: return False
