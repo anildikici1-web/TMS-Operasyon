@@ -643,7 +643,7 @@ window.TMSHUB = {
   /** eksikler planlamada tutulur: Test Merkezi buradan ekler / kapatır (planlama hazır değilse sıraya alınır) */
   eksikAdd: o => planCall('__tmsEksikAdd', [o]),
   /** Proses Kontrol: planlamadaki açık cihazlar ve şirket içi punch açma → Promise */
-  units: () => appCall('plan', '__tmsUnits', []),
+  units: () => appCall('plan', '__tmsUnits', []), kgHist: () => appCall('plan', '__tmsKgHist', []),
   pmAdd: o => appCall('plan', '__tmsPmAdd', [o]),
   /** Proses Kontrol çeklistini (ör. paketleme, yağmur testi) başka programın üstünde açar → Promise<{done, rec}> (kapatınca) */
   ckOpen: (form, unit) => new Promise(res => { const r = frame('proses'); CKOV = true;
@@ -781,6 +781,7 @@ const AG_EDGES = [
   { a: 'foto', b: 'plan', w: 'Paketleme fotoğrafı → Paketleme proses tamam → Tamamlananlar', h: 'tmSet(pak); paketleme formları da onaylıysa PAK işaretlenir', s: 'ag11', n: 'Paketleme belgelenmeden cihaz tamamlanmış sayılmasın' },
 ];
 const AG_REV = [
+  ['ag101','22.12.2026','Cihaz kilosu: yalnız test / sevkiyat hazırlıktakiler, geçmiş kilolar malzeme koduyla','Tartılmayı bekleyen listesi artık yalnız Test ya da Sevkiyat Hazırlık aşamasındaki cihazları gösterir (tamamlananlar ve henüz teste gelmeyenler çıkarıldı; arama yine bütün cihazlarda). Her model için geçmiş kilo aranır: önce planlamadaki 4\'lü malzeme kodu (40001906 gibi) etiket listesinde ve daha önce tartılan cihazlarda, bulunamazsa aynı model adı. “Bu kiloyu kullan” ile tartmadan kaydedilir; Weight report\'ta kaynağıyla yazılır.','Kilo: test ve sevkiyat hazırlıktakiler; geçmiş tartı / etiket verisi malzeme koduyla',['foto','plan']],
   ['ag100','22.12.2026','Ürün basınç set değerleri (TG-O-09.22) otomatik','Yeni sayfa Kalite Kontrol › Basınç set değerleri (KL11). Tablo: maks. dış ortam + kondenzasyon → PS (akışkanın çiğ noktası doyma basıncı, bar g), alçak basınç set, kaçak test, mukavemet (1,43 PS), emniyet valfi (1,1 PS) ve HP switch ayarı otomatik; dokümandan farklı satırlar işaretli. Hesapla: herhangi bir akışkan / sıcaklık. Açık cihazlar: proje + model bazında akışkan planlamadan, maks. dış ortam ve kondenzasyon farkı bir kez girilir. Akışkan verisi Test Merkezi ile aynı.','FG-O-09.22 tablosunu otomatikleştir',['pset']],
   ['ag99','22.12.2026','Bildirime tıklayınca ilgili sayfa / punch açılır','Bildirimler artık adres taşıyor: punch hatırlatması → Punch sayfasında o punch (Tümü sekmesi, proje + punch no filtresi, satır vurgulanır); görev bildirimleri → Görevler; 5S → o aksiyonun alanı ve satırı; iyileştirme isteği → ana sayfadaki istek listesi. Program açıksa servis çalışanı açık pencereye yönlendirme gönderir (eskiden yalnız pencereyi öne getiriyordu); kapalıysa bu adresle açılır, girişten sonra yönlendirir.','Bildirime tıklayınca o sayfaya / ilgili puncha gitsin',['plan','s5','gorev']],
   ['ag98','21.12.2026','Punch: seri no aralığı, önce / sonra için 5 sn video','Punch listesinde çok seri nolu satırlarda ardışık numaralar aralık olarak yazılır (ör. 260711–260810 (100)); tam liste satırın üzerine gelince görünür. Önce / sonra fotoğraf eklenen her yerde 🎥 Video (5 sn) düğmesi, galeriden de video seçilebilir. 5 saniyeden uzun (ya da 40 MB üstü) video eklenmez, uyarı verilir. Video küçük resimde turuncu çerçeveyle görünür, dokununca oynar.','Seri no listesi çok uzun; önce/sonraya en fazla 5 sn video',['plan']],
