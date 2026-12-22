@@ -643,7 +643,7 @@ window.TMSHUB = {
   /** eksikler planlamada tutulur: Test Merkezi buradan ekler / kapatır (planlama hazır değilse sıraya alınır) */
   eksikAdd: o => planCall('__tmsEksikAdd', [o]),
   /** Proses Kontrol: planlamadaki açık cihazlar ve şirket içi punch açma → Promise */
-  units: () => appCall('plan', '__tmsUnits', []), kgHist: () => appCall('plan', '__tmsKgHist', []),
+  units: () => appCall('plan', '__tmsUnits', []), kgHist: () => appCall('plan', '__tmsKgHist', []), camera: o => window.TMSCAM(o),
   pmAdd: o => appCall('plan', '__tmsPmAdd', [o]),
   /** Proses Kontrol çeklistini (ör. paketleme, yağmur testi) başka programın üstünde açar → Promise<{done, rec}> (kapatınca) */
   ckOpen: (form, unit) => new Promise(res => { const r = frame('proses'); CKOV = true;
@@ -781,6 +781,7 @@ const AG_EDGES = [
   { a: 'foto', b: 'plan', w: 'Paketleme fotoğrafı → Paketleme proses tamam → Tamamlananlar', h: 'tmSet(pak); paketleme formları da onaylıysa PAK işaretlenir', s: 'ag11', n: 'Paketleme belgelenmeden cihaz tamamlanmış sayılmasın' },
 ];
 const AG_REV = [
+  ['ag102','22.12.2026','Azot formu ve megger: Fotoğraflar sekmesindeki kamera','Kaçak dedektörü fotoğrafları (azot · vakum · şarj formu) ve megger ölçüm fotoğrafları artık Mobil › Fotoğraf\'taki gibi uygulama içi kamerayla çekilir: telefon her çekimde “fotoğrafı kullan?” diye sormaz, bulanıklık sorusu çıkmaz, art arda çekilir, her fotoğraf yüklenir yüklenmez forma eklenip kaydedilir (yükleme sırasında ekran yenilense de kaybolmaz); “Bitti” kayıtlar bitmeden kapanmaz. Galeri düğmesi ayrı.','Azot test raporundaki gaz dedektörü fotoğraf ekleme fotoğraflar sekmesi gibi çalışsın',['proses']],
   ['ag101','22.12.2026','Cihaz kilosu: yalnız test / sevkiyat hazırlıktakiler, geçmiş kilolar malzeme koduyla','Tartılmayı bekleyen listesi artık yalnız Test ya da Sevkiyat Hazırlık aşamasındaki cihazları gösterir (tamamlananlar ve henüz teste gelmeyenler çıkarıldı; arama yine bütün cihazlarda). Her model için geçmiş kilo aranır: önce planlamadaki 4\'lü malzeme kodu (40001906 gibi) etiket listesinde ve daha önce tartılan cihazlarda, bulunamazsa aynı model adı. “Bu kiloyu kullan” ile tartmadan kaydedilir; Weight report\'ta kaynağıyla yazılır.','Kilo: test ve sevkiyat hazırlıktakiler; geçmiş tartı / etiket verisi malzeme koduyla',['foto','plan']],
   ['ag100','22.12.2026','Ürün basınç set değerleri (TG-O-09.22) otomatik','Yeni sayfa Kalite Kontrol › Basınç set değerleri (KL11). Tablo: maks. dış ortam + kondenzasyon → PS (akışkanın çiğ noktası doyma basıncı, bar g), alçak basınç set, kaçak test, mukavemet (1,43 PS), emniyet valfi (1,1 PS) ve HP switch ayarı otomatik; dokümandan farklı satırlar işaretli. Hesapla: herhangi bir akışkan / sıcaklık. Açık cihazlar: proje + model bazında akışkan planlamadan, maks. dış ortam ve kondenzasyon farkı bir kez girilir. Akışkan verisi Test Merkezi ile aynı.','FG-O-09.22 tablosunu otomatikleştir',['pset']],
   ['ag99','22.12.2026','Bildirime tıklayınca ilgili sayfa / punch açılır','Bildirimler artık adres taşıyor: punch hatırlatması → Punch sayfasında o punch (Tümü sekmesi, proje + punch no filtresi, satır vurgulanır); görev bildirimleri → Görevler; 5S → o aksiyonun alanı ve satırı; iyileştirme isteği → ana sayfadaki istek listesi. Program açıksa servis çalışanı açık pencereye yönlendirme gönderir (eskiden yalnız pencereyi öne getiriyordu); kapalıysa bu adresle açılır, girişten sonra yönlendirir.','Bildirime tıklayınca o sayfaya / ilgili puncha gitsin',['plan','s5','gorev']],
@@ -1185,6 +1186,46 @@ function installBlur(w, app) { patchCIB(w); heicInputs(w); if (!w || w.__tmsBlur
     if (!keep.length) { t.value = ''; if (ch === 're') setTimeout(() => t.click(), 50); return; }
     const dt = new w.DataTransfer(); keep.forEach(f => dt.items.add(f)); t.files = dt.files; t.__blurPass = true; t.dispatchEvent(new w.Event('change', { bubbles: true }));
     if (ch === 're') setTimeout(() => t.click(), 400); }, true); }
+/* ---------------- Uygulama içi seri kamera (bütün sekmeler ortak) ----------------
+   TMSCAM({ title, onBlob }) : Mobil › Fotoğraf'taki gibi tam ekran kamera; telefonun "fotoğrafı kullan?" sorusu ve bulanıklık sorusu yok,
+   deklanşöre her basışta kare hemen alınır, sırayla onBlob(blob) ile kaydedilir; "Bitti" bekleyen kayıtlar bitmeden kapanmaz.
+   Promise: { n: çekilen, ok: kaydedilen, err } . Kamera açılamazsa null (sekme galeriden eklemeyi önerir). */
+window.TMSCAM = async function (o) { o = o || {}; const slp = ms => new Promise(r => setTimeout(r, ms));
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('Bu bağlantıda kamera açılamıyor; Galeri ile ekleyin.'); return null; }
+  const get = () => navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 4096 }, height: { ideal: 3072 } }, audio: false });
+  let st; try { st = await get(); } catch (e) { toast('Kamera açılamadı: ' + (e.name === 'NotAllowedError' ? 'kamera izni verilmedi' : (e.message || e.name))); return null; }
+  let tr = st.getVideoTracks()[0], ic = null; try { if (window.ImageCapture) ic = new ImageCapture(tr); } catch (e) {}
+  let torch = false, fl = []; try { torch = !!(tr.getCapabilities ? tr.getCapabilities() : {}).torch; } catch (e) {} try { if (ic && ic.getPhotoCapabilities) fl = (await ic.getPhotoCapabilities()).fillLightMode || []; } catch (e) {}
+  let fm = 'off'; try { fm = localStorage.getItem('tms-flash') || 'off'; } catch (e) {}
+  const C = { n: 0, ok: 0, err: 0, q: 0, busy: Promise.resolve(), save: Promise.resolve(), last: '' };
+  const d = document.createElement('div'); d.id = 'tmscam';
+  d.innerHTML = `<style>#tmscam{position:fixed;inset:0;z-index:2147483500;background:#000;display:flex;flex-direction:column;font-family:Calibri,Arial,sans-serif}#tmscam video{flex:1;min-height:0;width:100%;object-fit:contain;background:#000}
+    #tmscam .tp{position:absolute;top:0;left:0;right:0;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;color:#fff;background:linear-gradient(#000c,#0000);font-size:15px}#tmscam .tp b{font-size:16px}#tmscam .cn{margin-top:6px;font-size:16px}#tmscam .er{color:#ffb4ab;margin-top:4px}
+    #tmscam .bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px calc(14px + env(safe-area-inset-bottom,0px));background:#000;color:#fff}
+    #tmscam .x{background:#fff;color:#000;border:0;border-radius:10px;padding:10px 16px;font-weight:700;font-size:16px}#tmscam .s{width:76px;height:76px;border-radius:50%;border:5px solid #fff;background:#fff3;padding:0}#tmscam .s:active{background:#fff}
+    #tmscam .f{background:#0006;color:#fff;border:1px solid #fff8;border-radius:10px;padding:10px 12px;font-weight:700;font-size:14px}#tmscam .f.on{background:#ffd43b;color:#000}#tmscam .f:disabled{opacity:.5}
+    #tmscam .fl{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}#tmscam .fl.on{animation:tmscf .25s}@keyframes tmscf{from{opacity:.7}to{opacity:0}}</style>
+    <video autoplay playsinline muted></video><div class="tp"><b></b><div class="cn"></div><div class="er"></div></div><div class="fl"></div>
+    <div class="bar"><button type="button" class="x">Bitti</button><button type="button" class="f"></button><button type="button" class="s" aria-label="Fotoğraf çek"></button></div>`;
+  document.body.appendChild(d); const v = d.querySelector('video'), $q = s => d.querySelector(s); $q('.tp b').textContent = o.title || 'Fotoğraf';
+  v.srcObject = st; try { await v.play(); } catch (e) {}
+  const cnt = () => { const up = C.q - C.ok - C.err; $q('.cn').innerHTML = `<b>${C.n} çekildi</b> · <b style="color:#7ee2a8">${C.ok} kaydedildi</b>${up > 0 ? ' · ⏳ ' + up + ' yükleniyor' : ''}${C.err ? ' · <b style="color:#ffb4ab">' + C.err + ' hata</b>' : ''}`; $q('.er').textContent = C.last ? '⚠ ' + C.last : ''; };
+  const canF = torch || fl.includes('flash'), fb = $q('.f');
+  const fui = () => { if (!canF) { fb.textContent = '⚡ Flaş yok'; fb.disabled = true; return; } fb.textContent = fm === 'on' ? '⚡ Flaş açık' : fm === 'torch' ? '🔦 Sürekli ışık' : '⚡ Flaş kapalı'; fb.classList.toggle('on', fm !== 'off'); };
+  const tset = async on => { if (!torch) return; try { await tr.applyConstraints({ advanced: [{ torch: on }] }); } catch (e) {} };
+  fb.onclick = () => { if (!canF) return; const L = ['off', 'on'].concat(torch ? ['torch'] : []); fm = L[(L.indexOf(fm) + 1) % L.length]; try { localStorage.setItem('tms-flash', fm); } catch (e) {} fui(); tset(fm === 'torch'); }; fui(); tset(fm === 'torch'); cnt();
+  const grab = async () => { for (let k = 0; k < 8 && !(v.readyState >= 2 && v.videoWidth && tr.readyState === 'live'); k++) { if (v.paused) try { await v.play(); } catch (e) {} await slp(150); }
+    const useF = fm === 'on' && fl.includes('flash'), pulse = fm === 'on' && !useF && torch; if (pulse) { await tset(true); await slp(400); }
+    let b = null; if (ic) { try { b = await ic.takePhoto(fl.length ? { fillLightMode: useF ? 'flash' : (fl.includes('off') && fm !== 'torch' ? 'off' : undefined) } : {}); } catch (e) { try { b = await ic.takePhoto(); } catch (e2) { b = null; } } }
+    if (!b && v.videoWidth) { const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0); b = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.92)); c.width = c.height = 0; }
+    if (pulse) tset(false); return b; };
+  $q('.s').onclick = () => { C.n++; cnt(); const f = $q('.fl'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
+    C.busy = C.busy.then(grab).then(b => { if (!b) { C.err++; C.last = 'Kamera görüntü vermedi; tekrar çekin.'; cnt(); return; } C.q++; C.last = ''; cnt();
+      C.save = C.save.then(() => Promise.resolve(o.onBlob ? o.onBlob(b) : null)).then(() => { C.ok++; cnt(); }, e => { C.err++; C.last = 'Kaydedilemedi: ' + (e && e.message || e); cnt(); }); }).catch(e => { C.err++; C.last = e.message || String(e); cnt(); }); };
+  const vis = () => { if (!document.hidden && tr.readyState !== 'live') get().then(s2 => { st = s2; tr = s2.getVideoTracks()[0]; try { ic = window.ImageCapture ? new ImageCapture(tr) : null; } catch (e) { ic = null; } v.srcObject = s2; v.play().catch(() => {}); }).catch(() => {}); };
+  document.addEventListener('visibilitychange', vis);
+  return await new Promise(res => { $q('.x').onclick = async () => { const x = $q('.x'); x.disabled = true; x.textContent = 'Kaydediliyor…'; await C.busy; await C.save;
+    document.removeEventListener('visibilitychange', vis); try { st.getTracks().forEach(t => t.stop()); } catch (e) {} d.remove(); res({ n: C.n, ok: C.ok, err: C.err }); }; }); };
 /* ---------------- Fotoğraf büyütme (bütün sekmeler ortak) ----------------
    TMSLB(adresler, sıra): tam ekran, sağ üstte ✕ kapat, ‹ › ile önceki/sonraki, Esc ve ok tuşları; sekmeler parent.TMSLB ile çağırır */
 window.TMSLB = function (urls, i) { urls = (urls || []).filter(Boolean); if (!urls.length) return; let k = Math.max(0, Math.min(urls.length - 1, +i || 0)); document.getElementById('tmslb')?.remove();
