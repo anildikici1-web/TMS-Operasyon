@@ -3707,7 +3707,7 @@ RENDER.home = async () => {
     </div>
     <div class="hm-lists">
       <div class="card"><h3>${_('Devam eden testler', 'Tests in progress')} <span class="u">${open.length}</span></h3>
-        <p class="u" style="margin-top:-4px">${_('Testi bitiren personel "Onay ve rapor" adımında "✓ Testi tamamla" demeli; yapılmayacak testten "Vazgeç" ile çıkın. Ölçümü bitip tamamlanmamış testi olan personel yeni test açamaz.', 'Complete finished tests in "Approval & report"; leave tests that will not be done with "Cancel". Personnel with a measured but uncompleted test cannot open a new one.')}</p>
+        <p class="u" style="margin-top:-4px">${_('Testi bitiren personel "Onay ve rapor" adımında "✓ Testi tamamla" demeli; yapılmayacak testten "Vazgeç" ile çıkın.', 'Complete finished tests in "Approval & report"; leave tests that will not be done with "Cancel".')}</p>
         ${open.length ? open.slice(0, 15).map(t => { const [ph, c] = phase(t), d = ageD(t); return `<div class="hm-row"><b>${esc(t.info.serial || '—')}</b><span class="g">${esc([t.info.project, t.info.deviceName].filter(Boolean).join(' · '))}${runTitle(t) ? ` <span class="u">${esc(runTitle(t))}</span>` : ''}<small>${esc(t.info.personnel || '')} · ${dt(t.updated)}${d >= 2 ? ` · <b style="color:var(--bad)">${d} ${_('gündür bekliyor', 'days idle')}</b>` : ''}</small></span><span class="hp ${d >= 2 ? 'bad' : c}">${esc(ph)}</span>${canCancelT(t) ? `<button class="small" data-hcan="${esc(t.id)}">${_('Vazgeç', 'Cancel')}</button>` : ''}<button class="small" data-hopen="${esc(t.id)}">${_('Devam et', 'Continue')} →</button></div>`; }).join('') + (open.length > 15 ? `<p class="u">+${open.length - 15} ${_('test daha', 'more')}</p>` : '') : `<p class="u">${_('Yarım kalan test yok.', 'No unfinished test.')}</p>`}</div>
       <div class="card"><h3>${_('Teste hazır (planlamadan)', 'Ready for test (from planning)')} <span class="u">${ready.length}</span></h3>
         <p class="u" style="margin-top:-4px">${_('Planlamada test hazırlığı bitmiş ya da testi bugüne planlanmış, henüz testi açılmamış cihazlar.', 'Units whose test preparation is done or whose test is planned for today, with no test opened yet.')}</p>
@@ -3729,7 +3729,6 @@ async function continueTest(id) {
 /** yeni test: planlamadaki cihazdan ya da boş */
 async function startTestPick(ready) {
   if (!can('edit')) return denied();
-  if (!(await pendingGuard())) return;
   if (rec.on) { alert(_('Önce süren ölçümü bitirin.', 'Finish the running measurement first.')); return; }
   const L1 = hubLookup().filter(x => x.src === 'plan' && x.sn && !x.done && !x.wait);
   const m = modal(`<h3>${_('Yeni test başlat', 'Start new test')}</h3>
@@ -3749,7 +3748,6 @@ async function startTestPick(ready) {
 }
 async function startFromPlan(x) {
   if (!can('edit')) return denied();
-  if (!(await pendingGuard())) return;
   if (rec.on) { alert(_('Önce süren ölçümü bitirin.', 'Finish the running measurement first.')); return; }
   const ex = (await DB.all('tests')).filter(t => t && t.info && String(t.info.serial || '') === x.sn && String(t.info.project || '') === String(x.pr || ''));
   const m = modal(`<h3>${_('Teste başla', 'Start test')}</h3><p><b>${esc(x.sn)}</b> · ${esc([x.pr, x.model, x.ak].filter(Boolean).join(' · '))}</p>
@@ -3774,7 +3772,6 @@ async function startFromPlan(x) {
 
 /* ---------------- yarım kalan testler: poka-yoke ----------------
    1) Ölçüm bitince doğrudan "Onay ve rapor" adımı ve tamamla sorusu açılır.
-   2) Ölçümü bitmiş ama tamamlanmamış testi olan personel yeni test açamaz (tamamla ya da vazgeç).
    3) Yapılmayacak test "Vazgeç" ile kapatılır (neden zorunlu); devam edenlerden çıkar, arşivde "Vazgeçildi" görünür.
    4) Yönetici 7 günden eski yarım testleri toplu kapatabilir. */
 const ageD = t => Math.floor((Date.now() - (t.updated || t.created || Date.now())) / 86400000);
@@ -4254,7 +4251,6 @@ function copyDeviceSetup(from, to) {
 }
 async function newTestFlow() {
   if (!can('edit')) return denied();
-  if (!(await pendingGuard())) return;
   if (rec.on) { alert(_('Önce testi bitirin.', 'Finish the test first.')); return; }
   const I = T.info, same = !!(I.project || I.deviceName || I.series);
   await saveTestNow();
