@@ -367,8 +367,13 @@ const put = (k, v) => { if (ST) ST.put(k, v); };
 
 async function loadUnits() { if (!HUB || !HUB.units) return; try { const r = await HUB.units(); if (Array.isArray(r)) { const old = new Set(UNITS.map(u => String(u.sn))), now = new Set(r.map(u => String(u.sn))); UNITS = r; syncModels();
   /* planlamada silinen seri no: açık cihaz dosyası / form ana sayfaya döner */
-  const gone = [...old].filter(x => !now.has(x)); let back = false;
-  if (gone.length) { if (DQ && gone.includes(String(DQ))) { DQ = ''; back = true; } if (FOUND && gone.includes(String(FOUND.sn))) { FOUND = null; SQ = ''; back = true; } if (CUR && CUR.form !== 'boy' && gone.includes(String(CUR.sn)) && !OV) { CUR = null; back = true; } }
+  /* silinmiş = açık cihazlarda yok VE planlama kaydında (tamamlananlar dahil) hiç yok; tamamlanan cihazın dosyası açık kalır */
+  let LK = []; try { LK = HUB.lookup ? HUB.lookup() || [] : []; } catch (e) {}
+  const inPlan = sn => now.has(String(sn)) || LK.some(x => /^plan/.test(String(x.src || '')) && String(x.sn || '') === String(sn));
+  const gone = [...old].filter(x => !now.has(x) && !inPlan(x)); let back = false;
+  if (DQ && gone.includes(String(DQ))) { DQ = ''; back = true; }
+  if (FOUND && FOUND.sn && !FOUND.old && !inPlan(FOUND.sn)) { gone.includes(String(FOUND.sn)) || gone.push(String(FOUND.sn)); FOUND = null; SQ = ''; back = true; }
+  if (CUR && CUR.form !== 'boy' && !OV && gone.includes(String(CUR.sn))) { CUR = null; back = true; }
   if (back) { TAB = 'dosya'; render(); scrollTo(0, 0); toast('Seri no planlamadan silindi: ' + gone.join(', ') + '. Ana sayfaya dönüldü.'); } else if (!busy()) render(); } } catch (e) {} }
 const BASEM = new Set(PK_MODELS); const MK = [];
 // Katalog aileleri (Desktop\katalog): form şablonunda olmayanlar; ilk işaretler en yakın aileden alınır
@@ -2716,6 +2721,6 @@ window.__tmsView = v => { const m = v === 'set' ? 'set' : 'main'; if (m !== MODE
 /* başka programdan (Test Merkezi) bir formu açmak için */
 window.__tmsOpenRec = id => { const r = R[id]; if (!r) { toast('Form bulunamadı.'); return false; } MODE = 'main'; OV = null; CUR = v29(r); render(); scrollTo(0, 0); return true; };
 window.__tmsRoleChanged = () => render();
-window.__tmsRegChanged = () => {};
+let RCT = 0; window.__tmsRegChanged = () => { clearTimeout(RCT); RCT = setTimeout(loadUnits, 800); };   // planlama değişince (seri no silme dahil) hemen yenile
 load(); loadUnits(); setInterval(loadUnits, 30000);
 </script></body></html>
