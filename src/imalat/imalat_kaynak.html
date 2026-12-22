@@ -2185,7 +2185,7 @@ const allDone=p=>p.rwOf?dones(p).K>=dones(p).T:totalDone(p,"kaynak")>=Math.max(1
 // En geride kalan istasyon ("şu an")
 function stageOf(p){ const d=dones(p);
   if(d.L<d.T) return "lazer"; if(d.A<d.T) return "abkant"; if(d.K<d.T) return "kaynak"; return "tamam"; }
-const normE=e=>e?Object.assign({by:e.by||"",at:e.at||"",t:e.t||0,yok:!!e.yok,undone:!!e.undone}, e.plate?{plate:e.plate}:{}, e.tb?{tb:e.tb}:{}, e.viaK?{viaK:e.viaK}:{}):null;
+const normE=e=>e?Object.assign({by:e.by||"",at:e.at||"",t:e.t||0,yok:!!e.yok,undone:!!e.undone}, e.plate?{plate:e.plate}:{}, e.tb?{tb:e.tb}:{}, e.mt?{mt:e.mt}:{}, e.viaK?{viaK:e.viaK}:{}):null;
 // K'lı montajlar: PDF'teki parça listesinden alt kırılımlar (aynı projede, kodu eşleşen parçalar)
 function kSubs(k){ if(!isKaynakli(k)||k.rwOf||!(k.bom&&k.bom.length)) return []; const own=partCodeOf(k.stem), set=new Set(k.bom.filter(c=>c!==own));
   return PARTS.filter(p=>p!==k&&p.project===k.project&&!p.missing&&set.has(partCodeOf(p.stem))); }
@@ -2211,12 +2211,12 @@ function kSubsHtml(p){ const subs=kSubs(p); if(!subs.length) return "";
     const main=d.A>=d.T?(eff(s,"kaynak")?"tamamlandı":"KAYNAK'ta"):`şu an: ${STN[stageOf(s)].n} · hazır ${d.A} / ${d.T}`;
     return `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:3px"><span>${ok?"✔":"⏳"} ${esc(s.stem)} · <span class="hint">${main}${rws.length?" · "+rws.join(" · "):""}</span></span>
       ${curSt==="kaynak"&&!eff(s,"kaynak")&&!s.missing?`<button class="btn" data-subrw="${esc(s.id)}" style="padding:2px 10px;font-size:13px;border-color:#c0392b;color:#c0392b">⚠ Hasar bildir</button>`:""}</div>`; }).join("")}</div>`; }
-const grindTxt=e=>e&&e.tb?` · taşlama: ${e.tb}`:"";
+const grindTxt=e=>(e&&e.tb?` · taşlama: ${e.tb}`:"")+(e&&e.mt?` · montaj: ${e.mt}`:"");
 function localEntry(p){ const o={}; STEPS.forEach(k=>{ const e=normE(p.st&&p.st[k]); if(e) o[k]=e; }); o.profiles=p.profiles||[]; o.profT=p.profT||0; o.qty=p.qty==null?1:p.qty; o.qtyT=p.qtyT||0; o.route=p.route||""; o.routeT=p.routeT||0; o.routeBy=p.routeBy||""; o.qlog=p.qlog||[]; o.rw=(p.rw||[]).map(normRw); o.prog=mergeProg(p.prog,{}); o.host=p.host||""; o.hostT=p.hostT||0; o.hostBy=p.hostBy||""; return o; }
 // Kısmi üretim kayıtları (ABKANT / KAYNAK): {abkant:[{id,n,by,at,t,del}], kaynak:[...]} — kimliğe göre birleşim
 const PROG_ST=["abkant","kaynak"];
 function mergeProg(a,b){ const o={}; PROG_ST.forEach(k=>{ const m=new Map();
-    [...((a&&a[k])||[]),...((b&&b[k])||[])].forEach(e=>{ if(!e||!e.id) return; const x=m.get(e.id), y=Object.assign({id:e.id,n:+e.n||0,by:e.by||"",at:e.at||"",t:e.t||0,del:!!e.del,dt:e.dt||0}, e.tb?{tb:e.tb}:{});
+    [...((a&&a[k])||[]),...((b&&b[k])||[])].forEach(e=>{ if(!e||!e.id) return; const x=m.get(e.id), y=Object.assign({id:e.id,n:+e.n||0,by:e.by||"",at:e.at||"",t:e.t||0,del:!!e.del,dt:e.dt||0}, e.tb?{tb:e.tb}:{}, e.mt?{mt:e.mt}:{});
       if(!x||(y.dt||y.t)>(x.dt||x.t)) m.set(e.id,y); });
     if(m.size) o[k]=[...m.values()].sort((x,y)=>x.t-y.t); }); return o; }
 const progList=(p,k)=>((p.prog&&p.prog[k])||[]).filter(e=>!e.del);
@@ -2412,9 +2412,9 @@ async function recordCount(p, k, given){
   if(k==="kaynak" && kBlock([p])) return false;
   if(!(await needStart([p], k, by))) return false;
   const n=given||await askCount(p,k); if(!n) return false;
-  let tb=""; if(k==="kaynak"){ tb=await askGrinder(by,1); if(!tb) return false; }
-  const t=Date.now(); p.prog=p.prog||{}; (p.prog[k]=p.prog[k]||[]).push(Object.assign({id:t.toString(36)+Math.random().toString(36).slice(2,5), n, by, at:nowStr(), t, del:false}, tb?{tb}:{}));
-  if(doneOf(p,k)>=dones(p).T) return await approve([p],k, tb?{tb}:undefined);
+  let gx=null; if(k==="kaynak"){ gx=await askGrinder(by,1,isKaynakli(p)?1:0); if(!gx) return false; }
+  const t=Date.now(); p.prog=p.prog||{}; (p.prog[k]=p.prog[k]||[]).push(Object.assign({id:t.toString(36)+Math.random().toString(36).slice(2,5), n, by, at:nowStr(), t, del:false}, gxE(gx)));
+  if(doneOf(p,k)>=dones(p).T) return await approve([p],k, gx?gxE(gx):undefined);
   await IDB.put("parts",p); renderProjects(); await syncNow([p]); return false;
 }
 // Toplu onay (ABKANT/KAYNAK): istasyonda bekleyen adetlerin hepsi yapıldı sayılır; toplam dolanlar onaylanır
@@ -2422,13 +2422,13 @@ async function bulkStation(list, k){
   const by=actor(k); if(!by) return false;
   if(k==="kaynak" && kBlock(list)) return false;
   if(!(await needStart(list.filter(p=>availAt(p,k)>0), k, by))) return false;
-  let tb=""; if(k==="kaynak"){ const n=list.filter(p=>availAt(p,k)>0).length; if(!n) return false; tb=await askGrinder(by,n); if(!tb) return false; }
+  let gx=null; if(k==="kaynak"){ const L=list.filter(p=>availAt(p,k)>0); if(!L.length) return false; gx=await askGrinder(by,L.length,L.filter(isKaynakli).length); if(!gx) return false; }
   const full=[], part=[];
   for(const p of list){ const av=availAt(p,k); if(av<=0) continue;
     const d=dones(p); if(p.rwOf || (k==="abkant"?d.A:d.K)+av>=d.T){ full.push(p); continue; }
-    const t=Date.now(); p.prog=p.prog||{}; (p.prog[k]=p.prog[k]||[]).push(Object.assign({id:t.toString(36)+Math.random().toString(36).slice(2,5), n:av, by, at:nowStr(), t, del:false}, tb?{tb}:{}));
+    const t=Date.now(); p.prog=p.prog||{}; (p.prog[k]=p.prog[k]||[]).push(Object.assign({id:t.toString(36)+Math.random().toString(36).slice(2,5), n:av, by, at:nowStr(), t, del:false}, gxE(gx)));
     await IDB.put("parts",p); selSet.delete(p.id); part.push(p); }
-  if(full.length) await approve(full,k, tb?{tb}:undefined); else renderProjects();
+  if(full.length) await approve(full,k, gx?gxE(gx):undefined); else renderProjects();
   if(part.length) await syncNow(part);
   return true; }
 // ABKANT/KAYNAK: yapılan adet parça bilgilerinin içinde girilir (ayrı pencere yok)
@@ -2579,8 +2579,10 @@ function askPlate(project, g, parts){ return new Promise(res=>{
 }); }
 function newPlate(project,key,w,h,n,by){ const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
   const P=PLATES[project]=PLATES[project]||{}; (P[key]=P[key]||[]).push({id, w, h, n, by, at:nowStr(), t:Date.now(), del:false}); return id; }
-// KAYNAK onayında, onaylayan (kaynağı yapan) dışında taşlamayı yapan kişi de seçilir (aynı kişi olabilir)
-function askGrinder(by, count){ return new Promise(res=>{
+// KAYNAK onayında, onaylayan (kaynağı yapan) dışında taşlamayı yapan kişi de seçilir (aynı kişi olabilir);
+// K'lı (kaynaklı montaj) parçalarda montajı yapan personel de seçilir. Dönen: {tb, mt}
+const gxE=g=>g?Object.assign({tb:g.tb}, g.mt?{mt:g.mt}:{}):{};
+function askGrinder(by, count, kCount){ return new Promise(res=>{
   const ops=[...new Set([by, ...liveOps().filter(o=>o.st==="kaynak").map(o=>o.name)])];
   let last=""; try{ last=localStorage.getItem("abkTaslama")||""; }catch(e){}
   const def=ops.includes(last)?last:by;
@@ -2589,6 +2591,9 @@ function askGrinder(by, count){ return new Promise(res=>{
       ${liveOps().length?`<select id="tbSel">${ops.map(n=>`<option${n===def?" selected":""}>${esc(n)}</option>`).join("")}</select>`
         :`<input type="text" id="tbSel" value="${esc(def)}" placeholder="Ad soyad">`}</label>
     <label class="f" id="tbPinL" style="margin-bottom:10px">🔒 Taşlamacının PIN'i<input type="password" id="tbPin" inputmode="numeric" autocomplete="off" maxlength="8"></label>
+    ${kCount?(()=>{ const all=[...new Set([by, ...liveOps().map(o=>o.name)])]; let lm=""; try{ lm=localStorage.getItem("abkMontaj")||""; }catch(e){} const dm=all.includes(lm)?lm:by;
+      return `<label class="f" style="margin:0 0 10px">🔧 Montajı yapan <span class="hint">(K'lı ${count>1?kCount+" parça":"parça"})</span>
+      ${liveOps().length?`<select id="mtSel">${all.map(n=>`<option${n===dm?" selected":""}>${esc(n)}</option>`).join("")}</select>`:`<input type="text" id="mtSel" value="${esc(dm)}" placeholder="Ad soyad">`}</label>`; })():""}
     <p class="err" id="tbErr" hidden>Taşlamayı yapan kişiyi seçin.</p>
     <div class="row"><button class="btn pri" id="tbOk">✔ Onayla</button> <button class="btn" id="tbNo">Vazgeç</button></div>`);
   let done=false; const fin=v=>{ if(done) return; done=true; if(d.open) d.close(); res(v); };
@@ -2600,9 +2605,10 @@ function askGrinder(by, count){ return new Promise(res=>{
   $("tbSel").addEventListener("change",upd); $("tbSel").addEventListener("input",upd); upd();
   const err=m=>{ const e=$("tbErr"); e.hidden=false; e.textContent=m; };
   const ok=async()=>{ const v=$("tbSel").value.trim(); if(!v) return err("Taşlamayı yapan kişiyi seçin.");
+    const mt=$("mtSel")?$("mtSel").value.trim():""; if($("mtSel")&&!mt) return err("Montajı yapan kişiyi seçin.");
     if(needPin()){ const o=opOf(v), pin=$("tbPin").value.trim(); if(!pin){ $("tbPin").focus(); return err("Taşlamacının PIN'ini girin."); }
       if(await sha(o.salt+pin)!==o.hash){ $("tbPin").value=""; $("tbPin").focus(); return err("PIN yanlış."); } }
-    try{ localStorage.setItem("abkTaslama",v); }catch(e){} fin(v); };
+    try{ localStorage.setItem("abkTaslama",v); if(mt) localStorage.setItem("abkMontaj",mt); }catch(e){} fin({tb:v, mt}); };
   $("tbOk").addEventListener("click",ok); $("tbPin").addEventListener("keydown",e=>{ if(e.key==="Enter") ok(); });
   setTimeout(()=>{ if(needPin()) $("tbPin").focus(); },30);
 }); }
@@ -2629,7 +2635,7 @@ async function approve(list, key, extra){
   const by=actor(key); if(!by) return false;
   if(key==="kaynak" && kBlock(list)) return false;
   if(!(await needStart(list, key, by))) return false;
-  if(key==="kaynak" && !(extra&&extra.tb)){ const tb=await askGrinder(by, list.length); if(!tb) return false; extra=Object.assign({}, extra||{}, {tb}); }
+  if(key==="kaynak" && !(extra&&extra.tb)){ const gx=await askGrinder(by, list.length, list.filter(isKaynakli).length); if(!gx) return false; extra=Object.assign({}, extra||{}, gxE(gx)); }
   const plateOf=new Map();
   // yeniden üretim kartları plaka için ayrı sorulur: onlara mutlaka yeni plaka girilir
   const pkey=p=>plateProj(p)+"\u0000"+grpOf(p).key+(p.rwOf?"\u0000rw":"");
@@ -3416,7 +3422,7 @@ $("ayarBtn").addEventListener("click",openSettings);
   await updateFolderInfo();
   const le=await kvGet("lastError"); if(le) setBar("bad", le);
   /* klasör: program açılınca bir kez, sonra 3 saatte bir okunur (onaylar sunucuda ortak olduğu için dakikalık kontrol gerekmez) */
-  if(fsOK){ scanFolder(false); setInterval(()=>scanFolder(false), 3*3600*1000); if(!window.__imNoFileWrite) setInterval(refreshStatus, 60*1000); }  window.__imlDbg={askPlate, grpFromKey, plates:()=>PLATES, PADD};   /* tanılama / otomatik test için (veri değiştirmez) */
+  if(fsOK){ scanFolder(false); setInterval(()=>scanFolder(false), 3*3600*1000); if(!window.__imNoFileWrite) setInterval(refreshStatus, 60*1000); }  window.__imlDbg={askPlate, askGrinder, gxE, grindTxt, grpFromKey, plates:()=>PLATES, PADD};   /* tanılama / otomatik test için (veri değiştirmez) */
 })();
 
 /* ================= BAŞLAT ================= */
