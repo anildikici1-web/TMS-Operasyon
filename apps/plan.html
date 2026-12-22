@@ -1792,6 +1792,9 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
   const D=window.__TMSDATA||{lbl:[],done:[],tpl:{},logo:''};
   const can=p=>!H||H.can(p);
   window.__tmsCan=p=>can(p);
+  /* bildirimden gelen: Punch sayfasında o punch'ı bul (Tümü sekmesi, proje + punch no filtresi) ve vurgula */
+  window.__tmsPkFocus=(pr,no)=>{ if(!UI.__pk) return; Object.assign(UI.__pk,{st:'all',sub:'',qp:pr||'',qn:no||'',qm:'',qs:'',src:'',stg:'',dep:'',pf:'',by:'',tm:''}); render();
+    let n=0; const t=setInterval(()=>{ const r=document.querySelector('#pklist tr.pkr'); if(r||++n>20){ clearInterval(t); if(r){ r.scrollIntoView({behavior:'smooth',block:'center'}); r.style.transition='background 1.5s'; r.style.background='#fff3c4'; setTimeout(()=>{ r.style.background=''; },2500); } } },250); };
   const lookup=()=>memoG('lk',()=>{ try{ return H?H.lookup():[]; }catch(e){ return []; } });
   const me=()=>{ try{ return H?H.user().name:''; }catch(e){ return ''; } };
   const num=v=>{ if(v==null||v==='') return NaN; return typeof v==='number'?v:parseFloat(String(v).replace(/\s/g,'').replace(',','.')); };
@@ -2758,7 +2761,7 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
   async function pkRemind(){ try{ if(!S.plan||!PMS) return; const U=unitsAll(), P=(H.personnel&&H.personnel())||[], id=n=>{ const k=lc(n||''); const p=P.find(y=>lc(y.name||'')===k); return p?p.id:''; };
       const items=[]; for(const x of pkAll()){ const why=pkRemWhy(x,U); if(!why) continue; const to=id(x.by); if(!to) continue;
         const us=pkUnitsOf(x,U), st=Math.max(-1,...us.map(pkStage));
-        items.push({key:pkKey(x)+'|'+why+'|'+(x.due||''),to:[to],title:(why==='termin'?'Punch termini geçti: ':'Cihaz sevkiyat hazırlıkta, punch açık: ')+(x.no||'')+' · '+x.pr,
+        items.push({key:pkKey(x)+'|'+why+'|'+(x.due||''),to:[to],url:'/app?go=punch&pr='+encodeURIComponent(x.pr||'')+'&no='+encodeURIComponent(x.no||''),title:(why==='termin'?'Punch termini geçti: ':'Cihaz sevkiyat hazırlıkta, punch açık: ')+(x.no||'')+' · '+x.pr,
           body:String(x.text||'').slice(0,120)+(why==='termin'?' · termin '+String(x.due||'').replace(/\n/g,', '):' · aşama: '+(PK_STG[st]||'?'))+' · Durdurmak için tamamlayın ya da yeni termin girin.'}); }
       if(!items.length) return; await fetch('/api/push/remind',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({items})}); }catch(e){} }
   setTimeout(pkRemind,60000); setInterval(pkRemind,30*60000);

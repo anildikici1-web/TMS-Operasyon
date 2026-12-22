@@ -505,7 +505,8 @@ class H(BaseHTTPRequestHandler):
                     key = str(it.get('key') or '')[:200]; to = [str(x) for x in (it.get('to') or [])][:5]
                     if not key or not to or now - float(log.get(key) or 0) < 20 * 3600: continue
                     log[key] = now; out.append(key)
-                    sent += push_to(to, None, str(it.get('title') or 'Punch')[:120], str(it.get('body') or '')[:300], '/', 'pkr-' + key[-60:], skip=None) or 0
+                    u = str(it.get('url') or '/'); u = u if u.startswith('/') and not u.startswith('//') else '/'
+                    sent += push_to(to, None, str(it.get('title') or 'Punch')[:120], str(it.get('body') or '')[:300], u[:300], 'pkr-' + key[-60:], skip=None) or 0
                 if out:
                     log = {k: v for k, v in log.items() if now - float(v) < 30 * 86400}
                     with LOCK: DB.execute('INSERT OR REPLACE INTO kv (store,k,v,t) VALUES (?,?,?,?)', ('pkrem', 'log', json.dumps(log), now)); DB.commit()
@@ -515,7 +516,8 @@ class H(BaseHTTPRequestHandler):
             if len(L) >= 30: return self.send(429, json.dumps({'err': 'çok fazla bildirim'}, ensure_ascii=False))
             PUSH_RATE[k] = L + [now]
             to = [str(x) for x in (j.get('to') or [])][:50]
-            n = push_to(to, None, j.get('title') or 'TMS', j.get('body') or '', j.get('url') or '/', j.get('tag') or '', skip=None if j.get('self') else k)
+            u = str(j.get('url') or '/'); u = u[:300] if u.startswith('/') and not u.startswith('//') else '/'
+            n = push_to(to, None, j.get('title') or 'TMS', j.get('body') or '', u, j.get('tag') or '', skip=None if j.get('self') else k)
             return self.send(200, json.dumps({'ok': True, 'n': n}))
         return self.send(404, '{"err":"yok"}')
     def mk_ok(self, write=False):
@@ -668,7 +670,7 @@ class H(BaseHTTPRequestHandler):
 self.addEventListener('push',e=>{e.waitUntil((async()=>{let L=[];try{const s=await self.registration.pushManager.getSubscription();const r=await fetch('/api/push/inbox',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({endpoint:s?s.endpoint:''})});L=await r.json();}catch(x){}
 if(!L||!L.length)L=[{title:'TMS Operasyon Merkezi',body:'Yeni bildiriminiz var',url:'/'}];
 for(const m of L)await self.registration.showNotification(m.title||'TMS',{body:m.body||'',tag:m.tag||undefined,icon:'/icon-192.png',badge:'/icon-192.png',data:{url:m.url||'/'}});})());});
-self.addEventListener('notificationclick',e=>{e.notification.close();const u=(e.notification.data&&e.notification.data.url)||'/';e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(L=>{for(const c of L){if('focus' in c)return c.focus();}return self.clients.openWindow(u);}));});""", 'text/javascript; charset=utf-8')
+self.addEventListener('notificationclick',e=>{e.notification.close();const u=(e.notification.data&&e.notification.data.url)||'/';e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(async L=>{for(const c of L){try{c.postMessage({tmsgo:u});}catch(x){}if('focus' in c){await c.focus();return;}}return self.clients.openWindow(u);}));});""", 'text/javascript; charset=utf-8')
         if p == ['api', 'ping']: return self.send(200, json.dumps({'app': 'tms-tim', 'ver': 2, 'name': 'TMS Kalite Merkezi', 'build': 5, 'feat': ['mkdoc', 'pkrem', 'bkzip', 'blobpart2', 'dirs', 'topdf', 'auth', 'disk', 'version', 'sw']}))
         if p == ['api', 'me']:
             w = self.who(); return self.send(200, json.dumps(w, ensure_ascii=False)) if w else self.deny(401)

@@ -191,7 +191,7 @@ const deptPerm = n => { const o = (DATA.deptPerm || {})[n]; const d = deptDefaul
 /* dir (direkt onay) birime değil kişiye verilir; yöneticide de ancak işaretlenirse */
 const pkOf = p => p.pos && posById(p.pos) ? Object.assign(p.role === 'admin' ? Object.fromEntries(PK_RIGHTS.map(([k]) => [k, 1])) : {}, p.pk || {}, { dir: p.pk && p.pk.dir ? 1 : 0 }) : Object.assign(p.role === 'admin' ? Object.fromEntries(PK_RIGHTS.map(([k]) => [k, 1])) : Object.assign({}, deptPerm(p.dept || '').pk, p.pk || {}), { dir: p.pk && p.pk.dir ? 1 : 0 });
 function applyDeptPerm(p) { if (!p || p.role === 'admin') return; const d = deptPerm(p.dept || ''), dir = p.pk && p.pk.dir; p.perm = Object.assign({}, d.tabs); p.pk = Object.assign({}, d.pk); if (dir) p.pk.dir = 1; }
-const PERM_TABS = [['test', 'Test Merkezi'], ['cz', 'CoolZone'], ['fat', 'FAT'], ['cal', 'Kalibrasyon'], ['plan', 'Planlama'], ['punch', 'Punch'], ['etiket', 'Etiket'], ['proses', 'Proses Kontrol'], ['s5', '5S'], ['mobil', 'Fotoğraf (mobil)'], ['tmm', 'Test (mobil)'], ['n2', 'Azot hesabı'], ['imalat', 'İmalat Hattı'], ['ik', 'İnsan Kaynakları'], ['mkdoc', 'Proje Dokümanları']];
+const PERM_TABS = [['test', 'Test Merkezi'], ['cz', 'CoolZone'], ['fat', 'FAT'], ['cal', 'Kalibrasyon'], ['plan', 'Planlama'], ['punch', 'Punch'], ['etiket', 'Etiket'], ['proses', 'Proses Kontrol'], ['s5', '5S'], ['mobil', 'Fotoğraf (mobil)'], ['tmm', 'Test (mobil)'], ['n2', 'Azot hesabı'], ['pset', 'Basınç set değerleri'], ['imalat', 'İmalat Hattı'], ['ik', 'İnsan Kaynakları'], ['mkdoc', 'Proje Dokümanları']];
 const PERM_DEF = { test: 'e', fat: 'v', cal: 'v', plan: 'v', punch: 'e', etiket: 'v', s5: 'e', mobil: 'e', tmm: 'e', n2: 'e' };
 const PERM_N = { e: 'Düzenler', v: 'Görüntüler', n: 'Göremez' };
 function subCan(r, tab, S) { S = S || SESSION; if (!S) return false; if (S.role === 'admin') return true; if (S.role === 'guest') return false; tab = tab || TAB; if (tab === 'pmob') tab = 'plan'; if (tab === 'canli') tab = 'test';
@@ -305,10 +305,21 @@ const TMSPUSH = (() => {
   /** kişilere (kişi id) bildirim; gönderenin kendisine gitmez */
   function send(to, title, body, tag, url) { to = [...new Set((to || []).filter(Boolean))]; if (!to.length || !SESSION || SESSION.role === 'guest') return; post('send', { to, title, body, tag, url: url || '/' }).catch(() => {}); }
   /** organizasyon şemasında pozisyonu (İngilizce adı) verilen herkese */
-  function sendPos(en, title, body, tag) { const P = (ORGP() || []).filter(x => String(x.en || '').trim().toLowerCase() === String(en).toLowerCase()).map(x => x.id); send((DATA && DATA.people || []).filter(p => P.includes(p.pos)).map(p => p.id), title, body, tag); }
+  function sendPos(en, title, body, tag, url) { const P = (ORGP() || []).filter(x => String(x.en || '').trim().toLowerCase() === String(en).toLowerCase()).map(x => x.id); send((DATA && DATA.people || []).filter(p => P.includes(p.pos)).map(p => p.id), title, body, tag, url); }
   return { ok, state, enable, test, send, sendPos };
 })();
-setTimeout(() => { TMSPUSH.state().catch(() => {}); }, 8000);   // abonelik varsa sunucudaki kaydı tazeler (kişi / İK etiketi)
+setTimeout(() => { TMSPUSH.state().catch(() => {}); }, 8000);
+/* bildirime tıklanınca ilgili sayfa / punch: adres '/app?go=punch&pr=10201&no=P-039' gibi. Servis çalışanı açık pencereye mesaj yollar; pencere yoksa bu adresle açılır. */
+const TMSGO = (() => { let pend = null;
+  function go(url) { let q; try { q = new URL(url, location.href).searchParams; } catch (e) { return; } const g = q.get('go'); if (!g) return;
+    if (!SESSION) { pend = url; return; }
+    if (g === 'ticket' || g === 'home') { showTab('home'); setTimeout(() => { const b = document.getElementById('tkAdm'); if (b) b.scrollIntoView({ behavior: 'smooth' }); }, 400); return; }
+    if (!TABS.some(x => x[0] === g)) return; openPage(g);
+    if (g === 'punch') appCall('plan', '__tmsPkFocus', [q.get('pr') || '', q.get('no') || '']);
+    if (g === 's5' && q.get('id')) appCall('s5', '__tmsS5Focus', [q.get('id')]); }
+  try { navigator.serviceWorker && navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.tmsgo) go(e.data.tmsgo); }); } catch (e) {}
+  try { const q = new URLSearchParams(location.search); if (q.get('go')) { pend = location.href; q.delete('go'); q.delete('pr'); q.delete('no'); q.delete('id'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); } } catch (e) {}
+  return { go, url: (g, o) => '/app?go=' + encodeURIComponent(g) + Object.entries(o || {}).map(([k, v]) => '&' + k + '=' + encodeURIComponent(v)).join(''), flush() { if (pend && SESSION) { const u = pend; pend = null; setTimeout(() => go(u), 1200); } } }; })();   // abonelik varsa sunucudaki kaydı tazeler (kişi / İK etiketi)
 /* Cihaz kilosu: Mobil › Fotoğraf › Cihaz kilosu'nda tartı fotoğrafı eklenince Kalite Kontrol Mühendisi kartındakilere bildirim */
 async function kiloPoll() { try { if (!SESSION || SESSION.role === 'guest' || !(await TMSSRV.ready())) return;
     const p = (DATA && DATA.people || []).find(x => x.id === SESSION.id), pos = p && (ORGP() || []).find(x => x.id === p.pos);
@@ -376,11 +387,11 @@ const TMSGOREV = (() => { let D = { org: {}, t: {}, d: {}, e: {} }, ok = false, 
   const pname = id => { const p = (DATA && DATA.people || []).find(x => x.id === id); return p ? p.name : '?'; };
   /* bildirim: telefon / bilgisayar (uygulama açıkken); servis çalışanı varsa onun üzerinden */
   let swr = null; async function swReg() { if (swr !== null) return swr; swr = false; try { if ('serviceWorker' in navigator && await TMSSRV.ready()) swr = await navigator.serviceWorker.register('/sw.js'); } catch (e) { swr = false; } return swr; }
-  async function notify(title, body, tag) { toast(title + (body ? ' — ' + body : '')); try { if (!('Notification' in window) || Notification.permission !== 'granted') return; const r = await swReg(); if (r && r.showNotification) await r.showNotification(title, { body, tag, icon: '/icon-192.png', badge: '/icon-192.png' }); else new Notification(title, { body, tag, icon: '/icon-192.png' }); } catch (e) {} }
+  async function notify(title, body, tag, url) { url = url || TMSGO.url('gorev'); toast(title + (body ? ' — ' + body : '')); try { if (!('Notification' in window) || Notification.permission !== 'granted') return; const r = await swReg(); if (r && r.showNotification) await r.showNotification(title, { body, tag, icon: '/icon-192.png', badge: '/icon-192.png', data: { url } }); else { const n = new Notification(title, { body, tag, icon: '/icon-192.png' }); n.onclick = () => { window.focus(); TMSGO.go(url); n.close(); }; } } catch (e) {} }
   const lsg = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, lss = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
   async function tick() { if (!SESSION || SESSION.role === 'guest') return; await load(); const me = SESSION.id, now = new Date(), hm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
     for (const x of itemsFor(me, 0)) { if (x.done) continue; const k = 'tms-gn|' + me + '|' + x.t.id + '|' + x.day; if (lsg(k) || hm < (x.t.time || '08:00')) continue; lss(k, '1'); await notify('Bugünkü işin: ' + x.t.title, (x.t.time ? x.t.time + ' · ' : '') + 'Görevler sayfasından sonucu bildir', k); }
-    try { const day = iso(Date.now()); const S5 = await TMSSTORE('s5').all(); for (const [k, a] of Object.entries(S5 || {})) { if (!k.startsWith('a:') || !a || a.assignee !== me || a.status !== 'open' || !a.due || a.due > day) continue; const nk = 'tms-s5n|' + me + '|' + a.id + '|' + day; if (lsg(nk) || hm < '08:00') continue; lss(nk, '1'); await notify((a.due < day ? '5S aksiyonu gecikti: ' : '5S aksiyonu bugün: ') + (a.z || a.area || ''), a.desc || '', nk); } } catch (e) {}
+    try { const day = iso(Date.now()); const S5 = await TMSSTORE('s5').all(); for (const [k, a] of Object.entries(S5 || {})) { if (!k.startsWith('a:') || !a || a.assignee !== me || a.status !== 'open' || !a.due || a.due > day) continue; const nk = 'tms-s5n|' + me + '|' + a.id + '|' + day; if (lsg(nk) || hm < '08:00') continue; lss(nk, '1'); await notify((a.due < day ? '5S aksiyonu gecikti: ' : '5S aksiyonu bugün: ') + (a.z || a.area || ''), a.desc || '', nk, TMSGO.url('s5', { id: a.id })); } } catch (e) {}
     const subs = new Set(isAdm() ? (DATA.people || []).map(p => p.id) : subsOf(me)); subs.delete(me); const kL = 'tms-gnm|' + me, last = +(lsg(kL) || 0); let mx = last;
     if (!last) { lss(kL, String(Date.now())); return; }
     for (const d of Object.values(D.d)) if (subs.has(d.who) && d.at > last) { mx = Math.max(mx, d.at); const t = D.t['t_' + d.tid] || {}; await notify(pname(d.who) + ': ' + (d.ok === false ? 'YAPILAMADI' : 'Yapıldı') + ' · ' + (t.title || ''), d.note || '', 'd' + d.tid + d.day); }
@@ -397,16 +408,16 @@ const TMSGOREV = (() => { let D = { org: {}, t: {}, d: {}, e: {} }, ok = false, 
   const dTR = d => d ? String(d).slice(0, 10).split('-').reverse().join('.') : '';
   /* telefona bildirim (Web Push): iş atandı / onay bekliyor / yapılamadı / reddedildi / onaylandı — gönderen tarafta, kayıt yazılınca */
   function gvPush(k, v, o) { if (!v) return; o = o || {};
-    if (k.startsWith('t_')) { if (!v.off && v.to && v.to !== o.to) TMSPUSH.send([v.to], 'Yeni iş: ' + v.title, (v.start ? 'Başlangıç ' + v.start.split('-').reverse().join('.') + ' · ' : '') + 'Görevler sayfasında', 'gv-' + v.id); return; }
+    if (k.startsWith('t_')) { if (!v.off && v.to && v.to !== o.to) TMSPUSH.send([v.to], 'Yeni iş: ' + v.title, (v.start ? 'Başlangıç ' + v.start.split('-').reverse().join('.') + ' · ' : '') + 'Görevler sayfasında', 'gv-' + v.id, TMSGO.url('gorev')); return; }
     if (!k.startsWith('d_')) return; const ti = (D.t['t_' + v.tid] || {}).title || 'İş';
-    if (v.st === 'wait' && o.st !== 'wait') TMSPUSH.send(approvers(), 'Onay bekliyor: ' + ti, pname(v.who) + ' tamamladı · Görevler › Onay', 'gvw-' + k);
-    else if (v.ok === false && o.ok !== false) TMSPUSH.send(approvers().concat(mgrsOf(v.who)), 'Yapılamadı: ' + ti, pname(v.who) + (v.note ? ': ' + v.note : ''), 'gvx-' + k);
-    else if (v.st === 'red' && o.st !== 'red') TMSPUSH.send([v.who], 'Reddedildi: ' + ti, (v.rnote || 'geri gönderildi') + ' · ' + pname(v.rby), 'gvr-' + k);
-    else if (v.st === 'ok' && o.st !== 'ok') TMSPUSH.send([v.who], 'Onaylandı: ' + ti, pname(v.aby) + ' onayladı', 'gvo-' + k); }
+    if (v.st === 'wait' && o.st !== 'wait') TMSPUSH.send(approvers(), 'Onay bekliyor: ' + ti, pname(v.who) + ' tamamladı · Görevler › Onay', 'gvw-' + k, TMSGO.url('gorev'));
+    else if (v.ok === false && o.ok !== false) TMSPUSH.send(approvers().concat(mgrsOf(v.who)), 'Yapılamadı: ' + ti, pname(v.who) + (v.note ? ': ' + v.note : ''), 'gvx-' + k, TMSGO.url('gorev'));
+    else if (v.st === 'red' && o.st !== 'red') TMSPUSH.send([v.who], 'Reddedildi: ' + ti, (v.rnote || 'geri gönderildi') + ' · ' + pname(v.rby), 'gvr-' + k, TMSGO.url('gorev'));
+    else if (v.st === 'ok' && o.st !== 'ok') TMSPUSH.send([v.who], 'Onaylandı: ' + ti, pname(v.aby) + ' onayladı', 'gvo-' + k, TMSGO.url('gorev')); }
   function gvPushE(k, v, o) { if (!v || !k.startsWith('e_')) return; o = o || {}; const ti = (D.t['t_' + v.tid] || {}).title || 'İş';
-    if (v.st === 'wait' && o.st !== 'wait') TMSPUSH.send(eDeciders(v), 'Erteleme talebi: ' + ti, pname(v.who) + ' · ' + dTR(v.day) + ' → ' + dTR(v.to) + (v.note ? ' · ' + v.note : ''), 'gve-' + k);
-    else if (v.st === 'ok' && o.st !== 'ok') TMSPUSH.send([v.who], 'Erteleme kabul edildi: ' + ti, 'Yeni tarih ' + dTR(v.to) + ' · ' + pname(v.aby), 'gveo-' + k);
-    else if (v.st === 'red' && o.st !== 'red') TMSPUSH.send([v.who], 'Erteleme reddedildi: ' + ti, (v.rnote || '') + ' · ' + pname(v.rby), 'gver-' + k); }
+    if (v.st === 'wait' && o.st !== 'wait') TMSPUSH.send(eDeciders(v), 'Erteleme talebi: ' + ti, pname(v.who) + ' · ' + dTR(v.day) + ' → ' + dTR(v.to) + (v.note ? ' · ' + v.note : ''), 'gve-' + k, TMSGO.url('gorev'));
+    else if (v.st === 'ok' && o.st !== 'ok') TMSPUSH.send([v.who], 'Erteleme kabul edildi: ' + ti, 'Yeni tarih ' + dTR(v.to) + ' · ' + pname(v.aby), 'gveo-' + k, TMSGO.url('gorev'));
+    else if (v.st === 'red' && o.st !== 'red') TMSPUSH.send([v.who], 'Erteleme reddedildi: ' + ti, (v.rnote || '') + ' · ' + pname(v.rby), 'gver-' + k, TMSGO.url('gorev')); }
   async function homeHtml() { await load(); if (!SESSION || SESSION.role === 'guest') return ''; const me = SESSION.id, today = iso(Date.now());
     let S5 = [], lead = false; try { const all = await TMSSTORE('s5').all() || {}; lead = ((all.cfg || {}).leaders || []).includes(me) || !!((SESSION.x || {}).s5lead); S5 = Object.entries(all).filter(([k, a]) => k.startsWith('a:') && a && a.status === 'open').map(x => x[1]); } catch (e) {}
     const O = itemsFor(me, 7).filter(x => !x.done), U = upcoming(me, 14), M5 = S5.filter(a => a.assignee === me).sort((a, b) => String(a.due || '9').localeCompare(String(b.due || '9')));
@@ -453,7 +464,7 @@ function startSession(id) {
   $('login').hidden = true; $('app').hidden = false; Snow.stop();
   renderWho(); renderNav();
   bootFrames();
-  showTab(TAB || 'home');
+  showTab(TAB || 'home'); TMSGO.flush();
   for (const k in FR) roleChanged(k);
   TMSGOREV.start();
 }
@@ -608,7 +619,7 @@ let REG = lsGet(REG_KEY, { test: {}, fat: {}, plan: {} }), regT = 0;
 window.TMSHUB = {
   version: 1,
   /** telefona bildirim: push(kişi id'leri, başlık, metin, etiket) · pushPos('Quality Control Engineer', başlık, metin, etiket) */
-  push: (to, title, body, tag) => TMSPUSH.send(to, title, body, tag), pushPos: (en, title, body, tag) => TMSPUSH.sendPos(en, title, body, tag),
+  push: (to, title, body, tag, url) => TMSPUSH.send(to, title, body, tag, url), pushPos: (en, title, body, tag, url) => TMSPUSH.sendPos(en, title, body, tag, url), goUrl: (g, o) => TMSGO.url(g, o),
   user: () => SESSION ? Object.assign({}, SESSION) : { name: '', role: 'guest' },
   /** sayfa alt yetkisi: 'a' (ekler / yeni kayıt) veya 'd' (siler); tab verilmezse açık sayfa */
   canSub: (r, tab) => subCan(r, tab),
@@ -713,7 +724,7 @@ function regChanged(src) {
 /* üst sekme → [ad, program, görünüm] */
 const TABS = [
   ['home', 'Ana sayfa', null, null], ['test', 'Test Merkezi', 'test', 'main'], ['cz', 'CoolZone', 'test', 'coolzone'], ['fat', 'FAT', 'kalite', 'fat'], ['cal', 'Kalibrasyon', 'kalite', 'cal'],
-  ['plan', 'Planlama', 'plan', ['takip', 'gantt', 'tamam', 'gaz', 'personel', 'degisim']], ['pmob', 'Plan', 'plan', ['takip', 'gantt', 'gaz']], ['punch', 'Punch', 'plan', ['eksik']], ['etiket', 'Etiket', 'plan', ['etiket']], ['proses', 'Proses Kontrol', 'proses', 'main'], ['gorev', 'Görevler', 'gorev', 'main'], ['s5', '5S', 's5', 'main'], ['mobil', 'Fotoğraf', 'foto', 'main'], ['tmm', 'Test', 'tmm', 'main'], ['canli', 'Canlı izleme', 'test', 'live'], ['imalat', 'İmalat Hattı', 'imalat', 'main'], ['n2', 'Azot hesabı', 'n2', 'main'], ['ik', 'İnsan Kaynakları', 'ik', 'main'], ['mkdoc', 'Proje Dokümanları', 'mkt', 'main'], ['ayar', 'Ayarlar', null, null],
+  ['plan', 'Planlama', 'plan', ['takip', 'gantt', 'tamam', 'gaz', 'personel', 'degisim']], ['pmob', 'Plan', 'plan', ['takip', 'gantt', 'gaz']], ['punch', 'Punch', 'plan', ['eksik']], ['etiket', 'Etiket', 'plan', ['etiket']], ['proses', 'Proses Kontrol', 'proses', 'main'], ['gorev', 'Görevler', 'gorev', 'main'], ['s5', '5S', 's5', 'main'], ['mobil', 'Fotoğraf', 'foto', 'main'], ['tmm', 'Test', 'tmm', 'main'], ['canli', 'Canlı izleme', 'test', 'live'], ['imalat', 'İmalat Hattı', 'imalat', 'main'], ['n2', 'Azot hesabı', 'n2', 'main'], ['pset', 'Basınç set değerleri', 'pset', 'main'], ['ik', 'İnsan Kaynakları', 'ik', 'main'], ['mkdoc', 'Proje Dokümanları', 'mkt', 'main'], ['ayar', 'Ayarlar', null, null],
 ];
 /* Ayarlar alt bölümleri */
 const SUBS = [
@@ -770,6 +781,8 @@ const AG_EDGES = [
   { a: 'foto', b: 'plan', w: 'Paketleme fotoğrafı → Paketleme proses tamam → Tamamlananlar', h: 'tmSet(pak); paketleme formları da onaylıysa PAK işaretlenir', s: 'ag11', n: 'Paketleme belgelenmeden cihaz tamamlanmış sayılmasın' },
 ];
 const AG_REV = [
+  ['ag100','22.12.2026','Ürün basınç set değerleri (TG-O-09.22) otomatik','Yeni sayfa Kalite Kontrol › Basınç set değerleri (KL11). Tablo: maks. dış ortam + kondenzasyon → PS (akışkanın çiğ noktası doyma basıncı, bar g), alçak basınç set, kaçak test, mukavemet (1,43 PS), emniyet valfi (1,1 PS) ve HP switch ayarı otomatik; dokümandan farklı satırlar işaretli. Hesapla: herhangi bir akışkan / sıcaklık. Açık cihazlar: proje + model bazında akışkan planlamadan, maks. dış ortam ve kondenzasyon farkı bir kez girilir. Akışkan verisi Test Merkezi ile aynı.','FG-O-09.22 tablosunu otomatikleştir',['pset']],
+  ['ag99','22.12.2026','Bildirime tıklayınca ilgili sayfa / punch açılır','Bildirimler artık adres taşıyor: punch hatırlatması → Punch sayfasında o punch (Tümü sekmesi, proje + punch no filtresi, satır vurgulanır); görev bildirimleri → Görevler; 5S → o aksiyonun alanı ve satırı; iyileştirme isteği → ana sayfadaki istek listesi. Program açıksa servis çalışanı açık pencereye yönlendirme gönderir (eskiden yalnız pencereyi öne getiriyordu); kapalıysa bu adresle açılır, girişten sonra yönlendirir.','Bildirime tıklayınca o sayfaya / ilgili puncha gitsin',['plan','s5','gorev']],
   ['ag98','21.12.2026','Punch: seri no aralığı, önce / sonra için 5 sn video','Punch listesinde çok seri nolu satırlarda ardışık numaralar aralık olarak yazılır (ör. 260711–260810 (100)); tam liste satırın üzerine gelince görünür. Önce / sonra fotoğraf eklenen her yerde 🎥 Video (5 sn) düğmesi, galeriden de video seçilebilir. 5 saniyeden uzun (ya da 40 MB üstü) video eklenmez, uyarı verilir. Video küçük resimde turuncu çerçeveyle görünür, dokununca oynar.','Seri no listesi çok uzun; önce/sonraya en fazla 5 sn video',['plan']],
   ['ag97','21.12.2026','Megger formu FAT\'taki gibi; silinen seri no ana sayfaya döner','FG-O-09.17 artık ekipman eklemeli: + Kompresör / Kondenser fanı / Evaporatör fanı / Sirkülasyon pompası / Isıtıcı / Diğer; aynı türden her eklemede numara artar (Kompresör-1, -2…). Her ekipmanda anma ve test gerilimi, ölçüm noktaları (3 faz, 6 uç, tek faz); her uç – toprak ölçümünün altında 📷 Çek / 🖼 Galeri ile fotoğrafı. Her ölçüm için değer ve fotoğraf zorunlu; < 10 MΩ Red ve punch. Rapor (PDF) FAT megger raporu gibi: özet tablo, her ölçümün altında fotoğrafı. Excel çıktısı kaldırıldı. Proses Kontrol: planlamada silinen seri nonun açık cihaz dosyası / formu kapanır, ana sayfaya dönülür (30 sn içinde).','Megger: kompresör sayısı arttıkça numara artsın, fotolar her ölçümün altına; silinen seri no sayfası ana sayfaya dönsün',['proses']],
   ['ag96','21.12.2026','Proses Kontrol: Boya Kalınlık Ölçüm Tablosu (FG-O-09.24), proje + model bazlı','Proses Kontrol\'ün başına FG-O-09.24 rev 01 eklendi. Form proje + model başına bir kez doldurulur; o projedeki aynı modelin bütün seri nolarını kapsar ve her seri nonun dosyasında ve kalite dosyası PDF\'inde görünür. Parça listesi QLTT03\'ten kopyala-yapıştır ile oluşur (sütunlar eşleştirilir, satır sınırı yok); her satırda 5 spot, ortalama ve Excel formülündeki kabul/red kuralı. Excel ve Rapor (PDF) yüklenen şablonla; 25 satırdan fazlası PDF\'te sonraki sayfalara geçer. FAT & ITP › Boya raporu ve FAT raporu artık bu formdan okunur; FAT\'ta ayrıca giriş yok.','Boya kalınlık formu proses formlarına en başa, proje bazlı; FAT raporu bu formdan alsın',['proses','kalite']],
@@ -980,7 +993,7 @@ const NAV2 = false;
 const PAGES = [
   ['test', 'KL01', 'Test Merkezi', 'Test yürütme, ölçüm, rapor ve test arşivi'], ['canli', 'KL02', 'Canlı izleme', 'Çalışan testleri izleme'], ['cz', 'KL03', 'CoolZone', 'CoolZone kayıtları'],
   ['fat', 'KL04', 'FAT', 'FAT projeleri, ITP, prosedür, FAT punch'], ['cal', 'KL05', 'Kalibrasyon', 'Ölçüm aletleri ve kalibrasyon takibi'], ['proses', 'KL06', 'Proses Kontrol', 'Proses kontrol çeklistleri ve kayıtları'],
-  ['mobil', 'KL07', 'Fotoğraf', 'Cihaz ve paketleme fotoğrafları, yağmur testi videosu'], ['s5', 'KL08', '5S', '5S denetimleri ve aksiyonlar'], ['tmm', 'KL09', 'Test (mobil)', 'Telefonda test girişi'], ['n2', 'KL10', 'Azot hesabı', 'Azot testi hesaplayıcı'],
+  ['mobil', 'KL07', 'Fotoğraf', 'Cihaz ve paketleme fotoğrafları, yağmur testi videosu'], ['s5', 'KL08', '5S', '5S denetimleri ve aksiyonlar'], ['tmm', 'KL09', 'Test (mobil)', 'Telefonda test girişi'], ['n2', 'KL10', 'Azot hesabı', 'Azot testi hesaplayıcı'], ['pset', 'KL11', 'Basınç set değerleri', 'TG-O-09.22: akışkan + maks. dış ortam → PS / yüksek basınç, alçak basınç, kaçak test, emniyet valfi'],
   ['punch', 'PUN01', 'Punch', 'Şirket içi ve FAT punch listesi, punch açma / kapatma'],
   ['plan', 'KL11', 'Planlama', 'Cihaz takip, Gantt, tamamlananlar, gaz, personel'], ['etiket', 'KL12', 'Etiket', 'Ürün etiketleri'], ['pmob', 'KL13', 'Haftalık plan', 'Telefonda haftalık plan'],
   ['mkdoc', 'MK01', 'Proje Dokümanları', 'Pazarlama: proje klasörleri, dokümanlar ve müşteri QR kodu (kullanıcı adı tms, şifre klasör adı)'],
@@ -1078,7 +1091,7 @@ function renderHomeOld() {
 }
 
 /* ---------- Ana menü: solda hep açık (telefonda ☰ ile açılır); kodlar QC-1, PN-1, PR-1, HR-1, AY-1 ---------- */
-const MENU = [['Kalite Kontrol', 'QC', ['test', 'cz', 'fat', 'cal', 'proses', 'mobil', 's5', 'plan', 'etiket', 'gorev', 'canli', 'tmm', 'pmob']], ['Punch', 'PN', ['punch']], ['Üretim', 'PR', ['imalat']], ['İnsan Kaynakları', 'HR', ['ik']], ['Pazarlama', 'MK', ['mkdoc']], ['Ayarlar', 'AY', ['ayar']]];
+const MENU = [['Kalite Kontrol', 'QC', ['test', 'cz', 'fat', 'cal', 'proses', 'mobil', 's5', 'plan', 'etiket', 'gorev', 'canli', 'tmm', 'pmob', 'pset']], ['Punch', 'PN', ['punch']], ['Üretim', 'PR', ['imalat']], ['İnsan Kaynakları', 'HR', ['ik']], ['Pazarlama', 'MK', ['mkdoc']], ['Ayarlar', 'AY', ['ayar']]];
 /* grup renkleri: [ana renk, yazı rengi] — arka planlarda şeffaf hali */
 const MCOL = { QC: ['#d32f2f', '#c62828'], PN: ['#2e9d4a', '#1e7e34'], PR: ['#1e6fd0', '#1558aa'], HR: ['#f2b705', '#9a7400'], MK: ['#0f766e', '#0b5d57'], AY: ['#7b8794', '#5d6b78'] };
 const mCss = c => { const [a, t] = MCOL[c] || MCOL.AY; return `--gc:${a};--gt:${t};--gb:${a}1f;--gb2:${a}33`; };
@@ -1232,21 +1245,21 @@ document.addEventListener('click', async e => { const t = e.target.closest && e.
     if (t.dataset.tkrosv) { const k = t.dataset.tkrosv, v = ((await st.all()) || {})[k], note = (($('tkRoT') || {}).value || '').trim(); if (!v) return; if (!note) { toast('Neden geri açtığınızı yazın.'); return; } t.disabled = true;
       const now = new Date(), at = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
       await st.put(k, Object.assign({}, v, { done: false, hist: (v.hist || []).concat([{ at, by: SESSION.name, uid: SESSION.id, note, prevDoneBy: v.doneBy || '' }]) }));
-      TMSPUSH.send(tkAdmins().filter(x => x !== SESSION.id), 'İstek geri açıldı · ' + (v.no || '') + ' · ' + SESSION.name, note.slice(0, 120), 'ticket');
+      TMSPUSH.send(tkAdmins().filter(x => x !== SESSION.id), 'İstek geri açıldı · ' + (v.no || '') + ' · ' + SESSION.name, note.slice(0, 120), 'ticket', TMSGO.url('ticket'));
       TK.ro = null; TK.view = 'open'; toast('İstek geri açıldı; program yöneticisine bildirildi.'); tkList(); return; }
     if (t.dataset.tksv) { const k = t.dataset.tksv, v = ((await st.all()) || {})[k], tx = (($('tkEdT') || {}).value || '').trim(); if (!v) return; if (!tx) { toast('İsteği yazın.'); return; } t.disabled = true;
       const f = (v.f || []).slice(); for (const x of TK.edF || []) f.push({ id: await st.blobPut(x), n: x.name, t: x.type, s: x.size }); const now = new Date();
       await st.put(k, Object.assign({}, v, { tx, f, edAt: new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 19) }));
-      if (v.uid === SESSION.id) TMSPUSH.send(tkAdmins().filter(x => x !== SESSION.id), 'İyileştirme isteği düzenlendi · ' + SESSION.name, tx.slice(0, 120), 'ticket');
+      if (v.uid === SESSION.id) TMSPUSH.send(tkAdmins().filter(x => x !== SESSION.id), 'İyileştirme isteği düzenlendi · ' + SESSION.name, tx.slice(0, 120), 'ticket', TMSGO.url('ticket'));
       TK.ed = null; TK.edF = []; toast('İstek güncellendi: ' + (v.no || '')); tkList(); return; }
     if (t.dataset.tkok || t.dataset.tkre) { const k = t.dataset.tkok || t.dataset.tkre, v = ((await st.all()) || {})[k]; if (!v) return; await st.put(k, Object.assign({}, v, t.dataset.tkok ? { done: true, doneBy: SESSION.name, doneAt: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19) } : { done: false }));
-      if (t.dataset.tkok && v.uid) TMSPUSH.send([v.uid], 'İyileştirme isteğiniz tamamlandı', (v.no || '') + ' · ' + String(v.tx || '').slice(0, 80), 'ticket'); tkList(); return; }
+      if (t.dataset.tkok && v.uid) TMSPUSH.send([v.uid], 'İyileştirme isteğiniz tamamlandı', (v.no || '') + ' · ' + String(v.tx || '').slice(0, 80), 'ticket', TMSGO.url('ticket')); tkList(); return; }
     if (t.dataset.tkdel) { if (t.dataset.c !== '1') { t.dataset.c = '1'; t.textContent = 'Silmek için tekrar bas'; return; } const v = ((await st.all()) || {})[t.dataset.tkdel]; for (const a of (v && v.f) || []) st.blobDel(a.id); await st.del(t.dataset.tkdel); tkList(); return; }
     if (t.id === 'tkSend') { const tx = (($('tkTx') || {}).value || '').trim(); if (!tx) { toast('İsteği yazın.'); return; } if (TK.busy) return; TK.busy = true; t.disabled = true; t.textContent = 'Gönderiliyor…';
       try { const f = []; for (const x of TK.files) f.push({ id: await st.blobPut(x), n: x.name, t: x.type, s: x.size });
         const now = new Date(), no = 'İST-' + now.toISOString().slice(2, 10).replace(/-/g, '') + '-' + now.toTimeString().slice(0, 5).replace(':', ''), k = 't' + now.getTime().toString(36) + Math.random().toString(36).slice(2, 5);
         await st.put(k, { no, tx, f, by: SESSION.name, uid: SESSION.id, at: new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 19), scr: (recents()[0] && mInfo(recents()[0]) ? mInfo(recents()[0]).code + ' ' + mInfo(recents()[0]).name : ''), done: false });
-        TMSPUSH.send(tkAdmins().filter(x => x !== SESSION.id), 'Program iyileştirme isteği · ' + SESSION.name, tx.slice(0, 120), 'ticket');
+        TMSPUSH.send(tkAdmins().filter(x => x !== SESSION.id), 'Program iyileştirme isteği · ' + SESSION.name, tx.slice(0, 120), 'ticket', TMSGO.url('ticket'));
         TK.files = []; TK.tx = ''; const a = $('tkTx'); if (a) a.value = ''; tkDraw(); tkList(); toast('İsteğiniz program yöneticisine gönderildi: ' + no); }
       finally { TK.busy = false; t.disabled = false; t.textContent = 'İsteği gönder'; } }
   } catch (x) { if (x && x.name === 'NotAllowedError') return; toast('Olmadı: ' + (x && x.message || x)); } });

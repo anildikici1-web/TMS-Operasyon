@@ -768,6 +768,8 @@ function newAction() { const m = document.createElement('div'); m.className = 'm
 async function loadScan() { if (!SRV || !ST) return; try { const o = await ST.all(); if (o && o.scan) { SCAN = o.scan; if (!busy()) render(); } } catch (e) {} }
 
 /* ---------------- kabuk bağlantısı ---------------- */
+window.__tmsS5Focus = id => { const a = A[id]; if (!a) return false; VIEW = 'main'; F.tab = grp(a) || '~'; F.st = 'all'; F.src = ''; F.q = ''; F.who = ''; F.mine = false; F.month = ''; F.from = ''; F.to = ''; F.aud = ''; F.ph = ''; render();
+  setTimeout(() => { const r = document.querySelector(`tr[data-row="${CSS.escape(id)}"]`); if (r) { r.scrollIntoView({ behavior: 'smooth', block: 'center' }); r.classList.add('on'); } }, 300); return true; };   /* bildirimden gelen */
 window.__tmsView = v => { VIEW = v === 'set' ? 'set' : 'main'; render(); return true; };
 window.__tmsPeopleChanged = () => { if (!busy()) render(); publish(); };
 window.__tmsRoleChanged = () => render();
