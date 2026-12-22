@@ -128,6 +128,7 @@ svg.sx text{font-family:"Segoe UI",system-ui,sans-serif}
 #probeAlarm,#monNote,#tab-monitor .warns,#tab-monitor .stabst,#tab-monitor .ebal,#tab-monitor .cznotes,#tab-monitor .czexpl,#tab-monitor .balnote{display:none!important}
 .kindchip{font-weight:700}.kindchip.heat{background:#fde8e1;color:#b2401b;border-color:#f3b8a5}.kindchip.cool{background:#e5f0fd;color:#0a4fa8;border-color:#b9d3f3}
 .sx-lead{fill:none;stroke:var(--muted);stroke-width:1;stroke-dasharray:3 4;opacity:.45}
+.pvbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0;padding:10px 14px;border:1px dashed var(--acc);border-radius:10px;background:var(--surface)}.pvbar span{flex:1;min-width:240px}
 .pvh{margin-left:6px;font-size:11px;padding:1px 7px;border:1px dashed var(--line,#9aa6b2);border-radius:10px;background:transparent;color:var(--muted,#5b6b7b);cursor:pointer;white-space:nowrap;vertical-align:middle}.pvh:hover{border-style:solid;color:#0b5fa5}td .pvh{display:block;margin:2px 0 0}
 .sx-ldot{fill:var(--card);stroke:var(--muted);stroke-width:1.3;opacity:.7}
 .mon2{display:grid;grid-template-columns:minmax(340px,1fr) minmax(0,2.1fr);gap:12px;align-items:start;margin-top:10px}
@@ -3619,9 +3620,12 @@ function renderPset() { const el = $('tab-pset'); if (!el) return; const c = psC
     <div class="row" style="gap:14px;margin-top:12px;flex-wrap:wrap">
       <label>${_('Cihazda ayarlanan yüksek basınç (bar)', 'High pressure set on unit (bar)')} *<br><input id="psHp" inputmode="decimal" value="${esc(p.hp ?? '')}" ${ro ? 'disabled' : ''} style="width:120px;font-size:18px"></label>
       <label>${_('Cihazda ayarlanan alçak basınç (bar)', 'Low pressure set on unit (bar)')} *<br><input id="psLp" inputmode="decimal" value="${esc(p.lp ?? '')}" ${ro ? 'disabled' : ''} style="width:120px;font-size:18px"></label></div>
+    ${!ro && !(p.hp || p.lp) && prevOf('pset.hp') ? (() => { const pv = prevOf('pset.hp'), lp = prevOf('pset.lp'); return `<button type="button" class="pvh" id="psPv" data-pvt="${esc(testName(pv.t))}">${esc(testName(pv.t))}: ${esc(pv.v)} / ${esc(lp ? lp.v : '—')} bar</button>`; })() : ''}
     <div id="psRes" style="margin-top:10px">${psResHtml(c)}</div>
     <p class="u">${_('Uygun: yüksek basınç PS\'i geçmez ve PS\'ten en çok 1 bar düşük; alçak basınç tablodaki değer ±0,3 bar. Girilmeden ya da uyuşmadan test tamamlanmaz.', 'OK: HP ≤ PS and within 1 bar; LP within ±0.3 bar. Required to complete the test.')}</p></div>`;
-  for (const id of ['psHp', 'psLp']) { const i = $(id); if (i) i.oninput = () => { T.pset = Object.assign({}, T.pset, { [id === 'psHp' ? 'hp' : 'lp']: i.value.trim(), by: (ME() && ME().name) || '', at: Date.now() }); const r = psChk(); T.pset.ok = r.ok; $('psRes').innerHTML = psResHtml(r); touch(); try { hubPublishOne(T); } catch (e) {} updateBadges(); }; } }
+  for (const id of ['psHp', 'psLp']) { const i = $(id); if (i) i.oninput = () => { T.pset = Object.assign({}, T.pset, { [id === 'psHp' ? 'hp' : 'lp']: i.value.trim(), by: (ME() && ME().name) || '', at: Date.now() }); const r = psChk(); T.pset.ok = r.ok; $('psRes').innerHTML = psResHtml(r); touch(); try { hubPublishOne(T); } catch (e) {} updateBadges(); }; }   const pvb = $('psPv'); if (pvb) pvb.onclick = () => { const a = prevOf('pset.hp'), b = prevOf('pset.lp'); if (a) $('psHp').value = a.v; if (b) $('psLp').value = b.v; $('psHp').dispatchEvent(new Event('input')); $('psLp').dispatchEvent(new Event('input')); pvb.remove(); };
+  try { pvBanner(el); } catch (e) {}
+}
 function psResHtml(c) { return (c.items || []).map(([k, m]) => `<div class="${k === 'ok' ? 'ok' : 'bad'}" style="font-weight:700;margin:3px 0;color:var(--${k === 'ok' ? 'ok' : 'bad'})">${k === 'ok' ? '✓' : k === 'miss' ? '•' : '✗'} ${esc(m)}</div>`).join('') || (c.msg || []).map(m => `<div class="u">${esc(m)}</div>`).join(''); }
 RENDER.pset = renderPset;
 
@@ -3830,6 +3834,18 @@ function cleanupDialog(L1) {
   m.el.querySelector('#clGo').onclick = () => { const ids = $$('[data-cl]', m.el).filter(c => c.checked).map(c => c.dataset.cl); if (!ids.length) return; m.close(); cancelDialog(L1.filter(t => ids.includes(t.id)), ''); };
 }
 
+/* hava debisi adımı: ölçüm noktası yoksa diğer testin ölçülmüş debisi önerilir */
+function airPrevBar() { const sec = $('tab-airflow'); if (!sec || curTab !== 'airflow' || testLocked() || !can('edit')) return; const old = sec.querySelector(':scope > .pvbar.air'); if (old) old.remove();
+  if ((T.air.points || []).length) return; const src = SIBT.find(t => (t.air && t.air.points || []).some(p => (pointCalc(p).flow || 0) > 0)); if (!src) return;
+  const it = prevItems(src).find(x => x[0] === 'air'); if (!it) return;
+  const bar = document.createElement('div'); bar.className = 'pvbar air'; bar.innerHTML = `<span>💡 ${esc(testName(src))}: ${_('ölçülmüş hava debisi', 'measured air flow')} <b>${esc(it[2])}</b>. ${_('Fan / filtre değişmediyse aynı debiyi kullanın.', 'Use it if fans / filters did not change.')}</span><button type="button" class="primary small">${_('Bu debiyi kullan', 'Use this flow')}</button>`;
+  bar.querySelector('button').onclick = () => { prevApply(src, ['air']); RENDER.airflow(); renderTabs(); toast(_('Hava debisi diğer testten alındı.', 'Air flow copied.'), 'ok'); };
+  sec.insertBefore(bar, sec.firstChild); }
+/* alarm adımı: aynı seri nodaki testte girilmiş alarm listesi önerilir */
+function alarmPrevBar() { const el = $('tab-alarm'); if (!el || testLocked() || !can('edit') || almList().length) return; const src = SIBT.find(t => almList(t).length); if (!src) return;
+  const bar = document.createElement('div'); bar.className = 'pvbar'; bar.innerHTML = `<span>💡 ${esc(testName(src))}: <b>${almList(src).length}</b> ${_('alarm girilmiş (aynı cihaz). Listeyi ve deneme sonuçlarını getirebilirsiniz.', 'alarms entered (same unit). You can copy the list and test results.')}</span><button type="button" class="small" data-apv0="0">${_('Yalnız listeyi getir', 'List only')}</button><button type="button" class="primary small" data-apv0="1">${_('Sonuçlarıyla getir', 'With results')}</button>`;
+  $$('[data-apv0]', bar).forEach(b => b.onclick = () => { const w = b.dataset.apv0 === '1'; T.alarms = almList(src).map(a => ({ tr: a.tr, en: a.en, reset: a.reset, dOn: a.dOn, dS: a.dS, res: w ? a.res || '' : '', note: w ? a.note || '' : '', by: w ? a.by : undefined, at: w ? a.at : undefined, from: w ? src.id : undefined })); touch(); RENDER.alarm(); renderTabs(); toast(_('Alarm listesi diğer testten getirildi.', 'Alarm list copied.'), 'ok'); });
+  el.insertBefore(bar, el.firstChild); }
 /* ---------------- 6 · Alarmlar ve kontrol listesi ---------------- */
 function almRow(a, k, ro) {
   const L0 = almLib(a.tr), dis = ro ? 'disabled' : '';
@@ -3861,6 +3877,7 @@ RENDER.alarm = () => {
     </div><div id="alChkHost"></div>`;
   if (cs) { $('alChkHost').appendChild(cs); cs.hidden = false; RENDER.check(); }
   if (ro) return;
+  alarmPrevBar();
   const re = () => { touch(); RENDER.alarm(); renderTabs(); };
   $('alNew').onclick = () => { A.push(almNew(null)); touch(); RENDER.alarm(); const i = $$('#tab-alarm input[data-f="tr"]').pop(); if (i) i.focus(); };
   $('alCommon').onclick = () => { const have = new Set(A.map(a => almNorm(a.tr))); let n = 0; for (const k of ALARM_COMMON) { const L0 = ALARM_LIB.find(a => a.k === k); if (L0 && !have.has(almNorm(L0.tr))) { A.push(almNew(L0)); n++; } } toast(n ? n + _(' alarm eklendi. Üründe olmayanları silin.', ' alarms added. Delete those the unit does not have.') : _('Hepsi zaten listede.', 'All already listed.')); re(); };
@@ -3931,7 +3948,7 @@ function bindInputs(root, after) {
     else if (ty === 'num') el.value = cur == null ? '' : (q ? inVal(cur, q) : fmtIn(cur, 4));
     else if (ty === 'snd') el.value = cur == null || cur === '' ? '' : String(cur).replace('.', ',');
     else el.value = cur ?? '';
-    if (el.tagName === 'INPUT' && el.type !== 'checkbox' && !(ROLE() === 'guest' || testLocked())) prevHint(el, p, q, ty);
+    if ((el.tagName === 'INPUT' || el.tagName === 'SELECT') && el.type !== 'checkbox' && !(ROLE() === 'guest' || testLocked())) prevHint(el, p, q, ty);
     const ev = (el.tagName === 'SELECT' || el.type === 'checkbox') ? 'change' : 'input';
     if (ROLE() === 'guest' || testLocked()) { el.disabled = true; if (testLocked()) el.title = _('Test onaylı – değiştirmek için onayı geri alın', 'Approved test – withdraw approval to edit'); return; }
     if (el.dataset.rc) el.addEventListener('change', () => setTimeout(() => RENDER[el.dataset.rc] && RENDER[el.dataset.rc](), 0));
@@ -3948,6 +3965,7 @@ function bindInputs(root, after) {
       if (el.dataset.re) { const rr = el.dataset.re.split(','); setTimeout(() => rr.forEach(r => r === 'strip' ? renderStrip() : r === 'tabs' ? renderTabs() : RENDER[r] && RENDER[r]()), 0); }
     });
   });
+  try { pvBanner(root); } catch (e) {}
 }
 const uLab = q => `<span class="u">${esc(unitOf(q))}</span>`;
 const numIn = (path, q, extra = '') => `<input class="num" data-b="${path}" data-q="${q}" inputmode="decimal" ${extra}>`;
@@ -4582,6 +4600,7 @@ function showTab(id) {
   renderStepNav();
   $('tip').hidden = true;
   if (RENDER[id]) RENDER[id]();
+  if (id === 'airflow') setTimeout(airPrevBar, 0);
   window.scrollTo({ top: 0 });
 }
 function updateBadges() {
@@ -6735,20 +6754,36 @@ async function refreshSibs() {
     const ch = JSON.stringify(n.map(x => x.id + x.title)) !== JSON.stringify(SIBS.map(x => x.id + x.title));
     SIBS = n; if (ch) renderTabs();
     const i = L.findIndex(x => x.id === T.id), pv = i > 0 ? L[i - 1] : null;
-    if ((pv && pv.id) !== (PREV && PREV.id)) { PREV = pv; if (RENDER[curTab] && !rec.on) RENDER[curTab](); }
+    const sk = L.filter(x => x.id !== T.id).map(x => x.id + ':' + (x.updated || 0)).join(',');
+    SIBT = L.filter(x => x.id !== T.id).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+    if ((pv && pv.id) !== (PREV && PREV.id) || sk !== SIBK) { SIBK = sk; PREV = pv; if (RENDER[curTab] && !rec.on && curTab !== 'home') RENDER[curTab](); }
   } catch (e) {}
 }
-let PREV = null;
-/* boş alanın yanında önceki testin değeri öneri olarak: tıklayınca yazılır */
-const PVRX = /^(sound\.(out|inn)|prod\.(setT|diff)|elec\.vm\.\d|elec\.v3|elec\.rows\.[^.]+\.\d+\.(I|V)\.\d|elec\.rows\.[^.]+\.\d+\.(kw|pf))$/;
+let PREV = null, SIBT = [], SIBK = '';
+/** aynı seri nodaki diğer testlerden (en son güncellenen önce) bu alanın değeri */
+const pvOk = v => v != null && v !== '' && !(typeof v === 'number' && !isFinite(v));
+function prevOf(p) { for (const t of SIBT) { if (!t || t.id === T.id) continue; let v; try { v = getPath(t, p); } catch (e) { v = null; } if (pvOk(v)) return { v, t }; } return null; }
+/** adımın üstünde: önceki testlerden önerilen değer sayısı + "Hepsini kullan" */
+function pvBanner(root) {
+  const sec = (root && root.closest && root.closest('main>section')) || root; if (!sec || !sec.querySelector) return;
+  const old = sec.querySelector(':scope > .pvbar'); if (old) old.remove();
+  const B = [...sec.querySelectorAll('.pvh:not([data-pvflow])')]; if (!B.length) return;
+  const src = [...new Set(B.map(b => b.dataset.pvt).filter(Boolean))];
+  const bar = document.createElement('div'); bar.className = 'pvbar';
+  bar.innerHTML = `<span>💡 ${_('Bu cihazın diğer testinden', 'From this unit\'s other test')} ${src.length ? '(' + esc(src.join(', ')) + ') ' : ''}<b>${B.length}</b> ${_('değer öneriliyor. Değişmeyenleri tek tıkla kullanın; değişen değeri alana elle yazın.', 'values are suggested. Use the unchanged ones with one click; type the changed ones.')}</span><button type="button" class="primary small">${_('Hepsini kullan', 'Use all')} (${B.length})</button>`;
+  bar.querySelector('button').onclick = () => { [...sec.querySelectorAll('.pvh:not([data-pvflow])')].forEach(b => b.click()); bar.remove(); toast(_('Önceki testteki değerler yazıldı; değişenleri düzeltin.', 'Values copied; correct the changed ones.'), 'ok'); };
+  sec.insertBefore(bar, sec.firstChild);
+}/* boş alanın yanında önceki testin değeri öneri olarak: tıklayınca yazılır */
+const PVRX = /^(sound\.(out|inn)|prod\.(setT|diff|pExt|pInt)|elec\.vm\.\d|elec\.v3|elec\.rows\.[^.]+\.\d+\.(I|V)\.\d|elec\.rows\.[^.]+\.\d+\.(kw|pf)|systems\.\d+\.charge|fans\.\d+\.(set|nom)|info\.(volt|phase|hz)|design\.[A-Za-z0-9]+|evaps\.\d+\.(flow|wFlow)|conds\.\d+\.(flow|wFlow))$/;   // ölçümden önce girilen değerler
 function prevHint(el, p, q, ty) {
-  if (!PREV || PREV.id === T.id || !PVRX.test(p)) return; const cur = getPath(T, p); if (cur != null && cur !== '') return;
-  const v = getPath(PREV, p); if (v == null || v === '' || !isFinite(+v)) return;
-  const txt = q ? inVal(v, q) : fmtIn(+v, 2), u = q ? unitOf(q) : /^sound/.test(p) ? 'dB(A)' : /\.vm\.|\.V\.|v3$/.test(p) ? 'V' : /\.I\./.test(p) ? 'A' : /kw$/.test(p) ? 'kW' : '';
-  const b = document.createElement('button'); b.type = 'button'; b.className = 'pvh'; b.title = _('Önceki testin değeri; yazmak için tıklayın', 'Previous test value; click to use');
-  b.textContent = 'Test ' + ((PREV.run && PREV.run.no) || 1) + ': ' + txt + (u ? ' ' + u : '');
-  b.onclick = () => { el.value = ty === 'snd' ? String(v).replace('.', ',') : txt; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); b.remove(); };
-  el.addEventListener('input', () => { if (el.value !== '' && b.isConnected) b.remove(); });
+  if (!SIBT.length || !PVRX.test(p)) return; const cur = getPath(T, p); if (cur != null && cur !== '') return;
+  const pv = prevOf(p); if (!pv) return; const v = pv.v, isSel = el.tagName === 'SELECT';
+  if (isSel ? ![...el.options].some(o => o.value === String(v)) : !isFinite(+v)) return;
+  const txt = isSel ? ([...el.options].find(o => o.value === String(v)) || {}).text || String(v) : q ? inVal(v, q) : fmtIn(+v, 2), u = isSel ? '' : q ? unitOf(q) : /^sound/.test(p) ? 'dB(A)' : /\.vm\.|\.V\.|v3$/.test(p) ? 'V' : /\.I\./.test(p) ? 'A' : /kw$/.test(p) ? 'kW' : /charge$/.test(p) ? 'kg' : /\.(set|nom)$/.test(p) ? 'rpm' : /^prod\.p(Ext|Int)$/.test(p) ? 'Pa' : '';
+  const tn = testName(pv.t), b = document.createElement('button'); b.type = 'button'; b.className = 'pvh'; b.dataset.pvt = tn; b.title = _('Aynı cihazın diğer testindeki değer; yazmak için tıklayın', 'Value from another test of this unit; click to use');
+  b.textContent = tn + ': ' + txt + (u ? ' ' + u : '');
+  b.onclick = () => { el.value = isSel ? String(v) : ty === 'snd' ? String(v).replace('.', ',') : txt; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); b.remove(); };
+  el.addEventListener(isSel ? 'change' : 'input', () => { if (el.value !== '' && b.isConnected) b.remove(); });
   el.insertAdjacentElement('afterend', b);
 }
 async function loadSamples(t) {
