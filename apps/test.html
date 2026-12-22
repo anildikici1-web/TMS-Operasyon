@@ -428,6 +428,33 @@ html.only-live #top,html.only-live #strip,html.only-live #tvBtn{display:none!imp
 #liveBar .lvi b{font-size:15px}#liveBar .lvi .u{display:block}#liveBar .lvh{display:flex;gap:8px;align-items:center;flex-wrap:wrap}#liveBar .lvdot{width:9px;height:9px;border-radius:50%;background:#1a8f5c;display:inline-block;animation:lvp 1.6s infinite}
 @keyframes lvp{50%{opacity:.3}}
 
+html.tmhome #strip,html.tmhome #tabs,html.tmhome #lockBar{display:none!important}
+.tabs .steps{display:flex;gap:4px;padding:8px 0 6px;flex-wrap:wrap;align-items:center;width:100%}
+.tabs .steps button{border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:6px 10px;display:inline-flex;align-items:center;gap:7px;color:var(--ink2)}
+.tabs .steps button.on{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+.tabs .steps .n{width:20px;height:20px;border-radius:50%;border:2px solid var(--fieldb);display:inline-flex;align-items:center;justify-content:center;font-size:11px;flex:none;box-sizing:border-box}
+.tabs .steps .ok .n{background:var(--ok);border-color:var(--ok);color:#fff}.tabs .steps .bad .n{background:var(--bad);border-color:var(--bad);color:#fff}.tabs .steps .part .n{border-color:var(--warn);color:var(--warn)}
+.tabs .steps button.on .n{border-color:var(--acc-ink);color:var(--acc-ink)}
+.tabs .steps .arr{color:var(--muted)}
+.tabs .subtabs{display:flex;gap:2px;align-items:center;flex-wrap:wrap;width:100%;border-top:1px solid var(--line)}
+.tabs .subtabs button{padding:6px 10px;font-weight:500;font-size:13px}
+#stepNav{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 16px 28px;flex-wrap:wrap}
+.hm{padding:22px 26px;display:flex;flex-direction:column;gap:20px;max-width:1400px}
+.hm-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}.hm-head h1{margin:0;font-size:26px}.hm-head p{margin:4px 0 0}
+.hm-live{display:inline-flex;align-items:center;gap:8px;border-color:var(--warn)}.hm-live .dot{width:9px;height:9px;border-radius:50%;background:var(--warn)}
+.hm-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.hm-card{border:1px solid var(--line);background:var(--card);border-radius:14px;padding:22px;text-align:left;display:flex;flex-direction:column;gap:10px;white-space:normal;font:inherit;color:var(--ink);min-height:170px;box-sizing:border-box}
+.hm-card b{font-size:20px}.hm-card span{color:var(--ink2);line-height:1.45}
+.hm-card.pri{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}.hm-card.pri span{color:var(--acc-ink);opacity:.9}.hm-card.pri:hover{background:var(--acc2)}
+button.hm-card:disabled{opacity:.6;cursor:default}
+.hm-lists{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.hm-lists .card{margin:0}
+.hm-row{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--line)}.hm-row>b{min-width:64px}.hm-row .g{flex:1;min-width:0;display:flex;flex-direction:column}.hm-row small{color:var(--muted)}
+.hp{font-size:12px;padding:2px 8px;border-radius:20px;background:var(--surface);color:var(--ink2);white-space:nowrap}.hp.ok{background:var(--okbg);color:var(--ok)}.hp.warn{background:var(--warnbg);color:var(--warn)}.hp.bad{background:var(--badbg);color:var(--bad)}
+@media(max-width:900px){.hm-cards,.hm-lists{grid-template-columns:1fr}}
+table.alm td{vertical-align:top}table.alm tr.okr td{background:var(--okbg)}table.alm tr.nokr td{background:var(--badbg)}
+.seg{display:inline-flex}.seg button{border-radius:0;padding:5px 9px}.seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0;margin-left:-1px}
+.seg button.on.ok{background:var(--ok);border-color:var(--ok);color:#fff}.seg button.on.nok{background:var(--bad);border-color:var(--bad);color:#fff}
+.stn{display:inline-flex;width:22px;height:22px;border-radius:50%;align-items:center;justify-content:center;background:var(--surface);font-weight:700}.stn.ok{background:var(--okbg);color:var(--ok)}.stn.bad{background:var(--badbg);color:var(--bad)}.stn.part{background:var(--warnbg);color:var(--warn)}
 </style>
 </head>
 <body>
@@ -439,8 +466,10 @@ html.only-live #top,html.only-live #strip,html.only-live #tvBtn{display:none!imp
   <section id="tab-info" hidden></section><section id="tab-monitor" hidden></section><section id="tab-charts" hidden></section>
   <section id="tab-elec" hidden></section><section id="tab-airflow" hidden></section><section id="tab-multi" hidden></section><section id="tab-bp" hidden></section>
   <section id="tab-check" hidden></section><section id="tab-pset" hidden></section><section id="tab-plc" hidden></section><section id="tab-files" hidden></section><section id="tab-compare" hidden></section><section id="tab-archive" hidden></section>
+  <section id="tab-home" hidden></section><section id="tab-alarm" hidden></section><section id="tab-finish" hidden></section>
   <section id="tab-probes" hidden></section><section id="tab-settings" hidden></section><section id="tab-coolzone" hidden></section>
 </main>
+<div id="stepNav" hidden></div>
 <div id="tip" class="tip" hidden></div><div id="toasts" aria-live="polite"></div>
 
 <script>
@@ -1058,6 +1087,80 @@ const PLC_ALARMS = [
   ['heatFuse', 'Isıtıcı sigorta alarmı', 'Heater fuse alarm'], ['heatOT', 'Isıtıcı aşırı ısınma alarmı', 'Heater overheat alarm'], ['compOT', 'Kompresör aşırı ısınma alarmı', 'Compressor overheat alarm'],
 ];
 const plcAlarmName = a => { const p = PLC_ALARMS.find(x => x[0] === a.id); return p ? _(p[1], p[2]) : (a.name || ''); };
+/* ---------------- Alarm kütüphanesi ----------------
+   Kaynaklar: wmu = WMU · MCX20B2 PLC programı (AllVarTableReport, alarm adı programdaki İngilizce ad; gecikme ve reset programdaki değer)
+              prj = WMU proje alarm listesi (senaryo dokümanı) · old = Test Merkezi'nin önceki PLC alarm listesi
+              gen = genel öneri (TMS chiller / kondenser projelerinde sık görülen alarm; süre öneridir, projeye göre değiştirin)
+   r: önerilen reset (auto | man) · d: önerilen gecikme (sn; 0 = gecikmesiz, null = öneri yok) */
+const ALARM_SRC = { wmu: 'WMU · MCX20B2 PLC programı', prj: 'WMU proje alarm listesi', old: 'Önceki Test Merkezi PLC listesi', gen: 'Genel öneri' };
+const ALARM_LIB = [
+  { k: 'hp', tr: 'Yüksek basınç alarmı', en: 'HP Alarm', r: 'man', d: 0, src: 'wmu', not: 'HP presostatı açar veya basınç sınırı aşılır: kompresör durur. Programda 1 saatte 2. kez olursa elle reset.' },
+  { k: 'lp', tr: 'Alçak basınç alarmı', en: 'LP Alarm', r: 'auto', d: 5, src: 'wmu', not: 'LP presostatı açar (kompresör çalışırken): kompresör durur. Programda 1 saatte 2. kez olursa elle reset.' },
+  { k: 'phase', tr: 'Faz hatası alarmı', en: 'Phase Alarm', r: 'auto', d: 1, src: 'wmu', not: 'Faz koruma rölesi: ünite tamamen durur.' },
+  { k: 'compOL', tr: 'Kompresör aşırı yük alarmı', en: 'Compressor Overload', r: 'auto', d: 1, src: 'wmu', not: 'Kompresör MKŞ / termik: kompresör durur.' },
+  { k: 'cdFanOL', tr: 'Kondenser fanı aşırı yük alarmı', en: 'Cond Fan Overload', r: 'auto', d: 1, src: 'wmu', not: 'Kompresör ve kondenser fanı durur.' },
+  { k: 'evFanOL', tr: 'Evaporatör fanı arıza alarmı', en: 'Evap Fan Overload', r: 'man', d: 3, src: 'wmu', not: 'Ünite durur (fansız soğutma / ısıtma yapılmaz).' },
+  { k: 'filter', tr: 'Filtre kirli alarmı', en: 'Filter Alarm', r: 'auto', d: 3, src: 'wmu', not: 'Uyarı lambası yanar, ünite çalışmaya devam eder.' },
+  { k: 'heat1', tr: 'Isıtıcı 1 termostat / aşırı yük alarmı', en: 'E.Heater-1 Overload', r: 'auto', d: 1, src: 'wmu', not: 'Isıtıcı kademe 1 durur.' },
+  { k: 'heat2', tr: 'Isıtıcı 2 termostat / aşırı yük alarmı', en: 'E.Heater-2 Overload', r: 'auto', d: 1, src: 'wmu', not: 'Isıtıcı kademe 2 durur.' },
+  { k: 'dmpOL', tr: 'Damper motoru termik alarmı', en: 'Damper Motor Overload', r: 'auto', d: 1, src: 'wmu', not: 'Uyarı.' },
+  { k: 'dmpPos', tr: 'Damper pozisyon hatası', en: 'Damper Motor Position Alarm', r: 'auto', d: 30, src: 'wmu', not: 'Pozisyon komuttan %15\'ten fazla sapar.' },
+  { k: 'evPipe', tr: 'Evaporatör çıkış boru sensörü arızası', en: 'Evap Out. P Temp Sens Alarm', r: 'auto', d: 5, src: 'wmu', not: 'Kızdırma hesaplanamaz, kompresör durur.' },
+  { k: 'cdPipe', tr: 'Kondenser çıkış boru sensörü arızası', en: 'Cond Out. P Temp Sens Alarm', r: 'auto', d: 5, src: 'wmu', not: 'Aşırı soğutma hesaplanamaz.' },
+  { k: 'lsh', tr: 'Düşük kızdırma alarmı', en: 'Low Super Heat Alarm', r: 'auto', d: 30, src: 'wmu', not: 'SH < 2 K: sıvı dönüş riski, kompresör durur.' },
+  { k: 'hsh', tr: 'Yüksek kızdırma alarmı', en: 'High Super Heat Alarm', r: 'auto', d: 120, src: 'wmu', not: 'SH > 20 K (gaz eksikliği belirtisi), uyarı.' },
+  { k: 'retS', tr: 'Dönüş havası sensörü arızası', en: 'Return Air Temp. Sens Alarm', r: 'auto', d: 5, src: 'wmu', not: 'Kontrol üfleme sensörüne geçer.' },
+  { k: 'supS', tr: 'Üfleme havası sensörü arızası', en: 'Supply Air Temp. Sens Alarm', r: 'auto', d: 5, src: 'wmu', not: 'Düşük üfleme koruması devre dışı.' },
+  { k: 'hRet', tr: 'Yüksek dönüş havası sıcaklığı alarmı', en: 'High Return Air Temp. Alarm', r: 'auto', d: 60, src: 'wmu', not: 'Dönüş ≥ set + 8 K, uyarı.' },
+  { k: 'lRet', tr: 'Düşük dönüş havası sıcaklığı alarmı', en: 'Low Return Air Temp. Alarm', r: 'auto', d: 60, src: 'wmu', not: 'Dönüş ≤ set − 8 K, uyarı.' },
+  { k: 'lSup', tr: 'Düşük üfleme sıcaklığı alarmı', en: 'Low Supply Air Temp. Alarm', r: 'auto', d: 10, src: 'wmu', not: 'Üfleme sınırın altında: kompresör durur.' },
+  { k: 'outS', tr: 'Dış hava sensörü arızası', en: 'Outlet Temp Sensor Alarm', r: 'auto', d: 5, src: 'wmu', not: 'Free-cooling durur.' },
+  { k: 'hpS', tr: 'Yüksek basınç transmitteri arızası', en: 'HP Sensor Alarm', r: 'auto', d: 5, src: 'wmu', not: 'Kompresör durur.' },
+  { k: 'lpS', tr: 'Alçak basınç transmitteri arızası', en: 'LP Sensor Alarm', r: 'auto', d: 5, src: 'wmu', not: 'Kompresör durur.' },
+  { k: 'humS', tr: 'Nem sensörü arızası', en: 'Return Air Hum. Sens Alarm', r: 'auto', d: 5, src: 'wmu', not: 'Nem kontrolü durur.' },
+  { k: 'hHum', tr: 'Yüksek nem alarmı', en: 'High Return Air Hum Alarm', r: 'auto', d: 60, src: 'wmu', not: 'Uyarı.' },
+  { k: 'lHum', tr: 'Düşük nem alarmı', en: 'Low Mix Air Hum Alarm', r: 'auto', d: 60, src: 'wmu', not: 'Uyarı.' },
+  { k: 'gasS', tr: 'Gaz dedektörü arızası', en: 'Toxic Gas Sens. Alarm', r: 'auto', d: 5, src: 'wmu', not: 'Sinyal 4 mA altında (kablo kopuk).' },
+  { k: 'gas', tr: 'Gaz alarmı', en: 'Toxic Gas Alarm', r: 'auto', d: 3, src: 'wmu', not: 'Taze hava damperi kapanır, taze hava fanı durur, genel alarm.' },
+  { k: 'eev', tr: 'EEV sürücü alarmı', en: 'EEV Alarm', r: 'man', d: 1, src: 'wmu', not: 'Kompresör durur.' },
+  { k: 'mixS', tr: 'Karışım havası sensörü arızası', en: 'Mix Air Temp. Sens Alarm', r: 'auto', d: 5, src: 'wmu', not: 'Free-cooling durur.' },
+  { k: 'dpS', tr: 'Fark basınç sensörü arızası', en: 'Dif. Pressure Sens Alarm', r: 'auto', d: 5, src: 'wmu', not: 'Taze hava fanı sabit hıza geçer.' },
+  { k: 'apuOL', tr: 'Taze hava fanı aşırı yük alarmı', en: 'Fresh Air Fan Overload', r: 'man', d: 3, src: 'wmu', not: 'Taze hava fanı durur.' },
+  { k: 'fire', tr: 'Yangın alarmı', en: 'Fire Alarm', r: 'man', d: 0, src: 'prj', not: 'Tüm ünite anında durur; yangın girişi normale dönünce elle reset.' },
+  { k: 'leak', tr: 'Su kaçağı alarmı', en: 'Water Leak Alarm', r: 'man', d: 5, src: 'prj', not: 'Nemlendirici durur, ünite çalışmaya devam eder.' },
+  { k: 'heatOT', tr: 'Isıtıcı aşırı sıcaklık alarmı', en: 'Heater Overheat Alarm', r: 'man', d: 0, src: 'prj', not: 'Isıtıcılar kapanır.' },
+  { k: 'humid', tr: 'Nemlendirici arıza alarmı', en: 'Humidifier Alarm', r: 'auto', d: 10, src: 'prj', not: 'Nemlendirici kapanır.' },
+  { k: 'defrost', tr: 'Defrost alarmı', en: 'Defrost Alarm', r: 'auto', d: null, src: 'old', not: 'Defrost süresi / sıcaklığı sınır dışı.' },
+  { k: 'compFuse', tr: 'Kompresör sigorta alarmı', en: 'Compressor Fuse Alarm', r: 'man', d: 1, src: 'old', not: 'Kompresör durur.' },
+  { k: 'fanFuse', tr: 'Fan sigorta alarmı', en: 'Fan Fuse Alarm', r: 'man', d: 1, src: 'old', not: 'İlgili fan durur.' },
+  { k: 'heatFuse', tr: 'Isıtıcı sigorta alarmı', en: 'Heater Fuse Alarm', r: 'man', d: 1, src: 'old', not: 'Isıtıcı durur.' },
+  { k: 'compOT', tr: 'Kompresör aşırı ısınma alarmı', en: 'Compressor Overheat Alarm', r: 'man', d: 0, src: 'old', not: 'Kompresör durur.' },
+  { k: 'cmpProt', tr: 'Kompresör motor koruma alarmı (INT69 / PTC)', en: 'Compressor Motor Protection Alarm', r: 'man', d: 0, src: 'gen', not: 'Koruma modülü kontağı açar: kompresör durur.' },
+  { k: 'flow', tr: 'Su akış alarmı (akış şalteri)', en: 'Flow Switch Alarm', r: 'man', d: 5, src: 'gen', not: 'Pompa çalıştıktan sonra 10–30 sn köprüleme önerilir; kompresör durur.' },
+  { k: 'frz', tr: 'Donma koruması alarmı (düşük su çıkış sıcaklığı)', en: 'Antifreeze Alarm', r: 'man', d: 0, src: 'gen', not: 'Kompresör durur, pompa çalışmaya devam eder.' },
+  { k: 'pumpOL', tr: 'Su pompası aşırı yük alarmı', en: 'Water Pump Overload', r: 'man', d: 1, src: 'gen', not: 'Pompa ve kompresör durur.' },
+  { k: 'oil', tr: 'Yağ basıncı alarmı', en: 'Oil Pressure Alarm', r: 'man', d: 90, src: 'gen', not: 'Gecikme kompresör üreticisine göre 60–120 sn; kompresör durur.' },
+  { k: 'hDis', tr: 'Yüksek basma hattı sıcaklığı alarmı', en: 'High Discharge Temp. Alarm', r: 'man', d: 0, src: 'gen', not: 'Kompresör durur.' },
+  { k: 'wInS', tr: 'Su giriş sıcaklık sensörü arızası', en: 'Water Inlet Temp. Sensor Alarm', r: 'auto', d: 5, src: 'gen', not: 'Kontrol durur veya yedek sensöre geçer.' },
+  { k: 'wOutS', tr: 'Su çıkış sıcaklık sensörü arızası', en: 'Water Outlet Temp. Sensor Alarm', r: 'auto', d: 5, src: 'gen', not: 'Donma koruması çalışmaz: kompresör durur.' },
+  { k: 'estop', tr: 'Acil stop', en: 'Emergency Stop', r: 'man', d: 0, src: 'gen', not: 'Tüm ünite durur.' },
+  { k: 'comm', tr: 'Haberleşme hatası (Modbus / BMS)', en: 'Communication Alarm', r: 'auto', d: 30, src: 'gen', not: 'Uyarı; uzaktan kontrol çalışmaz.' },
+  { k: 'maint', tr: 'Kompresör bakım zamanı', en: 'Compressor Maintenance Alarm', r: 'auto', d: 0, src: 'gen', not: 'Uyarı.' },
+];
+const ALARM_COMMON = ['hp', 'lp', 'phase', 'compOL', 'cdFanOL', 'evFanOL', 'fire'];
+const almNorm = s => String(s || '').toLocaleLowerCase('tr').replace(/\s+/g, ' ').trim();
+const almLib = tr => { const n = almNorm(tr); return n ? ALARM_LIB.find(a => almNorm(a.tr) === n || almNorm(a.en) === n) || null : null; };
+const almNew = a => ({ tr: a ? a.tr : '', en: a ? a.en : '', reset: a ? a.r : 'man', dOn: !!(a && a.d > 0), dS: a && a.d > 0 ? a.d : null, res: '', note: '' });
+/** test alarmları: adı olan satırlar */
+const almList = t => ((t || T).alarms || []).filter(a => a && String(a.tr || '').trim());
+function almIssues(t) { t = t || T; const A = almList(t), out = [];
+  if (isHeatTest(t)) return out;
+  if (t.prod && t.prod.plc && !A.length) out.push(_('PLC\'li ürün: alarm listesi girilmedi (Alarmlar ve kontrol listesi)', 'PLC unit: alarm list not entered'));
+  const nok = A.filter(a => a.res === 'nok'), un = A.filter(a => a.res !== 'ok' && a.res !== 'nok');
+  if (nok.length) out.push(_('Hatalı alarm: ', 'Alarm failed: ') + nok.map(a => a.tr).join(', '));
+  if (un.length) out.push(_('Denenmemiş alarm: ', 'Alarm not tested: ') + un.length);
+  const nd = A.filter(a => a.dOn && !(num(a.dS) >= 0)); if (nd.length) out.push(_('Gecikme süresi girilmemiş alarm: ', 'Alarm delay missing: ') + nd.map(a => a.tr).join(', '));
+  return out; }
 
 /* ---------------- Elektrik ---------------- */
 const ELEC_CATS = [
@@ -1118,6 +1221,7 @@ function newTest(prev) {
     prod: { ducted: false, pExt: null, pInt: null, heating: false, plc: false, setT: null, diff: null, pwAdmin: '', pwService: '', pwCustomer: '' },
     fans: [{ k: 'evap', ec: false, nom: null, pot: false, set: null }, { k: 'cond', ec: false, nom: null, pot: false, set: null }],
     plc: { io: [], alarms: PLC_ALARMS.map(a => ({ id: a[0], name: '', ok: false, note: '' })) },
+    alarms: [],
     multi: false,
     multiMode: 'loss',   // çoklu ölçüm: 'loss' kapasite kaybı · 'avg' ortalama sıcaklık (birden çok prob)
     evapCount: 1, evaps: [1, 2, 3, 4, 5, 6].map(evDef),
@@ -1156,6 +1260,7 @@ function upgradeTest(t) {
   t.prod = Object.assign(d.prod, t.prod || {});
   if (!Array.isArray(t.fans) || t.fans.length < 2) t.fans = d.fans;
   t.plc = Object.assign(d.plc, t.plc || {}); if (!Array.isArray(t.plc.io)) t.plc.io = []; if (!Array.isArray(t.plc.alarms)) t.plc.alarms = d.plc.alarms;
+  if (!Array.isArray(t.alarms)) t.alarms = t.plc.alarms.filter(a => a && (a.ok || a.note || (!PLC_ALARMS.some(x => x[0] === a.id) && a.name))).map(a => { const L0 = ALARM_LIB.find(x => x.k === a.id) || almLib(a.name); return Object.assign(almNew(L0), L0 ? {} : { tr: a.name || '', en: '' }, { res: a.ok ? 'ok' : '', note: a.note || '' }); });   // eski PLC alarm kontrolleri yeni alarm listesine taşınır
   migrateUnits(t);
   t.sound = Object.assign({ out: null, inn: null, dist: 1, note: '' }, t.sound || {}); t.sound.dist = 1;   // ses ölçüm mesafesi sabit 1 m
   if (!Array.isArray(t.issues)) t.issues = [];
@@ -1180,7 +1285,7 @@ const SET_RANGE = [5, 35], DIFF_RANGE = [0, 10];
 /** set sıcaklığı ve diferansiyel: zorunlu; set 5–35 °C, diferansiyel 0–10 K */
 function chargeIssue(t) { t = t || T; if (t.prod && t.prod.noRef) return ''; const miss = t.systems.slice(0, t.sysCount).filter(s => !isNum(num(s.charge)));
   return miss.length ? _('Soğutucu akışkan şarj miktarı girilmedi', 'Refrigerant charge not entered') + (t.sysCount > 1 ? ' (' + miss.map(s => s.name).join(', ') + ')' : '') + _(' – üründe akışkan yoksa "Üründe soğutucu akışkan yoktur" işaretleyin', ' – if the unit has no refrigerant tick "Unit has no refrigerant"') : ''; }
-function setDiffIssues(t) {
+function setDiffIssues(t, part) {
   t = t || T; const out = [], P = t.prod; { const ci = chargeIssue(t); if (ci) out.push(ci); }
   if (isHeatTest(t)) return out;
   if (!isNum(P.setT)) out.push(_('Set sıcaklığı girilmedi', 'Set temperature not entered'));
@@ -1190,7 +1295,8 @@ function setDiffIssues(t) {
   { const so = isNum(num(t.sound.out)), si = isNum(num(t.sound.inn));
     if (isSplitUnit(t)) { if (!so) out.push(_('Dış ünite ses seviyesi girilmedi (split üründe iç ve dış ünite sesi zorunlu)', 'Outdoor unit sound level not entered (split: indoor and outdoor required)')); if (!si) out.push(_('İç ünite ses seviyesi girilmedi (split üründe iç ve dış ünite sesi zorunlu)', 'Indoor unit sound level not entered (split: indoor and outdoor required)')); }
     else if (!so) out.push(_('Dış ünite ses seviyesi girilmedi (zorunlu)', 'Outdoor unit sound level not entered (required)')); }
-  { const c = psChk(t); if (c.exp) for (const [k, m] of (c.items || [])) if (k !== 'ok') out.push(_('Basınç set değerleri: ', 'Pressure set values: ') + m); }
+  if (part !== 'info') { const c = psChk(t); if (c.exp) for (const [k, m] of (c.items || [])) if (k !== 'ok') out.push(_('Basınç set değerleri: ', 'Pressure set values: ') + m); }
+  if (part !== 'info') for (const x of almIssues(t)) out.push(_('Alarmlar: ', 'Alarms: ') + x);
   if (!isNum(P.diff)) out.push(_('Diferansiyel girilmedi', 'Differential not entered'));
   else if (P.diff < DIFF_RANGE[0] || P.diff > DIFF_RANGE[1]) out.push(_('Diferansiyel 0–10 K arasında olmalı', 'Differential must be 0–10 K'));
   return out;
@@ -3484,6 +3590,8 @@ const TABS = [
   ['check', { tr: 'Kontrol Listesi', en: 'Checklist' }],
   ['pset', { tr: 'Basınç set değerleri', en: 'Pressure set values' }],
   ['plc', { tr: 'PLC / IO', en: 'PLC / IO' }],
+  ['alarm', { tr: 'Alarmlar ve kontrol listesi', en: 'Alarms & checklist' }],
+  ['finish', { tr: 'Onay ve rapor', en: 'Approval & report' }],
   ['files', { tr: 'Fotoğraf ve Ekler', en: 'Photos & Attachments' }],
   ['compare', { tr: 'Test Karşılaştırma', en: 'Test Comparison' }],
   ['archive', { tr: 'Test Arşivi', en: 'Test Archive' }],
@@ -3516,6 +3624,229 @@ function renderPset() { const el = $('tab-pset'); if (!el) return; const c = psC
   for (const id of ['psHp', 'psLp']) { const i = $(id); if (i) i.oninput = () => { T.pset = Object.assign({}, T.pset, { [id === 'psHp' ? 'hp' : 'lp']: i.value.trim(), by: (ME() && ME().name) || '', at: Date.now() }); const r = psChk(); T.pset.ok = r.ok; $('psRes').innerHTML = psResHtml(r); touch(); try { hubPublishOne(T); } catch (e) {} updateBadges(); }; } }
 function psResHtml(c) { return (c.items || []).map(([k, m]) => `<div class="${k === 'ok' ? 'ok' : 'bad'}" style="font-weight:700;margin:3px 0;color:var(--${k === 'ok' ? 'ok' : 'bad'})">${k === 'ok' ? '✓' : k === 'miss' ? '•' : '✗'} ${esc(m)}</div>`).join('') || (c.msg || []).map(m => `<div class="u">${esc(m)}</div>`).join(''); }
 RENDER.pset = renderPset;
+
+/* =====================================================================
+   ADIM ADIM TEST AKIŞI
+   Giriş ekranı (Test Merkezi) → 1 Test bilgileri → 2 Elektrik ölçümleri → 3 Basınç set değerleri → 4 Hava debisi
+   → 5 Soğutma izleme → 6 Alarmlar ve kontrol listesi → 7 Onay ve rapor. Adımlar arasında serbestçe gezilir.
+   ===================================================================== */
+const STEPS = [
+  ['info', { tr: 'Test bilgileri', en: 'Test info' }],
+  ['elec', { tr: 'Elektrik ölçümleri', en: 'Electrical' }],
+  ['pset', { tr: 'Basınç set değerleri', en: 'Pressure set values' }],
+  ['airflow', { tr: 'Hava debisi', en: 'Air flow' }],
+  ['monitor', { tr: 'Soğutma izleme', en: 'Cooling monitoring' }],
+  ['alarm', { tr: 'Alarmlar ve kontrol listesi', en: 'Alarms & checklist' }],
+  ['finish', { tr: 'Onay ve rapor', en: 'Approval & report' }],
+];
+const STEP_IDS = STEPS.map(s => s[0]);
+const stepName = id => { if (id === 'monitor' && isHeatTest()) return _('Isıtma izleme', 'Heating monitoring'); const s = STEPS.find(x => x[0] === id); return s ? L(s[1]) : id; };
+const stepsOn = () => !(ROLE() === 'guest' || (typeof LIVE_ONLY !== 'undefined' && LIVE_ONLY));
+const startMissingQ = () => { try { return startMissing(); } catch (e) { return []; } };
+/** adım durumu: ok (tamam) · part (başlandı, eksik var) · bad (hatalı) · '' (başlanmadı) */
+function stepState(id) { try {
+  const I = T.info;
+  if (id === 'info') { if (!I.serial && !I.project) return ''; return I.serial && I.project && I.deviceName && !setDiffIssues(T, 'info').length ? 'ok' : 'part'; }
+  if (id === 'elec') { const m = startMissingQ().filter(x => x[0] === 'elec'); if (!m.length) return 'ok'; const any = (T.elec.vm || []).some(v => num(v) > 0) || ELEC_CATS.some(c => (T.elec.rows[c.id] || []).length); return any ? 'part' : ''; }
+  if (id === 'airflow') { if (!evList(T).some(e => evType(T, e) === 'air')) return 'ok'; return startMissingQ().some(x => x[0] === 'airflow') ? (T.air.points.length ? 'part' : '') : 'ok'; }
+  if (id === 'pset') { if (isHeatTest()) return 'ok'; const c = psChk(); if (c.ok === true) return 'ok'; return T.pset && (T.pset.hp || T.pset.lp) ? 'bad' : ''; }
+  if (id === 'monitor') return T.rec && T.rec.done ? 'ok' : (rec.on || (T.rec && T.rec.start)) ? 'part' : '';
+  if (id === 'alarm') { const A = almList(), c = chkCounts(); if (A.some(a => a.res === 'nok') || c.rej) return 'bad';
+    const aOk = isHeatTest() || !almIssues().length, cOk = c.tot > 0 && c.empty === 0; if (aOk && cOk) return 'ok'; return A.length || c.tot - c.empty ? 'part' : ''; }
+  if (id === 'finish') { if (!isDone(T)) return ''; const A = T.approval || {}; return A.state === 'ok' ? 'ok' : A.state === 'rej' ? 'bad' : 'part'; }
+} catch (e) {} return ''; }
+function stepMsg(id) { try {
+  if (id === 'info') { const L1 = setDiffIssues(T, 'info'); return !T.info.serial ? _('Seri no girilmedi', 'Serial no missing') : L1.length ? L1.join(' · ') : '✓'; }
+  if (id === 'elec' || id === 'airflow') { if (id === 'airflow' && !evList(T).some(e => evType(T, e) === 'air')) return _('Hava evaporatörü yok – gerekmiyor', 'No air evaporator – not required'); const m = startMissingQ().filter(x => x[0] === id); return m.length ? m.map(x => x[1]).join(' · ') : '✓'; }
+  if (id === 'pset') { if (isHeatTest()) return _('Isıtma testinde gerekmiyor', 'Not required in heating test'); const c = psChk(); return c.ok === true ? '✓' : (c.items || []).filter(x => x[0] !== 'ok').map(x => x[1]).join(' · ') || (c.msg || []).join(' · ') || _('Değer girilmedi', 'Not entered'); }
+  if (id === 'monitor') return T.rec && T.rec.done ? _('Ölçüm bitti', 'Measurement finished') + (T.rec.end ? ' · ' + hm(T.rec.end) : '') : rec.on ? _('Ölçüm sürüyor', 'Measuring') : _('Ölçüm başlatılmadı', 'Not started');
+  if (id === 'alarm') { const A = almList(), c = chkCounts(); return `${A.filter(a => a.res === 'ok').length}/${A.length} ${_('alarm denendi', 'alarms tested')}${A.some(a => a.res === 'nok') ? ' · ' + _('hatalı var', 'failures') : ''} · ${_('kontrol listesi', 'checklist')} ${c.tot - c.empty}/${c.tot}${c.rej ? ' · ' + c.rej + ' ' + _('ret', 'rejected') : ''}`; }
+} catch (e) {} return ''; }
+const firstOpenStep = () => STEP_IDS.find(id => id !== 'finish' && stepState(id) !== 'ok') || 'finish';
+function renderStepNav() {
+  const el = $('stepNav'); if (!el) return;
+  const i = STEP_IDS.indexOf(curTab === 'check' ? 'alarm' : curTab);
+  if (i < 0 || !stepsOn()) { el.hidden = true; el.innerHTML = ''; return; }
+  const p = STEP_IDS[i - 1], n = STEP_IDS[i + 1];
+  el.hidden = false;
+  el.innerHTML = `${p ? `<button data-tab="${p}">← ${esc(stepName(p))}</button>` : `<button data-tab="home">← ${_('Test Merkezi', 'Test Center')}</button>`}
+    <span class="u">${_('Adım', 'Step')} ${i + 1} / ${STEP_IDS.length} · ${esc(stepName(STEP_IDS[i]))}</span>
+    ${n ? `<button class="primary" data-tab="${n}">${_('Sonraki', 'Next')}: ${esc(stepName(n))} →</button>` : '<span></span>'}`;
+  $$('[data-tab]', el).forEach(b => b.onclick = () => showTab(b.dataset.tab));
+}
+
+/* ---------------- giriş ekranı ---------------- */
+let HOME_Q = '';
+RENDER.home = async () => {
+  const el = $('tab-home'); if (!el) return;
+  let all = []; try { all = (await DB.all('tests')).filter(t => t && t.info); } catch (e) {}
+  if (curTab !== 'home') return;
+  const open = all.filter(t => !isDone(t) && (t.info.serial || t.info.project)).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  const has = new Set(all.map(t => String(t.info.project || '').trim() + '|' + String(t.info.serial || '').trim()));
+  const eod = new Date(); eod.setHours(23, 59, 59, 999);
+  const tcDue = x => x.tc && x.tc[0] && !x.tc[1] && new Date(x.tc[0]) <= eod;
+  const ready = hubLookup().filter(x => x.src === 'plan' && x.sn && !x.done && !x.wait && !has.has(x.pr + '|' + x.sn) && (x.status === 'Test hazırlık bitti' || tcDue(x)))
+    .sort((a, b) => String(a.date || '9').localeCompare(String(b.date || '9')) || String(a.pr).localeCompare(String(b.pr)) || String(a.sn).localeCompare(String(b.sn)));
+  const phase = t => t.rec && t.rec.done ? [_('Ölçüm bitti · tamamlanmadı', 'Measured · not completed'), 'warn'] : t.rec && t.rec.start ? [_('Ölçüm sürüyor', 'Measuring'), 'warn'] : [_('Hazırlık', 'Preparation'), ''];
+  const me = (ME() && ME().name) || '';
+  const today = new Date().toLocaleDateString(LANG === 'en' ? 'en-GB' : 'tr-TR');
+  const cur = rec.on && T.info.serial ? T : null;
+  el.innerHTML = `<div class="hm">
+    <div class="hm-head"><div><h1>${_('Test Merkezi', 'Test Center')}</h1><p class="u">${esc(today)}${me ? ' · ' + esc(me) : ''} · ${_('teste hazır', 'ready for test')} ${ready.length} · ${_('devam eden', 'in progress')} ${open.length}</p></div>
+      ${cur ? `<button class="hm-live" data-hopen="${esc(cur.id)}"><span class="dot"></span>${_('Şu an ölçümde', 'Measuring now')}: <b>${esc(cur.info.serial)}</b> ${esc(cur.info.deviceName || '')}</button>` : ''}</div>
+    <div class="hm-cards">
+      <button class="hm-card pri" id="hmNew"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M10 8l6 4-6 4z"/></svg>
+        <b>${_('Yeni test başlat', 'Start new test')}</b><span>${_('Cihazı seç; bilgiler, elektrik, basınç set, hava debisi, izleme, alarmlar ve onay adım adım.', 'Pick the unit; info, electrical, pressure set, air flow, monitoring, alarms and approval step by step.')}</span></button>
+      <button class="hm-card" id="hmCont" ${open.length ? '' : 'disabled'}><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="var(--warn)" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+        <b>${_('Devam eden test', 'Continue a test')}</b><span>${open.length ? esc((open[0].info.serial || '') + ' · ' + (open[0].info.deviceName || open[0].info.project || '')) + ' — ' + _('kaldığın adımdan devam et', 'continue where you left off') : _('Yarım kalan test yok', 'No unfinished test')}</span></button>
+      <div class="hm-card"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10h14V9M10 13h4"/></svg>
+        <b>${_('Test arşivi', 'Test archive')}</b><span>${_('Seri no, proje veya model ile ara; raporu aç.', 'Search by serial, project or model; open the report.')}</span>
+        <form id="hmArc" class="inl" style="margin-top:auto"><input id="hmQ" value="${esc(HOME_Q)}" placeholder="${_('Seri no / proje no…', 'Serial / project no…')}" style="flex:1;min-width:0"><button type="submit">${_('Ara', 'Search')}</button></form></div>
+    </div>
+    <div class="hm-lists">
+      <div class="card"><h3>${_('Devam eden testler', 'Tests in progress')} <span class="u">${open.length}</span></h3>
+        ${open.length ? open.slice(0, 12).map(t => { const [ph, c] = phase(t); return `<div class="hm-row"><b>${esc(t.info.serial || '—')}</b><span class="g">${esc([t.info.project, t.info.deviceName].filter(Boolean).join(' · '))}${runTitle(t) ? ` <span class="u">${esc(runTitle(t))}</span>` : ''}<small>${esc(t.info.personnel || '')} · ${dt(t.updated)}</small></span><span class="hp ${c}">${esc(ph)}</span><button class="small" data-hopen="${esc(t.id)}">${_('Devam et', 'Continue')} →</button></div>`; }).join('') : `<p class="u">${_('Yarım kalan test yok.', 'No unfinished test.')}</p>`}</div>
+      <div class="card"><h3>${_('Teste hazır (planlamadan)', 'Ready for test (from planning)')} <span class="u">${ready.length}</span></h3>
+        <p class="u" style="margin-top:-4px">${_('Planlamada test hazırlığı bitmiş ya da testi bugüne planlanmış, henüz testi açılmamış cihazlar.', 'Units whose test preparation is done or whose test is planned for today, with no test opened yet.')}</p>
+        ${ready.length ? ready.slice(0, 30).map(x => `<div class="hm-row"><b>${esc(x.sn)}</b><span class="g">${esc([x.pr, x.model].filter(Boolean).join(' · '))}<small>${esc([x.ak, x.customer, x.date ? _('termin ', 'due ') + x.date : ''].filter(Boolean).join(' · '))}</small></span>${(() => { const late = x.tc && x.tc[0] && new Date(x.tc[0]) < new Date(new Date().toDateString()); return x.status === 'Test hazırlık bitti' ? `<span class="hp ok">${_('Hazırlık bitti', 'Prep done')}</span>` : late ? `<span class="hp warn">${_('Test planı geçti', 'Test overdue')}</span>` : `<span class="hp">${_('Bugün planlı', 'Planned today')}</span>`; })()}${can('edit') ? `<button class="small primary" data-hplan="${esc(x.id)}">${_('Başlat', 'Start')} →</button>` : ''}</div>`).join('') : `<p class="u">${_('Planlamadan gelen bekleyen cihaz yok.', 'No waiting units from planning.')}</p>`}</div>
+    </div></div>`;
+  $('hmNew').onclick = () => startTestPick(ready);
+  if ($('hmCont')) $('hmCont').onclick = () => open.length && continueTest(open[0].id);
+  $('hmArc').onsubmit = e => { e.preventDefault(); HOME_Q = $('hmQ').value.trim(); try { archQ.q = HOME_Q; } catch (e) {} showTab('archive'); };
+  $$('[data-hopen]', el).forEach(b => b.onclick = () => continueTest(b.dataset.hopen));
+  $$('[data-hplan]', el).forEach(b => b.onclick = () => { const x = ready.find(y => y.id === b.dataset.hplan); if (x) startFromPlan(x); });
+};
+async function continueTest(id) {
+  if (id !== T.id) { await openTest(id, true); if (T.id !== id) return; }
+  showTab(firstOpenStep());
+}
+/** yeni test: planlamadaki cihazdan ya da boş */
+function startTestPick(ready) {
+  if (!can('edit')) return denied();
+  if (rec.on) { alert(_('Önce süren ölçümü bitirin.', 'Finish the running measurement first.')); return; }
+  const L1 = hubLookup().filter(x => x.src === 'plan' && x.sn && !x.done && !x.wait);
+  const m = modal(`<h3>${_('Yeni test başlat', 'Start new test')}</h3>
+    <label class="u" for="spQ">${_('Seri no okutun veya yazın (planlamadan)', 'Scan or type the serial no (from planning)')}</label>
+    <input id="spQ" list="spDl" autocomplete="off" inputmode="numeric" style="width:100%;font-size:18px;padding:8px" placeholder="${_('ör. 260284', 'e.g. 260284')}">
+    <datalist id="spDl">${L1.map(x => `<option value="${esc(x.sn)}">${esc([x.pr, x.model, x.status].filter(Boolean).join(' · '))}</option>`).join('')}</datalist>
+    <div id="spInfo" class="u" style="min-height:22px;margin:6px 0"></div>
+    ${ready.length ? `<div class="u">${_('Teste hazır', 'Ready for test')}: ${ready.slice(0, 8).map(x => `<button type="button" class="small" data-sps="${esc(x.sn)}">${esc(x.sn)}</button>`).join(' ')}</div>` : ''}
+    <div class="foot"><button data-close>${_('Vazgeç', 'Cancel')}</button><button id="spOther">${_('Planda yok / diğer seçenekler…', 'Not in plan / other options…')}</button><button class="primary" id="spGo" disabled>${_('Devam', 'Continue')} →</button></div>`);
+  const q = m.el.querySelector('#spQ'), info = m.el.querySelector('#spInfo'), go = m.el.querySelector('#spGo');
+  const find = () => { const v = q.value.trim(); return v ? L1.find(x => x.sn === v) || null : null; };
+  const upd = () => { const x = find(); go.disabled = !x; info.innerHTML = x ? `<b>${esc(x.sn)}</b> · ${esc([x.pr, x.model, x.ak, x.status].filter(Boolean).join(' · '))}` : q.value.trim() ? `<span style="color:var(--bad)">${_('Planlamada bu seri no yok.', 'Serial not found in planning.')}</span>` : ''; };
+  q.oninput = upd; q.onkeydown = e => { if (e.key === 'Enter' && find()) go.click(); };
+  $$('[data-sps]', m.el).forEach(b => b.onclick = () => { q.value = b.dataset.sps; upd(); });
+  go.onclick = () => { const x = find(); if (!x) return; m.close(); startFromPlan(x); };
+  m.el.querySelector('#spOther').onclick = () => { m.close(); newTestFlow(); };
+}
+async function startFromPlan(x) {
+  if (!can('edit')) return denied();
+  if (rec.on) { alert(_('Önce süren ölçümü bitirin.', 'Finish the running measurement first.')); return; }
+  const ex = (await DB.all('tests')).filter(t => t && t.info && String(t.info.serial || '') === x.sn && String(t.info.project || '') === String(x.pr || ''));
+  const m = modal(`<h3>${_('Teste başla', 'Start test')}</h3><p><b>${esc(x.sn)}</b> · ${esc([x.pr, x.model, x.ak].filter(Boolean).join(' · '))}</p>
+    ${ex.length ? `<p class="u" style="color:var(--warn)">${_('Bu cihazın arşivde ', 'This unit has ')}${ex.length}${_(' testi var. Aynı cihazda farklı şartta test için açık testten "+ Yeni test › Aynı cihaz, yeni test" kullanın.', ' test(s) in the archive. For another run on the same unit use "+ New test › Same unit, new test".')}</p>` : ''}
+    <div class="foot"><button data-close>${_('Vazgeç', 'Cancel')}</button><button id="spH">🔥 ${_('Isıtma testi', 'Heating test')}</button><button class="primary" id="spC">❄ ${_('Soğutma testi', 'Cooling test')}</button></div>`);
+  const go = async kind => {
+    m.close();
+    await persistRec(true); await saveTestNow();
+    T = newTest(); T.kind = kind;
+    applyPlanUnit(x, true);
+    if (ME() && ME().role !== 'guest') T.info.personnel = ME().name;
+    cfg.currentTest = T.id; saveCfg();
+    rec = { on: false, paused: false, start: null, end: null, samples: [] }; recPersisted = 0;
+    await saveTestNow(); hubPublishOne(T); lastCalcs = calcAll();
+    renderAll(); showTab('info');
+    toast(_('Test açıldı: ', 'Test opened: ') + x.sn + _(' · bilgiler planlamadan geldi. Eksikleri tamamlayıp sonraki adıma geçin.', ' · data came from planning. Complete the gaps and go to the next step.'));
+  };
+  m.el.querySelector('#spC').onclick = () => go('cool');
+  m.el.querySelector('#spH').onclick = () => go('heat');
+}
+
+/* ---------------- 6 · Alarmlar ve kontrol listesi ---------------- */
+function almRow(a, k, ro) {
+  const L0 = almLib(a.tr), dis = ro ? 'disabled' : '';
+  const sug = L0 ? (L0.d == null ? _('önerilen süre yok', 'no suggestion') : L0.d === 0 ? _('önerilen: gecikmesiz', 'suggested: none') : _('önerilen: ', 'suggested: ') + L0.d + ' sn') : '';
+  return `<tr class="${a.res === 'ok' ? 'okr' : a.res === 'nok' ? 'nokr' : ''}"><td>${k + 1}</td>
+    <td style="min-width:240px"><input list="dlAlarm" data-al="${k}" data-f="tr" value="${esc(a.tr || '')}" ${dis} style="width:100%" placeholder="${_('Alarm seçin veya yazın…', 'Choose or type an alarm…')}">${L0 ? `<div class="u">${esc(L0.not)}</div>` : a.tr ? `<div class="u" style="color:var(--warn)">${_('Listede yok: İngilizce adını yazın.', 'Not in the list: type the English name.')}</div>` : ''}</td>
+    <td style="min-width:190px">${L0 ? `<b>${esc(L0.en)}</b><div class="u">${esc(ALARM_SRC[L0.src] || '')}</div>` : `<input data-al="${k}" data-f="en" value="${esc(a.en || '')}" ${dis} style="width:100%" placeholder="English name">`}</td>
+    <td><select data-al="${k}" data-f="reset" ${dis}><option value="auto" ${a.reset === 'auto' ? 'selected' : ''}>${_('Otomatik reset', 'Auto reset')}</option><option value="man" ${a.reset !== 'auto' ? 'selected' : ''}>${_('Manuel reset', 'Manual reset')}</option></select>${L0 ? `<div class="u">${_('önerilen: ', 'suggested: ')}${L0.r === 'auto' ? _('otomatik', 'auto') : _('manuel', 'manual')}</div>` : ''}</td>
+    <td class="nw"><label class="inl"><input type="checkbox" data-al="${k}" data-f="dOn" ${a.dOn ? 'checked' : ''} ${dis}> ${_('Gecikme var', 'Delayed')}</label>
+      <div class="inl" style="margin-top:3px"><input data-al="${k}" data-f="dS" inputmode="numeric" value="${a.dOn && a.dS != null ? esc(a.dS) : ''}" ${ro || !a.dOn ? 'disabled' : ''} style="width:70px"> sn</div>${sug ? `<div class="u">${esc(sug)}</div>` : ''}</td>
+    <td class="nw"><div class="seg">${[['ok', _('✓ Doğru', '✓ OK')], ['nok', _('✗ Hatalı', '✗ Fail')]].map(([v, n]) => `<button type="button" class="${a.res === v ? 'on ' + v : ''}" data-alres="${k}" data-v="${v}" ${dis}>${n}</button>`).join('')}</div>${a.at && a.res ? `<div class="u">${esc(a.by || '')} · ${hm(a.at)}</div>` : ''}</td>
+    <td style="min-width:160px"><input data-al="${k}" data-f="note" value="${esc(a.note || '')}" ${dis} style="width:100%" placeholder="${a.res === 'nok' ? _('Ne yanlış?', 'What is wrong?') : _('Not', 'Note')}"></td>
+    <td>${ro ? '' : `<button class="small danger" data-aldel2="${k}" title="${_('Sil', 'Delete')}">×</button>`}</td></tr>`;
+}
+RENDER.alarm = () => {
+  const el = $('tab-alarm'); if (!el) return;
+  const cs = $('tab-check'), mainEl = document.querySelector('main');
+  if (cs && el.contains(cs)) mainEl.appendChild(cs);   // kontrol listesi bu sayfada; yeniden çizerken kaybolmasın
+  if (!Array.isArray(T.alarms)) T.alarms = [];
+  const A = T.alarms, ro = ROLE() === 'guest' || testLocked() || !can('edit'), Ln = almList();
+  const heat = isHeatTest();
+  el.innerHTML = `<h2 class="pt">${_('Alarmlar ve kontrol listesi', 'Alarms and checklist')}</h2>
+    <div class="card"><h3>${_('Alarm denemeleri', 'Alarm tests')} <span class="u">${Ln.filter(a => a.res === 'ok').length}/${Ln.length} ${_('doğru', 'OK')}${Ln.some(a => a.res === 'nok') ? ' · ' + Ln.filter(a => a.res === 'nok').length + ' ' + _('hatalı', 'failed') : ''}</span>
+      <span class="sp inl">${ro ? '' : `<button id="alNew" class="primary">+ ${_('Alarm ekle', 'Add alarm')}</button><button id="alCommon">${_('Sık kullanılanları ekle', 'Add common alarms')}</button><button id="alCopy">${_('Aynı projeden getir', 'Copy from same project')}</button>`}</span></h3>
+      <p class="u">${_('Cihazdaki her alarmı listeye ekleyin: Türkçe adı seçin, İngilizcesi kendiliğinden gelir. Reset tipini ve gecikmeyi cihazdaki ayara göre seçin (önerilen değer altında yazar). Sonra alarmı tetikleyip Doğru / Hatalı işaretleyin. Hatalı veya denenmemiş alarm varken test tamamlanmaz.', 'Add every alarm of the unit: choose the Turkish name, the English name follows. Set the reset type and delay as set on the unit (suggestion shown). Trigger each alarm and mark OK / Fail. The test cannot be completed while an alarm is failed or untested.')}${heat ? ' ' + _('(Isıtma testinde zorunlu değil.)', '(Not required in a heating test.)') : ''}</p>
+      <datalist id="dlAlarm">${ALARM_LIB.map(a => `<option value="${esc(a.tr)}">${esc(a.en)}</option>`).join('')}</datalist>
+      ${A.length ? `<div class="tw"><table class="grid alm"><thead><tr><th>#</th><th>${_('Alarm (Türkçe)', 'Alarm (Turkish)')}</th><th>${_('İngilizce adı', 'English name')}</th><th>Reset</th><th>${_('Gecikme', 'Delay')}</th><th>${_('Deneme', 'Test')}</th><th>${_('Not', 'Note')}</th><th></th></tr></thead><tbody>${A.map((a, k) => almRow(a, k, ro)).join('')}</tbody></table></div>`
+        : `<p class="u" style="padding:8px 0">${_('Henüz alarm eklenmedi.', 'No alarms yet.')} ${ro ? '' : _('"Sık kullanılanları ekle" ile HP, LP, faz, kompresör / fan aşırı yük ve yangın alarmlarını tek seferde ekleyebilirsiniz.', '"Add common alarms" adds HP, LP, phase, compressor / fan overload and fire at once.')}</p>`}
+    </div><div id="alChkHost"></div>`;
+  if (cs) { $('alChkHost').appendChild(cs); cs.hidden = false; RENDER.check(); }
+  if (ro) return;
+  const re = () => { touch(); RENDER.alarm(); renderTabs(); };
+  $('alNew').onclick = () => { A.push(almNew(null)); touch(); RENDER.alarm(); const i = $$('#tab-alarm input[data-f="tr"]').pop(); if (i) i.focus(); };
+  $('alCommon').onclick = () => { const have = new Set(A.map(a => almNorm(a.tr))); let n = 0; for (const k of ALARM_COMMON) { const L0 = ALARM_LIB.find(a => a.k === k); if (L0 && !have.has(almNorm(L0.tr))) { A.push(almNew(L0)); n++; } } toast(n ? n + _(' alarm eklendi. Üründe olmayanları silin.', ' alarms added. Delete those the unit does not have.') : _('Hepsi zaten listede.', 'All already listed.')); re(); };
+  $('alCopy').onclick = async () => {
+    const pr = String(T.info.project || ''), dn = String(T.info.deviceName || ''); if (!pr && !dn) { toast(_('Önce proje no / cihaz adı girin.', 'Enter project / device first.'), 'warn'); return; }
+    const src = (await DB.all('tests')).filter(t => t && t.id !== T.id && t.info && almList(t).length && (pr ? String(t.info.project || '') === pr : String(t.info.deviceName || '') === dn)).sort((a, b) => (b.updated || 0) - (a.updated || 0))[0];
+    if (!src) { toast(_('Bu projede alarm listesi girilmiş başka test yok.', 'No other test of this project has an alarm list.'), 'warn'); return; }
+    const have = new Set(A.map(a => almNorm(a.tr))); let n = 0;
+    for (const a of almList(src)) if (!have.has(almNorm(a.tr))) { A.push({ tr: a.tr, en: a.en, reset: a.reset, dOn: a.dOn, dS: a.dS, res: '', note: '' }); n++; }
+    toast(n + _(' alarm kopyalandı (', ' alarms copied (') + (src.info.serial || '') + _('). Sonuçlar kopyalanmaz; her alarmı bu cihazda deneyin.', '). Results are not copied; test each alarm on this unit.')); re(); };
+  $$('[data-al]', el).forEach(i => {
+    const k = +i.dataset.al, f = i.dataset.f, a = A[k]; if (!a) return;
+    if (f === 'tr') i.addEventListener('change', () => { a.tr = i.value.trim(); const L0 = almLib(a.tr); if (L0) { a.tr = L0.tr; a.en = L0.en; a.reset = L0.r; a.dOn = L0.d > 0; a.dS = L0.d > 0 ? L0.d : null; } re(); });
+    else if (f === 'dOn') i.addEventListener('change', () => { a.dOn = i.checked; if (a.dOn && a.dS == null) { const L0 = almLib(a.tr); a.dS = L0 && L0.d > 0 ? L0.d : null; } re(); });
+    else if (f === 'reset') i.addEventListener('change', () => { a.reset = i.value; touch(); });
+    else if (f === 'dS') i.addEventListener('input', () => { const v = num(i.value); a.dS = isFinite(v) && v >= 0 ? v : null; touch(); });
+    else i.addEventListener('input', () => { a[f] = i.value; touch(); });
+  });
+  $$('[data-alres]', el).forEach(b => b.onclick = () => { const a = A[+b.dataset.alres]; if (!a) return; if (!String(a.tr || '').trim()) { toast(_('Önce alarm adını seçin.', 'Choose the alarm name first.'), 'warn'); return; }
+    a.res = a.res === b.dataset.v ? '' : b.dataset.v; a.by = (ME() && ME().name) || T.info.personnel || ''; a.at = Date.now(); re(); });
+  $$('[data-aldel2]', el).forEach(b => b.onclick = () => { A.splice(+b.dataset.aldel2, 1); re(); });
+};
+
+/* ---------------- 7 · Onay ve rapor ---------------- */
+RENDER.finish = () => {
+  const el = $('tab-finish'); if (!el) return;
+  const done = isDone(T), iss = [...new Set([...setDiffIssues(), ...startMissingQ().map(x => x[1])])];
+  const sym = s => s === 'ok' ? '✓' : s === 'bad' ? '✗' : s === 'part' ? '…' : '•';
+  el.innerHTML = `<h2 class="pt">${_('Onay ve rapor', 'Approval and report')}</h2>
+    <div class="card"><h3>${_('Adımlar', 'Steps')}</h3><div class="tw"><table class="grid fnst"><tbody>
+      ${STEPS.filter(s => s[0] !== 'finish').map(([id], i) => { const s = stepState(id); return `<tr><td><span class="stn ${s}">${sym(s)}</span></td><td class="nw"><b>${i + 1}. ${esc(stepName(id))}</b></td><td>${esc(stepMsg(id))}</td><td><button class="small" data-tab="${id}">${_('Aç', 'Open')}</button></td></tr>`; }).join('')}
+    </tbody></table></div></div>
+    <div class="card"><h3>${_('Testi tamamla', 'Complete the test')}</h3>
+      ${iss.length && !done ? `<p>${_('Tamamlamak için eksikler:', 'Missing to complete:')}</p><ul class="pre">${iss.map(x => `<li class="bad">${esc(x)}</li>`).join('')}</ul>` : !done ? `<p style="color:var(--ok);font-weight:600">✓ ${_('Zorunlu bilgiler tamam.', 'Required data complete.')}</p>` : ''}
+      <div class="inl" style="gap:8px;margin-top:8px">${!T.rec.start ? `<span class="u">${_('Ölçüm başlatılmadı: önce', 'Measurement not started: first')} <button class="small" data-tab="monitor">${esc(stepName('monitor'))}</button></span>`
+        : !T.rec.done ? `<span class="u">${_('Ölçüm sürüyor: üstteki "■ Ölçüm bitir" ile bitirin, sonra tamamlayın.', 'Measuring: stop with "■ Stop measuring", then complete.')}</span>`
+        : `<button id="fnDone" class="${done ? '' : 'primary'}" ${done && !canUndoComplete(T) ? 'disabled' : ''}>${done ? _('↺ Tamamlamayı geri al', '↺ Undo completion') : _('✓ Testi tamamla', '✓ Complete test')}</button>`}</div></div>
+    <div class="card"><h3>${_('Yönetici onayı', 'Manager approval')}</h3>${approvalHTML(T)}</div>
+    <div class="card"><h3>${_('Raporlar', 'Reports')}</h3><div class="inl" style="gap:8px"><button class="primary" id="fnRep">${_('Rapor oluştur', 'Create report')}</button><button id="fnAir">${_('Hava debisi raporu', 'Air flow report')}</button><button id="fnCsv">${_('Excel (CSV)', 'Excel (CSV)')}</button></div>
+      <p class="u">${_('Yönetici onayı olmadan müşteri raporu TASLAK olarak çıkar.', 'Without manager approval the customer report is marked DRAFT.')}</p></div>`;
+  bindApproval(el, T, () => RENDER.finish());
+  $$('[data-tab]', el).forEach(b => b.onclick = () => showTab(b.dataset.tab));
+  if ($('fnDone')) $('fnDone').onclick = () => isDone(T) ? undoComplete(T) : completeTestDialog();
+  $('fnRep').onclick = () => preReportCheck(openReportDialog);
+  $('fnAir').onclick = () => openAirReport();
+  $('fnCsv').onclick = exportCsv;
+};
+function repAlarms() {
+  const A = almList();
+  return `<section style="break-inside:avoid"><h2>${_('Alarm Denemeleri', 'Alarm Tests')}</h2><div class="meta">${A.length} ${_('alarm', 'alarms')} · ${_('doğru', 'OK')} ${A.filter(a => a.res === 'ok').length} · ${_('hatalı', 'failed')} ${A.filter(a => a.res === 'nok').length}</div>
+    <table class="t"><thead><tr><th>#</th><th>${_('Alarm', 'Alarm')}</th><th>Alarm (EN)</th><th>Reset</th><th>${_('Gecikme', 'Delay')}</th><th>${_('Sonuç', 'Result')}</th><th>${_('Not', 'Note')}</th></tr></thead><tbody>
+    ${A.map((a, k) => `<tr><td>${k + 1}</td><td>${esc(a.tr)}</td><td>${esc(a.en || '')}</td><td>${a.reset === 'auto' ? _('Otomatik', 'Automatic') : _('Manuel', 'Manual')}</td><td>${a.dOn && a.dS != null ? esc(a.dS) + ' sn' : _('yok', 'none')}</td><td class="${a.res === 'ok' ? 'ok' : 'rej'}">${a.res === 'ok' ? _('✓ Doğru', '✓ OK') : a.res === 'nok' ? _('✗ Hatalı', '✗ Failed') : _('denenmedi', 'not tested')}</td><td>${esc(a.note || '')}</td></tr>`).join('')}</tbody></table></section>`;
+}
 
 /* ---------------- yol tabanlı bağlama ---------------- */
 function getPath(o, p) { return p.split('.').reduce((a, k) => a == null ? a : a[k], o); }
@@ -3935,7 +4266,7 @@ async function newTestFlow() {
     cfg.currentTest = T.id; saveCfg();
     rec = { on: false, paused: false, start: null, end: null, samples: [] }; recPersisted = 0;
     await saveTestNow(); hubPublishOne(T);
-    renderAll(); showTab(mode === 'blank' ? 'info' : 'monitor');
+    renderAll(); showTab(mode === 'blank' || stepsOn() ? 'info' : 'monitor');
     toast(mode === 'run' ? runTitle(T) + _(' oluşturuldu; cihaz ayarları ve ölçülmüş hava debisi önceki testten alındı.', ' created; unit settings copied from the previous test.') : mode === 'same' ? _('Yeni test oluşturuldu; tasarım şartları önceki testten alındı.', 'New test created; design conditions copied from the previous test.') : _('Yeni test oluşturuldu. Ürün bilgilerini girin.', 'New test created. Enter the product details.'));
   };
 }
@@ -4156,16 +4487,26 @@ function guessSeries(name) {
 
 /* ---------------- sekmeler ---------------- */
 function renderTabs() {
-  $('tabs').innerHTML = TABS.filter(([id]) => (ROLE() !== 'guest' || id === 'monitor') && (id !== 'plc' || T.prod.plc) && (id !== 'multi' || mpOn()) && (id !== 'compare' || SIBS.filter(x => x.rec || x.id === T.id).length > 1) && !TM_HIDE.has(id)).map(([id, n]) => `<button data-tab="${id}" class="${curTab === id ? 'on' : ''}">${esc(L(n))}${id === 'compare' ? ` <span class="badge">${SIBS.length}</span>` : ''}${id === 'probes' ? ' <span id="probeBadge" class="badge">0</span>' : ''}${id === 'check' ? ' <span id="chkBadge" class="badge"></span>' : ''}${id === 'files' ? ' <span id="fileBadge" class="badge"></span>' : ''}</button>`).join('');
+  const vis = TABS.filter(([id]) => (ROLE() !== 'guest' || id === 'monitor') && (id !== 'plc' || T.prod.plc) && (id !== 'multi' || mpOn()) && (id !== 'compare' || SIBS.filter(x => x.rec || x.id === T.id).length > 1) && !TM_HIDE.has(id)), btn = ([id, n]) => `<button data-tab="${id}" class="${curTab === id ? 'on' : ''}">${esc(L(n))}${id === 'compare' ? ` <span class="badge">${SIBS.length}</span>` : ''}${id === 'probes' ? ' <span id="probeBadge" class="badge">0</span>' : ''}${id === 'check' ? ' <span id="chkBadge" class="badge"></span>' : ''}${id === 'files' ? ' <span id="fileBadge" class="badge"></span>' : ''}</button>`;
+  if (!stepsOn()) $('tabs').innerHTML = vis.filter(([id]) => !['alarm', 'finish'].includes(id)).map(btn).join('');
+  else { const cur = curTab === 'check' ? 'alarm' : curTab;
+    $('tabs').innerHTML = `<div class="steps"><button data-tab="home" title="${_('Test Merkezi giriş ekranı', 'Test Center home')}">⌂ ${_('Test Merkezi', 'Test Center')}</button><span class="arr">|</span>${STEPS.map(([id], i) => { const s = stepState(id); return `<button data-tab="${id}" class="${s} ${cur === id ? 'on' : ''}" title="${esc(stepMsg(id))}"><span class="n">${s === 'ok' ? '✓' : s === 'bad' ? '!' : i + 1}</span>${esc(stepName(id))}${id === 'alarm' ? ' <span id="chkBadge" class="badge"></span>' : ''}</button>`; }).join('<span class="arr">›</span>')}</div>
+      <div class="subtabs"><span class="u" style="padding:0 6px">${_('Diğer', 'More')}:</span>${vis.filter(([id]) => !STEP_IDS.includes(id) && id !== 'check').map(btn).join('')}</div>`; }
   $$('#tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
   updateBadges();
   clearTimeout(window.__sibT); window.__sibT = setTimeout(refreshSibs, 50);
 }
 function showTab(id) {
   if (ROLE() === 'guest') id = 'monitor';   // şifresiz giriş: yalnız İzleme Merkezi
-  curTab = id;
+  if (id === 'check' && stepsOn()) id = 'alarm';   // kontrol listesi alarm adımıyla aynı sayfada
+  if (id === 'home' && !stepsOn()) id = 'monitor';
+  const prevTab = curTab; curTab = id;
+  document.documentElement.classList.toggle('tmhome', id === 'home');
+  if (id !== 'alarm') { const cs = $('tab-check'), al = $('tab-alarm'); if (cs && al && al.contains(cs)) document.querySelector('main').appendChild(cs); }
+  if (STEP_IDS.includes(id) || STEP_IDS.includes(prevTab)) renderTabs();
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === id));
   $$('main>section').forEach(s => s.hidden = s.id !== 'tab-' + id);
+  renderStepNav();
   $('tip').hidden = true;
   if (RENDER[id]) RENDER[id]();
   window.scrollTo({ top: 0 });
@@ -4180,6 +4521,7 @@ function applyScale() { document.body.style.zoom = String(cfg.scale || 0.9); }
 function renderAll() {
   applyScale();
   renderTop(); renderStrip(); renderTabs();
+  { const cs = $('tab-check'), al = $('tab-alarm'); if (cs && al && al.contains(cs)) document.querySelector('main').appendChild(cs); }
   for (const [id] of TABS) { const s = $('tab-' + id); if (s) s.innerHTML = ''; }
   showTab(curTab);
 }
@@ -5145,7 +5487,7 @@ let chkEdit = false;
 const CHK_TRIED = new Set();
 function chkInherit() { if (!T.info.serial || CHK_TRIED.has(T.id) || Object.keys((T.check && T.check.ans) || {}).length) return; CHK_TRIED.add(T.id);
   siblingTests().then(sib => { if (Object.keys((T.check && T.check.ans) || {}).length) return; const s0 = sib.filter(t => t.id !== T.id && t.check && Object.keys(t.check.ans || {}).length).sort((a, b) => (b.updated || b.created || 0) - (a.updated || a.created || 0))[0]; if (!s0) return;
-    T.check = JSON.parse(JSON.stringify(s0.check)); T.check.fromTest = s0.id; touch(); updateBadges(); if (curTab === 'check') RENDER.check(); toast(_('Kontrol listesi aynı cihazın önceki testinden dolduruldu (' + (runTitle(s0) || dt(s0.created)) + ').', 'Checklist filled from the previous test of this unit.'), 'ok'); }).catch(() => {}); }
+    T.check = JSON.parse(JSON.stringify(s0.check)); T.check.fromTest = s0.id; touch(); updateBadges(); if (curTab === 'check' || curTab === 'alarm') RENDER.check(); toast(_('Kontrol listesi aynı cihazın önceki testinden dolduruldu (' + (runTitle(s0) || dt(s0.created)) + ').', 'Checklist filled from the previous test of this unit.'), 'ok'); }).catch(() => {}); }
 RENDER.check = () => { chkInherit();
   const lists = checklistsFor(T.info, chkEdit), C = chkCfg();
   if (!T.check.controller) T.check.controller = T.info.personnel || '';
@@ -5234,14 +5576,12 @@ RENDER.plc = () => {
     ${P.io.length ? P.io.map((r, k) => `<tr><td>${k + 1}</td><td><input data-b="plc.io.${k}.tag" style="width:110px"></td><td><input data-b="plc.io.${k}.desc" style="width:100%;min-width:200px"></td><td><select data-b="plc.io.${k}.type">${['DI', 'DO', 'AI', 'AO', ''].map(x => `<option>${x}</option>`).join('')}</select></td><td><input type="checkbox" data-b="plc.io.${k}.ok" data-t="bool"></td><td><input data-b="plc.io.${k}.note"></td><td><button class="small danger" data-iodel="${k}">×</button></td></tr>`).join('') : `<tr><td colspan="7" class="u">${_('IO listesi girilmedi. Satır ekleyin ya da Excel’deki listeyi (adres, açıklama, tip sütunları) kopyalayıp yapıştırın.', 'No IO list. Add rows or copy the list from Excel (address, description, type columns) and paste it.')}</td></tr>`}
     </tbody></table></div>
     <div class="inl" style="margin-top:6px"><span class="chip"><span>${_('Toplam', 'Total')}</span>${P.io.length}</span><span class="chip"><span>${_('Test edildi', 'Tested')}</span><b>${P.io.filter(x => x.ok).length}</b></span></div></div>
-  <div class="card"><h3>${_('Alarm kontrolleri', 'Alarm checks')}<span class="sp inl"><button id="alAdd">${_('+ Alarm ekle', '+ Add alarm')}</button></span></h3>
-    <div class="tw"><table class="grid"><thead><tr><th>${_('Alarm', 'Alarm')}</th><th>${_('Kontrol edildi', 'Checked')}</th><th>${_('Not', 'Note')}</th><th></th></tr></thead><tbody>
-    ${P.alarms.map((a, k) => `<tr><td>${PLC_ALARMS.some(x => x[0] === a.id) ? esc(plcAlarmName(a)) : `<input data-b="plc.alarms.${k}.name" style="width:100%">`}</td><td><input type="checkbox" data-b="plc.alarms.${k}.ok" data-t="bool"></td><td><input data-b="plc.alarms.${k}.note" style="width:100%"></td><td><button class="small danger" data-aldel="${k}">×</button></td></tr>`).join('')}
-    </tbody></table></div><div class="u">${_('Testçi her alarmı tetikleyip doğru çalıştığını kontrol ettikten sonra işaretler. Üründe olmayan alarmı silin.', 'The tester triggers each alarm and ticks it once it works correctly. Delete alarms the unit does not have.')}</div></div>`;
+  <div class="card"><h3>${_('Alarm kontrolleri', 'Alarm checks')}</h3><p class="u">${_('Alarm denemeleri "Alarmlar ve kontrol listesi" adımına taşındı.', 'Alarm tests moved to the "Alarms & checklist" step.')} <button class="small" id="alGo">${_('Alarmlar ve kontrol listesi', 'Alarms & checklist')} →</button></p></div>`;
   $('tab-plc').innerHTML = h;
   bindInputs($('tab-plc'));
   $('ioAdd').onclick = () => { P.io.push({ tag: '', desc: '', type: 'DI', ok: false, note: '' }); touch(); RENDER.plc(); };
-  $('alAdd').onclick = () => { P.alarms.push({ id: 'c' + uid().slice(0, 6), name: '', ok: false, note: '' }); touch(); RENDER.plc(); };
+  if ($('alGo')) $('alGo').onclick = () => showTab('alarm');
+  if ($('alAdd')) $('alAdd').onclick = () => { P.alarms.push({ id: 'c' + uid().slice(0, 6), name: '', ok: false, note: '' }); touch(); RENDER.plc(); };
   $$('[data-iodel]').forEach(b => b.onclick = () => { P.io.splice(+b.dataset.iodel, 1); touch(); RENDER.plc(); });
   $$('[data-aldel]').forEach(b => b.onclick = () => { P.alarms.splice(+b.dataset.aldel, 1); touch(); RENDER.plc(); });
   $('ioPaste').onclick = () => {
@@ -5540,7 +5880,7 @@ async function openTest(id, quiet) {
       !confirm(_('Bu test şu an başka bir bilgisayarda sürüyor (personel: ', 'This test is currently running on another PC (personnel: ') + (t.info?.personnel || '—') + _('). Burada açıp değiştirirseniz o bilgisayardaki kayıtların üzerine yazılabilir. Yine de açılsın mı?', '). Opening and editing it here may overwrite that PC\'s data. Open anyway?'))) return;
   T = upgradeTest(t); cfg.currentTest = T.id; saveCfg();
   await loadRec(T);
-  renderStrip(); renderTabs(); if (!quiet) { showTab('info'); toast(_('Test açıldı: ', 'Test opened: ') + (T.info.serial || T.info.project || dt(T.created))); }
+  renderStrip(); renderTabs(); if (!quiet) { showTab(stepsOn() ? firstOpenStep() : 'info'); toast(_('Test açıldı: ', 'Test opened: ') + (T.info.serial || T.info.project || dt(T.created))); }
 }
 async function backupAll() {
   toast(_('Yedek hazırlanıyor…', 'Preparing backup…'));
@@ -5592,6 +5932,7 @@ const REP_SECTIONS = [
   ['stops', { tr: 'Test süresi ve cihaz çalışma süresi (en altta)', en: 'Test time and unit running time (at the end)' }],
   ['prod', { tr: 'Ürün ayarları (set, diferansiyel, fanlar, kanal basınçları)', en: 'Product settings (set point, differential, fans, duct pressures)' }],
   ['plc', { tr: 'PLC: IO listesi ve alarm kontrolleri', en: 'PLC: IO list and alarm checks' }],
+  ['alarms', { tr: 'Alarm denemeleri', en: 'Alarm tests' }],
   ['multi', { tr: 'Çoklu ölçüm: kapasite kaybı', en: 'Multi measurement: capacity loss' }],
   ['czval', { tr: 'CoolZone ile test kıyaslama tablosu', en: 'CoolZone vs test comparison table' }],
   ['dsgval', { tr: 'Tasarım şartı ile test kıyaslama tablosu', en: 'Design point vs test comparison table' }],
@@ -5914,7 +6255,7 @@ function repPlc() {
   let h = `<section><h2>${_('PLC · IO Listesi ve Alarm Kontrolleri', 'PLC · IO List and Alarm Checks')}</h2><div class="meta">${_('IO', 'IO')}: ${P.io.length} · ${_('test edilen', 'tested')} ${P.io.filter(x => x.ok).length} · ${_('alarm', 'alarms')}: ${P.alarms.length} · ${_('kontrol edilen', 'checked')} ${P.alarms.filter(x => x.ok).length}</div>`;
   if (P.io.length) h += `<table class="t small"><thead><tr><th>#</th><th>${_('Adres / etiket', 'Address / tag')}</th><th>${_('Açıklama', 'Description')}</th><th>${_('Tip', 'Type')}</th><th>${_('Test', 'Test')}</th><th>${_('Not', 'Note')}</th></tr></thead><tbody>${P.io.map((r, k) => `<tr><td>${k + 1}</td><td>${esc(r.tag)}</td><td>${esc(r.desc)}</td><td>${esc(r.type)}</td><td class="${r.ok ? 'ok' : 'rej'}">${r.ok ? '✓' : '—'}</td><td>${esc(r.note)}</td></tr>`).join('')}</tbody></table>`;
   else h += `<p class="warn">${_('IO listesi girilmedi.', 'IO list not entered.')}</p>`;
-  h += `<table class="t"><thead><tr><th>${_('Alarm', 'Alarm')}</th><th>${_('Kontrol', 'Check')}</th><th>${_('Not', 'Note')}</th></tr></thead><tbody>${P.alarms.map(a => `<tr><td>${esc(plcAlarmName(a))}</td><td class="${a.ok ? 'ok' : 'rej'}">${a.ok ? _('✓ kontrol edildi', '✓ checked') : _('kontrol edilmedi', 'not checked')}</td><td>${esc(a.note)}</td></tr>`).join('')}</tbody></table></section>`;
+  if (!almList().length) h += `<table class="t"><thead><tr><th>${_('Alarm', 'Alarm')}</th><th>${_('Kontrol', 'Check')}</th><th>${_('Not', 'Note')}</th></tr></thead><tbody>${P.alarms.map(a => `<tr><td>${esc(plcAlarmName(a))}</td><td class="${a.ok ? 'ok' : 'rej'}">${a.ok ? _('✓ kontrol edildi', '✓ checked') : _('kontrol edilmedi', 'not checked')}</td><td>${esc(a.note)}</td></tr>`).join('')}</tbody></table></section>`;
   return h;
 }
 /** rapor öncesi eksik bilgi kontrolü */
@@ -5941,7 +6282,6 @@ function reportIssues() {
   if (P.plc) {
     if (!T.plc.io.length) add(_('PLC’li ürün: IO listesi girilmedi', 'PLC unit: IO list not entered'), 'bad');
     else { const n = T.plc.io.filter(x => !x.ok).length; if (n) add(_('IO listesinde test edilmemiş satır: ', 'IO rows not tested: ') + n); }
-    const na = T.plc.alarms.filter(x => !x.ok).length; if (na) add(_('Kontrol edilmemiş PLC alarmı: ', 'PLC alarms not checked: ') + na);
   }
   for (const f of T.fans) if (f.ec && !isNum(f.set)) add((f.k === 'evap' ? _('Evaporatör', 'Evaporator') : _('Kondenser', 'Condenser')) + _(' EC fanı: ayarlanan rpm girilmedi', ' EC fan: set rpm not entered'));
   for (const x of setDiffIssues()) add(x, 'bad');
@@ -6156,6 +6496,7 @@ async function _buildReport({ type, sec, hide, ro, id, part }) {
       if (T.bpMan.length) b += `<table class="t"><thead><tr><th>${_('Saat', 'Time')}</th><th>${_('Sistem', 'System')}</th><th>${_('Yer / not', 'Location / note')}</th><th class="n">${_('Değer', 'Value')}</th></tr></thead><tbody>${T.bpMan.map(x => `<tr><td>${dt(x.t)}</td><td>${esc(T.systems[x.sys - 1]?.name || '')}</td><td>${esc(x.note)}</td><td class="n"><b>${esc(fu(x.v, 'bp'))}</b></td></tr>`).join('')}</tbody></table>`;
     }
   }
+  if (on('alarms') && almList().length) b += repAlarms();
   if (on('checklist')) {
     const lists = checklistsFor(T.info), c = chkCounts();
     b += `<section class="sys"><h2>${_('Kontrol Listesi', 'Checklist')}</h2><div class="meta">${_('Kontrolü yapan', 'Controller')}: <b>${esc(T.check.controller || T.info.personnel)}</b> · ${_('Tarih', 'Date')}: ${esc(T.check.date ? T.check.date.split('-').reverse().join('.') : '')} · ${_('Kabul', 'OK')} ${c.ok} · ${_('Ret', 'Reject')} ${c.rej} · ${_('Uygulanamaz', 'N/A')} ${c.na} · ${_('Boş', 'Blank')} ${c.empty}</div>`;
@@ -6789,7 +7130,7 @@ function onTick(calcs) {
   await loadHist();
   for (const s in cfg.probes) knownSerials.add(s);
   lastCalcs = calcAll();
-  curTab = (T.info.serial || T.info.project) ? 'monitor' : 'info';
+  curTab = rec.on ? 'monitor' : 'home';
   if (!PHONE && !T.info.personnel && ME() && ME().role !== 'guest') { T.info.personnel = ME().name; touch(); }
   renderAll(); setConn(false);
   if (!PHONE) hubPublishAll();
