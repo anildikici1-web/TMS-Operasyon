@@ -3850,6 +3850,20 @@ function alarmPrevBar() { const el = $('tab-alarm'); if (!el || testLocked() || 
   const bar = document.createElement('div'); bar.className = 'pvbar'; bar.innerHTML = `<span>💡 ${esc(testName(src))}: <b>${almList(src).length}</b> ${_('alarm girilmiş (aynı cihaz). Listeyi ve deneme sonuçlarını getirebilirsiniz.', 'alarms entered (same unit). You can copy the list and test results.')}</span><button type="button" class="small" data-apv0="0">${_('Yalnız listeyi getir', 'List only')}</button><button type="button" class="primary small" data-apv0="1">${_('Sonuçlarıyla getir', 'With results')}</button>`;
   $$('[data-apv0]', bar).forEach(b => b.onclick = () => { const w = b.dataset.apv0 === '1'; T.alarms = almList(src).map(a => ({ tr: a.tr, en: a.en, reset: a.reset, dOn: a.dOn, dS: a.dS, res: w ? a.res || '' : '', note: w ? a.note || '' : '', by: w ? a.by : undefined, at: w ? a.at : undefined, from: w ? src.id : undefined })); touch(); RENDER.alarm(); renderTabs(); toast(_('Alarm listesi diğer testten getirildi.', 'Alarm list copied.'), 'ok'); });
   el.insertBefore(bar, el.firstChild); }
+/* aynı projenin (farklı seri no) en son alarm listesi; yoksa aynı cihaz adı */
+async function almProjSrc() {
+  const pr = String((T.info && T.info.project) || '').trim(), dn = String((T.info && T.info.deviceName) || '').trim(); if (!pr && !dn) return null;
+  let L = []; try { L = await DB.all('tests'); } catch (e) { return null; }
+  return L.filter(t => t && t.id !== T.id && t.info && !t.cancel && almList(t).length && (pr ? String(t.info.project || '').trim() === pr : String(t.info.deviceName || '').trim() === dn)).sort((a, b) => (b.updated || 0) - (a.updated || 0))[0] || null; }
+/* alarm adımı ilk açıldığında liste boşsa aynı projedeki diğer seri nodan liste kendiliğinden gelir (sonuçlar gelmez); bir kez yapılır, kullanıcı silerse tekrar doldurulmaz */
+let almAutoBusy = false;
+async function almAutoProj() {
+  if (almAutoBusy) return; almAutoBusy = true;
+  try { const id = T.id, src = await almProjSrc(); if (!src || T.id !== id || almList().length || T.almAuto) return;
+    T.alarms = almList(src).map(a => ({ tr: a.tr, en: a.en, reset: a.reset, dOn: a.dOn, dS: a.dS, res: '', note: '' })); T.almAuto = src.id; touch();
+    if (curTab === 'alarm') { RENDER.alarm(); renderTabs(); }
+    toast(T.alarms.length + _(' alarm aynı projeden geldi (', ' alarms copied from the same project (') + (src.info.serial || '') + _('). Her alarmı bu cihazda deneyip işaretleyin.', '). Test and mark each alarm on this unit.'), 'ok');
+  } finally { almAutoBusy = false; } }
 /* ---------------- 6 · Alarmlar ve kontrol listesi ---------------- */
 function almRow(a, k, ro) {
   const L0 = almLib(a.tr), dis = ro ? 'disabled' : '';
@@ -3882,12 +3896,13 @@ RENDER.alarm = () => {
   if (cs) { $('alChkHost').appendChild(cs); cs.hidden = false; RENDER.check(); }
   if (ro) return;
   alarmPrevBar();
+  if (!A.length && !T.almAuto && !SIBT.some(t => almList(t).length)) almAutoProj();
   const re = () => { touch(); RENDER.alarm(); renderTabs(); };
   $('alNew').onclick = () => { A.push(almNew(null)); touch(); RENDER.alarm(); const i = $$('#tab-alarm input[data-f="tr"]').pop(); if (i) i.focus(); };
   $('alCommon').onclick = () => { const have = new Set(A.map(a => almNorm(a.tr))); let n = 0; for (const k of ALARM_COMMON) { const L0 = ALARM_LIB.find(a => a.k === k); if (L0 && !have.has(almNorm(L0.tr))) { A.push(almNew(L0)); n++; } } toast(n ? n + _(' alarm eklendi. Üründe olmayanları silin.', ' alarms added. Delete those the unit does not have.') : _('Hepsi zaten listede.', 'All already listed.')); re(); };
   $('alCopy').onclick = async () => {
     const pr = String(T.info.project || ''), dn = String(T.info.deviceName || ''); if (!pr && !dn) { toast(_('Önce proje no / cihaz adı girin.', 'Enter project / device first.'), 'warn'); return; }
-    const src = (await DB.all('tests')).filter(t => t && t.id !== T.id && t.info && almList(t).length && (pr ? String(t.info.project || '') === pr : String(t.info.deviceName || '') === dn)).sort((a, b) => (b.updated || 0) - (a.updated || 0))[0];
+    const src = await almProjSrc();
     if (!src) { toast(_('Bu projede alarm listesi girilmiş başka test yok.', 'No other test of this project has an alarm list.'), 'warn'); return; }
     const have = new Set(A.map(a => almNorm(a.tr))); let n = 0;
     for (const a of almList(src)) if (!have.has(almNorm(a.tr))) { A.push({ tr: a.tr, en: a.en, reset: a.reset, dOn: a.dOn, dS: a.dS, res: '', note: '' }); n++; }
