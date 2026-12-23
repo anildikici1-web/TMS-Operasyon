@@ -8,10 +8,10 @@
 /* VOICE work: an HR tool colleagues use daily, calm and exact
    IDEA TMS Kişilik Envanteri: A4 report pages with a TMS navy side band, own four-dimension graphs (K E İ T), a character wheel
    PICTURE the team map on the overview; the paged report with three profile graphs
-   COLOUR white ground, ink #15171a, TMS palette: navy #0b5394, orange #d9731b, teal #1e8c7e, plum #6b4c9a
+   COLOUR white ground, ink #15171a, dimension colours: D red, I yellow, S green, C blue
    TYPE Inter Tight display + Inter text
    LAYOUT top bar with tabs; tools in panels; report as centred A4 sheets; phone stacks */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--ink:light-dark(#15171a,#eceef1);--mute:light-dark(#5d636b,#9aa1aa);--line:light-dark(#e3e6ea,#2a2e34);--panel:light-dark(#f5f6f8,#1a1d22);--D:#0b5394;--I:#d9731b;--S:#1e8c7e;--C:#6b4c9a;--acc:light-dark(#15171a,#eceef1)}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121417);--ink:light-dark(#15171a,#eceef1);--mute:light-dark(#5d636b,#9aa1aa);--line:light-dark(#e3e6ea,#2a2e34);--panel:light-dark(#f5f6f8,#1a1d22);--D:#d7263d;--I:#e9a800;--S:#2e9e5b;--C:#2f6fd0;--acc:light-dark(#15171a,#eceef1)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
@@ -367,7 +367,7 @@ details.dept>summary{cursor:pointer;list-style:none;padding:10px 0;border-bottom
 .cover .rad{position:absolute;right:-18%;top:-6%;width:78%;opacity:.16;pointer-events:none}
 .cover h1{font:800 clamp(34px,6vw,58px)/1.05 Inter,sans-serif;color:#0f2540;position:relative;letter-spacing:-.02em}
 .cover .sub{font:400 18px Inter,sans-serif;position:relative;color:#5b6474;margin-top:10px}
-.cover .nm{font:700 28px/1.2 Inter,sans-serif;margin-top:110px;position:relative;border-top:3px solid #d9731b;padding-top:14px;max-width:420px}
+.cover .nm{font:700 28px/1.2 Inter,sans-serif;margin-top:110px;position:relative;border-top:4px solid;border-image:linear-gradient(90deg,#d7263d 0 25%,#e9a800 25% 50%,#2e9e5b 50% 75%,#2f6fd0 75%) 1;padding-top:14px;max-width:420px}
 .cover .dt{font:400 17px Inter,sans-serif;position:relative;color:#5b6474}
 .cover .lg{position:absolute;right:46px;top:40px;font:800 28px Inter,sans-serif;letter-spacing:.04em;color:#0f2540}
 .strip{display:grid;grid-template-columns:minmax(0,1fr) 220px minmax(0,1fr);background:#f1f2f4;border-radius:4px;margin-top:30px;align-items:stretch}
@@ -1746,7 +1746,7 @@ const L=['D','I','S','C'];
 const NAME={D:'Kararlı',I:'Etkileyici',S:'İstikrarlı',C:'Titiz'};
 /* ekranda ve raporda gösterilen harfler (iç kodlar D/I/S/C kalır): K Kararlı · E Etkileyici · İ İstikrarlı · T Titiz */
 const LT={D:'K',I:'E',S:'İ',C:'T'},lt=k=>[...String(k)].map(x=>LT[x]||x).join('');
-const COL={D:'#0b5394',I:'#d9731b',S:'#1e8c7e',C:'#6b4c9a'};
+const COL={D:'#d7263d',I:'#e9a800',S:'#2e9e5b',C:'#2f6fd0'};
 const ITEMS=[
 [['C','Titiz ve dikkatliyim'],['I','Konuşkan ve sıcakkanlıyım'],['D','Kararlı ve iddialıyım'],['S','Sabırlı ve sakinim']],
 [['I','İnsanları motive ederim'],['S','Ekibe destek olurum'],['C','Kurallara uyarım'],['D','Sonuca odaklanırım']],
@@ -1884,12 +1884,12 @@ function mbti(v){
 }
 
 /* ---------- grafikler (SVG) ---------- */
-const GC={D:'#0b5394',I:'#d9731b',S:'#1e8c7e',C:'#6b4c9a'};
+const GC={D:'#d7261d',I:'#f2c81b',S:'#2e9e3f',C:'#2d3e8f'};
 let gid=0;
 function colG(v,side,ideal){
   const W=250,H=320,l=34,r=22,t=10,h=262,cw=(W-l-r)/4,y=x=>t+(100-x)/100*h,cx=i=>l+cw*i+cw/2,id='g'+(++gid);
   let g='<svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="'+esc(side)+' grafiği" style="display:block;font-family:Inter,sans-serif"><defs><clipPath id="'+id+'"><rect x="'+l+'" y="'+t+'" width="'+(W-l-r)+'" height="'+h+'" rx="9"/></clipPath><filter id="'+id+'s" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="1" stdDeviation="1.4" flood-opacity=".25"/></filter></defs><g clip-path="url(#'+id+')">';
-  const z=[[100,95,'#24434f'],[95,85,'#6f97a1'],[85,15,'#dbe8eb'],[15,5,'#6f97a1'],[5,0,'#24434f']];
+  const z=[[100,95,'#2a4a92'],[95,85,'#5b88cc'],[85,15,'#b7cdef'],[15,5,'#5b88cc'],[5,0,'#2a4a92']];
   for(const [a,b,c] of z)g+='<rect x="'+l+'" y="'+y(a)+'" width="'+(W-l-r)+'" height="'+(y(b)-y(a))+'" fill="'+c+'"/>';
   for(let i=1;i<4;i++)g+='<line x1="'+(l+cw*i)+'" x2="'+(l+cw*i)+'" y1="'+t+'" y2="'+(t+h)+'" stroke="#fff" stroke-width="2"/>';
   g+='</g>';
@@ -1905,7 +1905,7 @@ function chgG(n,a){
   const T=[[90,0],[70,.14],[30,.35],[0,.5],[-30,.65],[-70,.86],[-90,1]];
   const y=v=>{v=Math.max(-90,Math.min(90,v));for(let i=0;i<T.length-1;i++){const [a,pa]=T[i],[b,pb]=T[i+1];if(v<=a&&v>=b)return t+h*(pa+(a-v)/(a-b)*(pb-pa))}return t+h/2};
   let g='<svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="Değişim grafiği" style="display:block;font-family:Inter,sans-serif"><defs><clipPath id="'+id+'"><rect x="'+l+'" y="'+t+'" width="'+(W-l-r)+'" height="'+h+'" rx="9"/></clipPath></defs><g clip-path="url(#'+id+')">';
-  for(const [a,b,c] of [[90,80,'#24434f'],[80,70,'#6f97a1'],[70,-70,'#dbe8eb'],[-70,-80,'#6f97a1'],[-80,-90,'#24434f']])g+='<rect x="'+l+'" y="'+y(a)+'" width="'+(W-l-r)+'" height="'+(y(b)-y(a))+'" fill="'+c+'"/>';
+  for(const [a,b,c] of [[90,80,'#2a4a92'],[80,70,'#5b88cc'],[70,-70,'#b7cdef'],[-70,-80,'#5b88cc'],[-80,-90,'#2a4a92']])g+='<rect x="'+l+'" y="'+y(a)+'" width="'+(W-l-r)+'" height="'+(y(b)-y(a))+'" fill="'+c+'"/>';
   for(let i=1;i<4;i++)g+='<line x1="'+(l+cw*i)+'" x2="'+(l+cw*i)+'" y1="'+t+'" y2="'+(t+h)+'" stroke="#fff" stroke-width="2"/>';
   g+='</g>';
   for(const [k] of T)g+='<text x="'+(l-8)+'" y="'+(y(k)+4)+'" text-anchor="end" font-size="11" font-weight="500" fill="#0f1b3d">'+(k>0?'+':'')+k+'</text>';
@@ -1916,14 +1916,14 @@ function chgG(n,a){
   return g+'</svg>';
 }
 const WSEG=[
-{k:'CD',lb:'CD',n:'Uygulayıcı',a:90,c:'#3b4f96',t:['İşleri uygulanabilir ve pratik yollarla tamamlar','Sistemi bozmadan, planlı ilerler','Projeleri istikrarla sonuca götürür','Teoriden çok sonuca ve uygulamaya odaklanır']},
-{k:'D',lb:'D',n:'Yönetici',a:45,c:'#0b5394',t:['Hedef koyar ve ekibi sonuca yöneltir','Hızlı ve net kararlar alır','Sorumluluk ve kontrolü üstlenir','Zor durumlarda öne çıkar']},
-{k:'DI',lb:'DI',n:'Girişimci',a:0,c:'#8a6a3a',t:['Yeni fırsatları hızla görür','İnsanları bir hedef etrafında toplar','Risk almaktan çekinmez','Değişimi başlatan taraftır']},
-{k:'I',lb:'I',n:'İlham Veren',a:-45,c:'#d9731b',t:['Coşkusuyla çevresini harekete geçirir','Kolay ilişki kurar, iyi bağ oluşturur','Fikirlerini etkileyici biçimde anlatır','Takım ruhunu canlı tutar']},
-{k:'IS',lb:'IS',n:'Diplomat',a:-90,c:'#7c8a4a',t:['Ortamı yumuşatır, uzlaşma arar','İnsanları dinler ve destekler','İlişkileri uzun soluklu sürdürür','Ekip içinde köprü görevi görür']},
-{k:'S',lb:'S',n:'Destekleyici',a:-135,c:'#1e8c7e',t:['Sabırlı, tutarlı ve güvenilirdir','Ekibine sadıktır, yardım eder','Rutin işleri aksatmadan sürdürür','Huzurlu bir çalışma ortamı sağlar']},
-{k:'SC',lb:'CS',n:'Uzman',a:180,c:'#456c8c',t:['Sistemi çok iyi bilir ve uygular','Dikkatli ve özenli çalışır','Bir alanda derinleşip uzmanlaşır','Standartları korur, hatayı önler']},
-{k:'C',lb:'C',n:'Analist',a:135,c:'#6b4c9a',t:['Veriye ve kanıta dayanarak düşünür','Detayları kaçırmaz','Riskleri önceden analiz eder','Kalite ve doğruluk standardını korur']}];
+{k:'CD',lb:'CD',n:'Uygulayıcı',a:90,c:'#a2236b',t:['İşleri uygulanabilir ve pratik yollarla tamamlar','Sistemi bozmadan, planlı ilerler','Projeleri istikrarla sonuca götürür','Teoriden çok sonuca ve uygulamaya odaklanır']},
+{k:'D',lb:'D',n:'Yönetici',a:45,c:'#e0321c',t:['Hedef koyar ve ekibi sonuca yöneltir','Hızlı ve net kararlar alır','Sorumluluk ve kontrolü üstlenir','Zor durumlarda öne çıkar']},
+{k:'DI',lb:'DI',n:'Girişimci',a:0,c:'#f08a1c',t:['Yeni fırsatları hızla görür','İnsanları bir hedef etrafında toplar','Risk almaktan çekinmez','Değişimi başlatan taraftır']},
+{k:'I',lb:'I',n:'İlham Veren',a:-45,c:'#f2c21b',t:['Coşkusuyla çevresini harekete geçirir','Kolay ilişki kurar, iyi bağ oluşturur','Fikirlerini etkileyici biçimde anlatır','Takım ruhunu canlı tutar']},
+{k:'IS',lb:'IS',n:'Diplomat',a:-90,c:'#a9c82a',t:['Ortamı yumuşatır, uzlaşma arar','İnsanları dinler ve destekler','İlişkileri uzun soluklu sürdürür','Ekip içinde köprü görevi görür']},
+{k:'S',lb:'S',n:'Destekleyici',a:-135,c:'#4aae3c',t:['Sabırlı, tutarlı ve güvenilirdir','Ekibine sadıktır, yardım eder','Rutin işleri aksatmadan sürdürür','Huzurlu bir çalışma ortamı sağlar']},
+{k:'SC',lb:'CS',n:'Uzman',a:180,c:'#2b9a8a',t:['Sistemi çok iyi bilir ve uygular','Dikkatli ve özenli çalışır','Bir alanda derinleşip uzmanlaşır','Standartları korur, hatayı önler']},
+{k:'C',lb:'C',n:'Analist',a:135,c:'#4b3aa6',t:['Veriye ve kanıta dayanarak düşünür','Detayları kaçırmaz','Riskleri önceden analiz eder','Kalite ve doğruluk standardını korur']}];
 const ANG={D:45,I:-45,S:-135,C:135};
 function wseg(v){let x=0,y=0;for(const k of L){const r=ANG[k]*Math.PI/180;x+=(v[k]-50)*Math.cos(r);y+=(v[k]-50)*Math.sin(r)}
   const a=Math.atan2(y,x)*180/Math.PI;let best=WSEG[0],bd=999;for(const s of WSEG){let d=Math.abs(a-s.a);if(d>180)d=360-d;if(d<bd){bd=d;best=s}}return best}
@@ -2194,7 +2194,7 @@ function renderEs(){
 }
 
 /* ---------- rapor ---------- */
-const DARK={D:'#062f57',I:'#8a4710',S:'#0f5249',C:'#3d2a5a'};
+const DARK={D:'#8f150f',I:'#a88600',S:'#1c6a29',C:'#1c2a66'};
 const CHAR={D:'güçlü ve kararlı bir duruşa sahiptir; kendine güvenir ve hedeflerinin peşinden ısrarla gider. Hızlı tepki verir, rekabetten ve zor görevlerden enerji alır.',I:'insanlarla kolayca bağ kuran, enerjik ve iyimser bir yapıya sahiptir. Fikirlerini coşkuyla anlatır, çevresini etkilemekten ve takdir görmekten hoşlanır.',S:'sakin, sabırlı ve güvenilir bir yapıya sahiptir. İstikrarlı ortamlarda en iyi performansını gösterir; ekibine sadıktır ve çevresine destek olmayı önemser.',C:'kendi doğruları ve standartları olan, titiz ve sistematik bir yapıya sahiptir. İşin doğru ve olması gerektiği gibi yapılmasına önem verir; kararlarını veriye ve mantığa dayandırır.'};
 const CHAR2={D:'Bunun yanında güçlü ve kararlı bir yönü vardır; hedef koymayı, sorumluluk almayı ve sonucu görmeyi sever.',I:'Bunun yanında sosyal bir yönü vardır; insanlarla iletişim kurmaktan, fikirlerini paylaşmaktan ve olumlu bir ortamdan beslenir.',S:'Bunun yanında sakin ve destekleyici bir yönü vardır; uyumu korumaya, sözünü tutmaya ve istikrarlı çalışmaya önem verir.',C:'Bunun yanında titiz ve analitik bir yönü vardır; kurallara, kaliteye ve doğruluğa önem verir.'};
 const CHARB={D:'Başarı ve ilerleme onun için vazgeçilmezdir; zorluklar karşısında geri çekilmez, gerekirse risk alır. Yavaşlığa ve kararsızlığa tahammülü azdır.',I:'Ortamın havasını kolayca değiştirir, yeni fikirlerle ve olasılıklarla heyecanlanır. Rutin ve yalnız çalışmak onu çabuk yorar.',S:'Değişimlere temkinli yaklaşır, yeni bir duruma alışmak için zamana ihtiyaç duyar. Söz verdiğinde tutar, uzun soluklu işlerde istikrarını korur.',C:'Belirsizlikten hoşlanmaz; karar vermeden önce bilgi toplar ve riskleri tartar. Hata yapmamaya özen gösterir, kendisinden ve çevresinden yüksek standart bekler.'};
