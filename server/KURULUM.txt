@@ -68,6 +68,11 @@ GÜVENLİK (sürüm 3)
      proxy_set_header X-Forwarded-Proto $scheme;
      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
      client_max_body_size 100m;
+- (sürüm 4) İnternetten vekilsiz, düz HTTP ile gelen istek (ör. http://alan-adi:8080) HTTPS adresine yönlendirilir, giriş
+  denemesi reddedilir: şifre ve oturum çerezi açık metin taşınmaz. Vekil (nginx / Cloudflare tüneli) başlıklarına yalnız
+  yerel ağdan ya da --vekil ile verilen IP'lerden gelince güvenilir. Vekil başka ağdaysa:  --vekil 203.0.113.10
+  Eski davranış (önerilmez): --duz-http acik. Her yanıtta X-Frame-Options, Referrer-Policy, nosniff; HTTPS'te HSTS.
+  Yine de modem / güvenlik duvarında 8080'in dışarıya yönlendirmesini KAPATIN; dışarıdan yalnız 443 açık olsun.
 - Program dosyası sıkıştırılarak gönderilir ve tarayıcıda saklanır; değişmedikçe yeniden indirilmez
   (13 MB yerine ~4,7 MB, sonraki açılışlarda neredeyse hiç).
 

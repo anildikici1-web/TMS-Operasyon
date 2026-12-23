@@ -26,8 +26,11 @@ ap.add_argument('--data', default=os.path.join(HERE, 'veri'))
 ap.add_argument('--html', default=os.path.join(HERE, 'TMS_Kalite_Merkezi.html'))
 ap.add_argument('--s5', default='', help='5S klasörü (programdaki Ayarlar › 5S yolundan önce gelmez, yedek)')
 ap.add_argument('--yedek2', default=os.environ.get('TMS_YEDEK2', ''), help='günlük yedeğin ayrıca kopyalanacağı ikinci klasör (başka disk / ağ paylaşımı)')
+ap.add_argument('--duz-http', default='kapali', choices=['kapali', 'acik'], help='internetten (vekil olmadan) düz HTTP ile gelen istek: kapali = HTTPS adresine yönlendirilir / reddedilir (önerilen), acik = eski davranış')
+ap.add_argument('--vekil', default='', help='güvenilen vekil (nginx / Cloudflare tüneli) IP adresleri, virgülle; yerel ağ ve aynı makine zaten güvenilir')
 ap.add_argument('--misafir', default='kapali', choices=['yerel', 'kapali'], help='izleyici (misafir) girişi: yalnız yerel ağdan doğrudan bağlantıda (yerel) ya da hiç (kapali)')
 A = ap.parse_args()
+VEKIL0 = {x.strip() for x in (A.vekil or "").split(",") if x.strip()}
 os.makedirs(A.data, exist_ok=True)
 DBF = os.path.join(A.data, 'tms_test.db')
 STORE_RE = re.compile(r'^[A-Za-z0-9_.:-]{1,48}$')
@@ -144,6 +147,7 @@ def scrub_json(store, k, vjson):
 FAILS = {}                                         # (ip, kullanıcı) → [zamanlar]: giriş deneme sınırı
 def too_many(key):
     now = time.time(); L = [t for t in FAILS.get(key, []) if now - t < 600]; FAILS[key] = L; return len(L) >= 8
+VEKIL = VEKIL0   # --vekil
 def private_ip(ip):
     try: return ipaddress.ip_address(ip).is_private or ipaddress.ip_address(ip).is_loopback
     except ValueError: return False
@@ -279,7 +283,7 @@ def plan_real(path):
     return path
 
 class H(BaseHTTPRequestHandler):
-    server_version = 'TMS-KM/3.0'
+    server_version = 'TMS-KM'; sys_version = ''   # sürüm bilgisi dışarı verilmez
     def log_message(self, fmt, *a): pass
     def send(self, code, body=b'', ctype='application/json; charset=utf-8', cache=False, headers=None):
         if isinstance(body, str): body = body.encode('utf-8')
@@ -289,13 +293,27 @@ class H(BaseHTTPRequestHandler):
         self.send_header('Content-Type', ctype); self.send_header('Content-Length', str(len(body)))
         if gz: self.send_header('Content-Encoding', 'gzip'); self.send_header('Vary', 'Accept-Encoding')
         self.send_header('Cache-Control', 'private, max-age=31536000, immutable' if cache else 'no-store')
-        self.send_header('X-Content-Type-Options', 'nosniff')
         for k, v in (headers or {}).items(): self.send_header(k, v)
         self.end_headers(); self.wfile.write(body)
     # ---- oturum ----
     def ip(self): return self.client_address[0]
-    def is_https(self): return (self.headers.get('X-Forwarded-Proto') or '').lower() == 'https'
-    def proxied(self): return bool(self.headers.get('X-Forwarded-For') or self.headers.get('X-Real-IP') or self.headers.get('Forwarded') or self.headers.get('CF-Connecting-IP'))
+    # vekil (nginx / Cloudflare) başlıklarına yalnız istek yerel ağdan / aynı makineden geliyorsa güvenilir; internetten gelen sahte X-Forwarded-* yok sayılır
+    def trusted(self): return private_ip(self.ip()) or self.ip() in VEKIL
+    def is_https(self): return self.trusted() and (self.headers.get('X-Forwarded-Proto') or '').lower() == 'https'
+    def proxied(self): return self.trusted() and bool(self.headers.get('X-Forwarded-For') or self.headers.get('X-Real-IP') or self.headers.get('Forwarded') or self.headers.get('CF-Connecting-IP'))
+    def end_headers(self):
+        # güvenlik başlıkları her yanıtta (nginx'te unutulsa da)
+        self.send_header('X-Content-Type-Options', 'nosniff'); self.send_header('X-Frame-Options', 'SAMEORIGIN'); self.send_header('Referrer-Policy', 'same-origin')
+        if self.is_https(): self.send_header('Strict-Transport-Security', 'max-age=31536000')
+        super().end_headers()
+    def insecure(self):
+        """internetten doğrudan (vekilsiz, şifresiz) gelen istek: şifre ve oturum çerezi açık metin taşınır → HTTPS adresine yönlendir / reddet"""
+        if A.duz_http == 'acik' or self.trusted(): return False
+        host = (self.headers.get('Host') or '').split(':')[0]
+        if self.command in ('GET', 'HEAD') and host and not re.match(r'^[0-9.]+$', host):
+            self.send_response(301); self.send_header('Location', 'https://' + host + self.path); self.send_header('Content-Length', '0'); self.end_headers()
+        else: self.send(403, json.dumps({'err': 'Bu adrese yalnız HTTPS ile bağlanılır: https://' + (host or 'kalite.tmsgrup.net')}, ensure_ascii=False))
+        return True
     def guest_ok(self): return A.misafir == 'yerel' and not self.proxied() and private_ip(self.ip())
     def token(self):
         for part in (self.headers.get('Cookie') or '').split(';'):
@@ -602,6 +620,7 @@ class H(BaseHTTPRequestHandler):
     def okstore(self, p): return len(p) >= 3 and p[:2] == ['api', 'kv'] and STORE_RE.match(p[2]) and p[2] not in ('srvcfg', 'mkdoc')   # mkdoc: yalnız /api/mkdoc uçlarından (yetkili)   # srvcfg: yalnız sunucu ayarı, genel depodan okunmaz/yazılmaz
 
     def do_GET(self):
+        if self.insecure(): return
         u, p, q = self.route()
         if len(p) == 2 and p[0] == 'lib' and p[1] in ('heic2any.min.js',):   # iPhone/Android HEIC fotoğrafını JPEG'e çeviren kütüphane (internet gerektirmez)
             try: data = open(os.path.join(HERE, 'lib', p[1]), 'rb').read()
@@ -803,6 +822,7 @@ self.addEventListener('notificationclick',e=>{e.notification.close();const u=(e.
         self.send(404, 'null')
 
     def do_POST(self):
+        if self.insecure(): return
         u, p, q = self.route()
         if p == ['api', 'login']: return self.login()
         if p and p[0] == 'aday' and len(p) == 2: return self.aday(p, post=True)
@@ -927,6 +947,7 @@ self.addEventListener('notificationclick',e=>{e.notification.close();const u=(e.
         self.send(404, 'null')
 
     def do_PUT(self):
+        if self.insecure(): return
         u, p, q = self.route()
         if len(p) == 4 and self.okstore(p):
             if self.gate(write=True, admin=(p[2] == 'hub' and p[3] == 'users')): return
@@ -946,6 +967,7 @@ self.addEventListener('notificationclick',e=>{e.notification.close();const u=(e.
         self.send(404, 'null')
 
     def do_DELETE(self):
+        if self.insecure(): return
         u, p, q = self.route()
         if p == ['api', 'err']:
             if self.gate(admin=True): return
@@ -984,6 +1006,7 @@ if __name__ == '__main__':
     print('  Veri  :', DBF)
     print('  Sayfa :', A.html)
     print('  Yedek (son 1 gün):', os.path.join(A.data, 'yedek') + ('  +  ' + A.yedek2 if A.yedek2 else '   (ikinci yedek yeri yok: --yedek2 ile verin)'))
+    print('  Güvenlik: internetten düz HTTP %s · güvenilen vekil: yerel ağ%s' % ('HTTPS adresine yönlendirilir' if A.duz_http == 'kapali' else 'AÇIK (önerilmez)', (' + ' + ', '.join(sorted(VEKIL))) if VEKIL else ''))
     print('  Giriş : sunucuda (oturum çerezi, %d gün) · izleyici girişi: %s' % (SESS_DAYS, 'yalnız yerel ağdan' if A.misafir == 'yerel' else 'kapalı'))
     print('Kapatmak için bu pencereyi kapatın veya Ctrl+C.')
     try: srv.serve_forever()
