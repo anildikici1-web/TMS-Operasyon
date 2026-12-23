@@ -796,6 +796,7 @@ const AG_EDGES = [
   { a: 'foto', b: 'plan', w: 'Paketleme fotoğrafı → Paketleme proses tamam → Tamamlananlar', h: 'tmSet(pak); paketleme formları da onaylıysa PAK işaretlenir', s: 'ag11', n: 'Paketleme belgelenmeden cihaz tamamlanmış sayılmasın' },
 ];
 const AG_REV = [
+  ['ag127','23.12.2026','Organizasyon şeması: kaydırma, yakınlaştırma, tam ekran','Ayarlar › Organizasyon ve yetkiler: personeli ya da kartı sürüklerken ekranın alt / üst kenarına gelince şema ve sayfa kendiliğinden kayar (eskiden şemanın alt kenarı ekran dışında kaldığı için aşağı kaymıyordu). Şemanın üstünde görünüm çubuğu: − / ＋ yakınlaştırma (Ctrl + fare tekerleği de), "Şemayı sığdır" (bütün şema ekrana sığar), 100%, "Tam ekran" (Esc ile çıkılır). Yakınlaştırma bu bilgisayarda hatırlanır.','Videoda personeli alıp aşağı kaydıramıyorum; şemanın tamamını görmem lazım',['ayar']],
   ['ag126','23.12.2026','Basınç set: kaydedilen cihaz Açık cihazlar listesinden çıkar','Açık cihazlar sekmesi artık varsayılan olarak yalnız maks. / min. dış ortamı girilmemiş cihazları gösterir; ikisi de girilip kaydedilen cihaz listeden çıkar, Kayıtlı değerler sekmesinde görünür (filtreden "Girilmiş" / "Hepsi" seçilebilir). Boş maks. kutusunda varsayılan sıcaklık (65, 47…) yazmıyor, "maks" yazıyor: o sayılar Canias değeri değil, tablodaki varsayılandı.','Kaydedince gitsin buradan',['pset']],
   ['ag125','23.12.2026','Basınç set değerleri: arama, filtre, Kaydet, kayıtlı değerler','Kalite Kontrol › Basınç set değerleri › Açık cihazlar: arama kutusu (proje, model, seri no, akışkan), filtre (hepsi / girilmemiş / girilmiş), her satırda Kaydet düğmesi ve üstte "Değişiklikleri kaydet (n)"; değer yazınca satır mavi işaretlenir, Kaydet\'e ya da Enter\'a basınca kaydedilir (eskiden kutudan çıkınca sessizce kaydediliyordu). "Giren" sütunu: kim, ne zaman. Yeni "Kayıtlı değerler" sekmesi: girilmiş bütün maks. / min. dış ortam değerleri, kapanmış cihazlar dahil, açık / kapanmış filtresi ve aramayla; buradan değiştirilip kaydedilebilir, kutu boşaltılıp kaydedilirse değer silinir.','Bu alanda filtre, arama, Kaydet yok; kapalı cihazlarda hangi cihaza ne sıcaklık girdiğimi göreyim',['pset']],
   ['ag124','23.12.2026','TMS Kişilik Envanteri: boyut renkleri eski haline döndü','Kararlı (D) kırmızı, Etkileyici (I) sarı, İstikrarlı (S) yeşil, Titiz (C) mavi; grafikler, çark, profil kartları ve ekran aynı renkleri kullanır (ag116 öncesindeki renk değerleri). Kapaktaki çizgi dört boyut renginde.','Renkleri değiştirmişsin, renklerin anlamı eski haline gelsin; kırmızı sarı mavi yeşil olsun',['ik']],
@@ -1588,7 +1589,7 @@ let OSEL = null, OPW = false;
 const IMR = [['', '— yok'], ['lazer', 'CNC Lazer operatörü'], ['abkant', 'Abkant operatörü'], ['kaynak', 'Kaynak operatörü'], ['lider', 'Takım lideri (bütün istasyonlar)'], ['grup', 'Grup lideri (bütün istasyonlar)']];
 function orgSave(msg) { applyOrg(); saveUsers(); if (SESSION && SESSION.role !== 'guest') { const ns = sessionFrom(SESSION.id); if (ns) { SESSION = ns; renderWho(); renderNav(); } } if (msg) toast(msg); }
 function orgDesc(id) { const P = ORGP() || [], out = []; const walk = k => P.filter(x => x.parent === k).forEach(x => { out.push(x.id); walk(x.id); }); walk(id); return out; }
-let OPAN = null, OPAN_ON = 0;
+let OPAN = null, OPAN_ON = 0, OFS = false, OZ = (() => { try { const v = parseFloat(localStorage.getItem('tms-org-zoom')); return v >= 0.25 && v <= 1.5 ? v : 1; } catch (e) { return 1; } })();
 /* görünür şifreler: yönetici herkesinkini, birim yöneticisi şemada altındaki personelinkini görür (sunucu /api/pwview) */
 let PWV = null, PWVL = false;
 async function pwLoad() { if (PWVL) return; PWVL = true; try { if (TMSSRV.on) { const r = await fetch('/api/pwview', { credentials: 'same-origin' }); PWV = r.ok ? await r.json() : {}; } else PWV = Object.fromEntries((DATA.people || []).filter(p => p.pwv).map(p => [p.id, { user: p.user, pwv: p.pwv, at: p.pwvAt || 0, set: !!p.pass }])); } catch (e) { PWV = {}; } PWVL = false; if (TAB === 'ayar' && (SUB === 'kisi' || !SUB)) renderAyar(); }
@@ -1651,7 +1652,7 @@ function renderOrg(el) {
       ${adm && p.id !== SESSION.id ? `<button class="btnA" style="color:#b42318;margin-top:12px" id="ogPDel" data-pdel="${p.id}">Personeli sil</button>` : ''}`; } }
   const notes = (DATA.org.notes || []);
   el.innerHTML = `<style>
-    .ocw{background:#fff;color:#0f1c2a;color-scheme:light;border:1px solid #d6dde5;border-radius:12px;padding:18px 16px 24px;overflow:auto;max-height:calc(100vh - 170px);cursor:grab}.ocw.pan{cursor:grabbing;user-select:none}.ocw.dr{margin-right:min(440px,96vw)}
+    .ocw{background:#fff;color:#0f1c2a;color-scheme:light;border:1px solid #d6dde5;border-radius:12px;padding:18px 16px 24px;overflow:auto;max-height:calc(100vh - 170px);cursor:grab}.ocw.pan{cursor:grabbing;user-select:none}.ocw.fs{position:fixed;inset:6px;max-height:none;z-index:60;box-shadow:0 10px 40px rgb(0 0 0/.35)}.ogzt{position:sticky;top:-18px;left:0;z-index:3;display:flex;gap:6px;align-items:center;flex-wrap:wrap;background:#fff;padding:6px 0 8px;margin:-6px 0 6px;font-size:13px;width:max-content;max-width:100%}.ogzt button{border:1px solid #c9d3dd;background:#fff;border-radius:7px;padding:3px 10px;font:inherit;cursor:pointer;color:#0f1c2a}.ogzt button.on{background:#0b5c9e;color:#fff;border-color:#0b5c9e}.ogzt b{min-width:44px;text-align:center}.ocw.dr{margin-right:min(440px,96vw)}
     .octop{display:flex;justify-content:center;align-items:flex-start;gap:36px;position:relative}.ocroot{position:relative;align-self:stretch;display:flex;flex-direction:column;align-items:center}.ocroot::after{content:'';flex:1;min-height:20px;border-left:2px solid #2f75b5;margin-bottom:-26px}.ocroot>.ocb{min-width:200px}
     .ocst{display:grid;grid-template-columns:repeat(2,minmax(150px,190px));gap:8px;padding:8px;border:1px dashed #9db6d3;border-radius:10px}
     .ocrow{display:flex;gap:12px;align-items:flex-start;margin-top:26px;padding-top:22px;border-top:2px solid #2f75b5;width:max-content;min-width:100%}
@@ -1676,10 +1677,17 @@ function renderOrg(el) {
   ${notes.length ? `<details class="card" style="margin-bottom:10px;border:2px solid #f59e0b"><summary><b>Geçiş notları (${notes.length})</b> — eski ayarlardan farklı olanlar; kontrol edin</summary><ul style="font-size:13px">${notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>${adm ? '<button class="btnA" id="ogNotes">Kontrol ettim, notları kaldır</button>' : ''}</details>` : ''}
   <div class="ogun" data-ogun="1"><b>Pozisyonu olmayan personel (${un.length})</b> <span class="u">— yetkisi yok; bir karta sürükleyin</span><div class="ogp">${un.map(chip).join('') || '<span class="u">yok</span>'}</div>
     ${adm ? `<div class="rowA" style="margin-top:8px;gap:6px"><input class="inA" id="ogNewN" placeholder="Yeni personel: ad soyad" style="max-width:240px"><button class="btnA pri" id="ogNewB">＋ Personel ekle</button></div>` : ''}</div>
-  <div class="ocw${OSEL ? ' dr' : ''}" id="ocw">${chart()}</div>
+  <div class="ocw${OSEL && !OFS ? ' dr' : ''}${OFS ? ' fs' : ''}" id="ocw"><div class="ogzt"><span class="u">Görünüm:</span><button data-oz="-" title="Uzaklaştır">−</button><b>${Math.round(OZ * 100)}%</b><button data-oz="+" title="Yakınlaştır">＋</button><button data-oz="fit" title="Bütün şema ekrana sığsın">Şemayı sığdır</button><button data-oz="1">100%</button><button data-ofs class="${OFS ? 'on' : ''}">${OFS ? '✕ Tam ekrandan çık' : '⛶ Tam ekran'}</button><span class="u">Sürüklerken şemanın kenarına yaklaşın: kendiliğinden kayar. Boş yerden tutup da kaydırabilirsiniz.</span></div><div class="ocz" style="zoom:${OZ}">${chart()}</div></div>
   ${OSEL ? `<div class="ogdr"><button class="x" id="ogX" title="Kapat">×</button>${side}</div>` : ''}`;
   window.scrollTo(0, wy); { const oc = $('ocw'); if (oc) { oc.scrollLeft = osl; oc.scrollTop = ost; } }
   /* ---- olaylar ---- */
+  { const w = $('ocw'), z = w && w.querySelector('.ocz'), setZ = v => { const a = w.scrollLeft / Math.max(1, w.scrollWidth), b = w.scrollTop / Math.max(1, w.scrollHeight); OZ = Math.max(0.25, Math.min(1.5, Math.round(v * 100) / 100)); try { localStorage.setItem('tms-org-zoom', OZ); } catch (e) {} z.style.zoom = OZ; w.querySelector('.ogzt b').textContent = Math.round(OZ * 100) + '%'; w.scrollLeft = a * w.scrollWidth; w.scrollTop = b * w.scrollHeight; };
+    if (w && z) { w.querySelectorAll('[data-oz]').forEach(b => b.onclick = e => { e.stopPropagation(); const v = b.dataset.oz;
+        if (v === 'fit') { z.style.zoom = 1; const W = z.scrollWidth, H = z.scrollHeight, vh = Math.min(w.clientHeight, innerHeight - Math.max(0, w.getBoundingClientRect().top)) - 50; setZ(Math.min(1, (w.clientWidth - 36) / W, Math.max(200, vh) / H)); w.scrollLeft = 0; w.scrollTop = 0; if (!OFS) w.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+        else setZ(v === '+' ? OZ + 0.1 : v === '-' ? OZ - 0.1 : 1); });
+      const fb = w.querySelector('[data-ofs]'); if (fb) fb.onclick = e => { e.stopPropagation(); OFS = !OFS; renderAyar(); };
+      w.addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); setZ(OZ * (e.deltaY < 0 ? 1.1 : 0.9)); }, { passive: false });
+      if (!window.__ogEsc) { window.__ogEsc = 1; addEventListener('keydown', e => { if (e.key === 'Escape' && OFS) { OFS = false; renderAyar(); } }); } } }
   const sel = o => { OSEL = o; OPW = false; renderAyar(); };
   if ($('ogX')) $('ogX').onclick = () => sel(null);
   { const w = $('ocw'); if (w) {   /* şemayı fareyle tutup kaydırma (boş alandan) */
@@ -1700,12 +1708,18 @@ function renderOrg(el) {
   if ($('ogNewB')) $('ogNewB').onclick = () => { const n = $('ogNewN').value.trim(); if (!n) { $('ogNewN').focus(); return; } const p = { id: 'p' + Date.now().toString(36), name: n, user: '', pass: '', role: 'none', acct: 'none', pos: '', active: true }; DATA.people.push(p); orgSave(n + ' eklendi; bir pozisyona sürükleyin.'); sel({ t: 'per', id: p.id }); };
   /* sürükle-bırak: kenara yaklaşınca şema kendiliğinden kayar (sağa / sola / yukarı / aşağı) */
   let drag = null; const OW = el.querySelector('.ocw'); let ax = 0, ay = 0, raf = 0;
-  const asLoop = () => { if (!drag || !OW) { raf = 0; ax = ay = 0; return; } if (ax || ay) { OW.scrollLeft += ax; OW.scrollTop += ay; if (ay && !OW.contains(document.elementFromPoint(innerWidth / 2, innerHeight / 2))) {} } raf = requestAnimationFrame(asLoop); };
-  el.addEventListener('dragover', e => { if (!drag || !OW) return; const r = OW.getBoundingClientRect(), M = 90, sp = d => Math.max(4, Math.round((M - Math.max(0, d)) / M * 28));
+  const asLoop = () => { if (!drag || !OW) { raf = 0; ax = ay = 0; return; }
+    if (ax) OW.scrollLeft += ax;
+    if (ay) { const t0 = OW.scrollTop; OW.scrollTop += ay; const r = OW.getBoundingClientRect();   /* şema kendi içinde kayamıyorsa ya da alt / üst kenarı ekran dışındaysa sayfa kayar */
+      if (OW.scrollTop === t0 || (ay > 0 && r.bottom > innerHeight) || (ay < 0 && r.top < 0)) scrollBy(0, ay); }
+    raf = requestAnimationFrame(asLoop); };
+  const dragEdge = e => { if (!drag || !OW) return; const r = OW.getBoundingClientRect(), top = Math.max(r.top, 0), bot = Math.min(r.bottom, innerHeight), M = 80, sp = d => Math.max(5, Math.round((M - Math.max(0, d)) / M * 30));
     ax = e.clientX < r.left + M ? -sp(e.clientX - r.left) : e.clientX > r.right - M ? sp(r.right - e.clientX) : 0;
-    ay = e.clientY < r.top + M ? -sp(e.clientY - r.top) : e.clientY > r.bottom - M ? sp(r.bottom - e.clientY) : 0;
-    if (!raf) raf = requestAnimationFrame(asLoop); });
+    ay = e.clientY < top + M ? -sp(e.clientY - top) : e.clientY > bot - M ? sp(bot - e.clientY) : 0;
+    if (!raf) raf = requestAnimationFrame(asLoop); };
+  if (window.__ogDragEdge) document.removeEventListener('dragover', window.__ogDragEdge); window.__ogDragEdge = dragEdge; document.addEventListener('dragover', dragEdge);
   el.addEventListener('dragend', () => { drag = null; ax = ay = 0; });
+  if (window.__ogDrop) document.removeEventListener('drop', window.__ogDrop); window.__ogDrop = () => { setTimeout(() => { drag = null; ax = ay = 0; }, 0); }; document.addEventListener('drop', window.__ogDrop);
   el.querySelectorAll('[data-ogpos]').forEach(c => { c.addEventListener('dragstart', e => { if (e.target.closest('[data-ogper]')) return; drag = { t: 'pos', id: c.dataset.ogpos }; e.dataTransfer.effectAllowed = 'move'; e.stopPropagation(); });
     c.addEventListener('dragover', e => { if (!drag) return; e.preventDefault(); c.classList.add('drop'); }); c.addEventListener('dragleave', () => c.classList.remove('drop'));
     c.addEventListener('drop', e => { e.preventDefault(); c.classList.remove('drop'); if (!drag) return; const to = c.dataset.ogpos;
