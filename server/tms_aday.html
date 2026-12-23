@@ -26,12 +26,12 @@ canvas{width:100%;height:170px;border:2px dashed #c9d3dd;border-radius:10px;back
 .hidden{display:none!important}
 .btn.tp.on{background:#0b2440;color:#fff;border-color:#0b2440}
 </style></head><body>
-<header>TMS · Davranış Envanteri</header>
+<header>TMS · Kişilik Envanteri</header>
 <main>
 <div id="load" class="card mute">Yükleniyor…</div>
 <div id="msg" class="card hidden"></div>
 <div id="start" class="hidden">
-  <h1>DISC davranış envanteri</h1>
+  <h1>TMS Kişilik Envanteri</h1>
   <p class="mute">28 soru, yaklaşık 10 dakika. Her soruda dört ifadeden size <b>en çok</b> ve <b>en az</b> uyanı seçin. Doğru ya da yanlış cevap yoktur; iş hayatında genellikle nasıl davrandığınızı düşünün.</p>
   <div class="card" id="who"></div>
   <div class="card" id="gen">
@@ -41,11 +41,12 @@ canvas{width:100%;height:170px;border:2px dashed #c9d3dd;border-radius:10px;back
     <label class="f"><span id="fPosL">Başvurduğunuz bölüm / pozisyon</span><select id="fPos"></select></label>
   </div>
   <div class="card"><h2>KVKK Açık Rıza Beyanı</h2><div class="kvtxt" id="kvTxt" style="margin-top:10px"></div>
-    <label class="consent"><input type="checkbox" id="fOk"><span>Yukarıdaki aydınlatma metnini okudum; kişisel verilerimin ve DISC envanter sonuçlarımın belirtilen amaçlarla işlenmesine açık rıza veriyorum.</span></label>
+    <label class="consent"><input type="checkbox" id="fOk"><span>Yukarıdaki aydınlatma metnini okudum; kişisel verilerimin ve TMS Kişilik Envanteri sonuçlarımın belirtilen amaçlarla işlenmesine açık rıza veriyorum.</span></label>
     <div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0"><b>İmza</b><button class="btn" id="sigClr" type="button" style="min-height:36px;padding:6px 12px">Temizle</button></div>
     <canvas id="sig" aria-label="İmza alanı"></canvas><div class="small mute">Parmağınızla ya da fareyle kutunun içine imzanızı atın.</div></div>
   <div class="nav"><span></span><button class="btn pri" id="go" disabled>Teste başla</button></div>
 </div>
+<div id="intro" class="hidden"><div class="card"><h2 style="margin:0 0 10px">Sorular nasıl cevaplanır?</h2><p>Değerli katılımcımız, envantere zaman ayırdığınız için teşekkür ederiz. Başlamadan önce lütfen aşağıdaki kısa açıklamayı okuyun.</p><ul style="margin:0 0 12px 20px;padding:0;line-height:1.6"><li>Envanterde <b>28 soru</b> var ve yaklaşık <b>10 dakika</b> sürüyor.</li><li>Her soruda dört ifade göreceksiniz. Sizi <b>en iyi anlatan</b> ifadenin yanındaki <b>✓ (En çok)</b> düğmesine, sizi <b>en az anlatan</b> ifadenin yanındaki <b>✕ (En az)</b> düğmesine dokunun.</li><li>Her soruda bir “En çok” ve bir “En az” seçmeniz yeterli; diğer iki ifadeyi boş bırakabilirsiniz. Aynı ifade hem “En çok” hem “En az” olamaz.</li><li><b>Doğru ya da yanlış cevap yoktur.</b> Lütfen olmak istediğiniz hâli değil, iş hayatında <b>genellikle nasıl davrandığınızı</b> düşünerek seçin.</li><li>Uzun uzun düşünmeden, aklınıza ilk gelen cevabı vermeniz en sağlıklı sonucu verir.</li><li>“Geri” düğmesiyle önceki sorulara dönüp cevabınızı değiştirebilirsiniz. Son sorudan sonra cevaplarınız kaydedilir.</li></ul><p class="mute" style="margin:0 0 14px">Hazır olduğunuzda başlayabilirsiniz. Şimdiden teşekkür ederiz.</p><div class="nav"><span></span><button class="btn pri" id="introGo">Anladım, sorulara başla</button></div></div></div>
 <div id="q" class="hidden">
   <div style="display:flex;justify-content:space-between;align-items:baseline"><h2 id="qNo"></h2></div>
   <div class="prog"><i id="qBar"></i></div>
@@ -88,14 +89,14 @@ var ITEMS=[
 [['S','İş tanımım net ve sabit olmalı'],['D','Hedefler zorlayıcı olmalı'],['C','Prosedürler yazılı olmalı'],['I','Çalışma ortamı keyifli olmalı']]
 ];
 var KVKK=['TMS (veri sorumlusu) olarak, 6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK) kapsamında kişisel verilerinizi aşağıda açıklanan amaçlarla ve kanuna uygun şekilde işlemekteyiz.',
-'<b>İşlenen veriler:</b> Ad soyad, iletişim bilgileri, eğitim ve deneyim bilgileri, başvurulan ya da çalışılan birim ve pozisyon, DISC davranış envanteri yanıtları ve sonuçları, imza.',
+'<b>İşlenen veriler:</b> Ad soyad, iletişim bilgileri, eğitim ve deneyim bilgileri, başvurulan ya da çalışılan birim ve pozisyon, TMS Kişilik Envanteri yanıtları ve sonuçları, imza.',
 '<b>İşleme amaçları:</b> İşe alım ve yerleştirme süreçlerinin yürütülmesi, birim ve pozisyon uyumunun değerlendirilmesi, eğitim, gelişim ve kariyer planlaması, ekip çalışması ve iletişimin geliştirilmesi.',
 '<b>Saklama ve aktarım:</b> Veriler TMS İnsan Kaynakları tarafından erişimi sınırlandırılmış ortamda saklanır, amaç için gerekli süre boyunca tutulur ve süre sonunda silinir ya da anonim hâle getirilir. Yasal zorunluluklar dışında üçüncü kişilerle paylaşılmaz.',
 '<b>Haklarınız:</b> KVKK\'nın 11. maddesi uyarınca verilerinizin işlenip işlenmediğini öğrenme, bilgi talep etme, düzeltilmesini ya da silinmesini isteme ve işlemeye itiraz etme haklarına sahipsiniz. Taleplerinizi TMS İnsan Kaynakları\'na iletebilirsiniz.',
-'DISC envanteri bir davranış tercihi değerlendirmesidir; yetenek, bilgi veya sağlık durumu hakkında bilgi içermez ve tek başına karar aracı olarak kullanılmaz. Rıza vermemeniz hâlinde envanter uygulanmaz.'];
+'TMS Kişilik Envanteri bir davranış tercihi değerlendirmesidir; yetenek, bilgi veya sağlık durumu hakkında bilgi içermez ve tek başına karar aracı olarak kullanılmaz. Rıza vermemeniz hâlinde envanter uygulanmaz.'];
 var N=ITEMS.length,TOK=location.pathname.split('/').filter(Boolean)[1]||'',INFO=null,ans=[],i=0,t0=0,$=function(id){return document.getElementById(id)};
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
-function show(id){['load','msg','start','q'].forEach(function(x){$(x).classList.toggle('hidden',x!==id)});window.scrollTo(0,0)}
+function show(id){['load','msg','start','intro','q'].forEach(function(x){$(x).classList.toggle('hidden',x!==id)});window.scrollTo(0,0)}
 function msg(h){$('msg').innerHTML=h;show('msg')}
 $('kvTxt').innerHTML=KVKK.map(function(t){return '<p>'+t+'</p>'}).join('');
 /* imza */
@@ -120,7 +121,8 @@ $('qO').onclick=function(e){var b=e.target.closest('.pick');if(!b)return;var a=a
 $('back').onclick=function(){if(i>0){i--;showQ()}};
 $('next').onclick=function(){if(i<N-1){i++;showQ();window.scrollTo(0,0);return}send()};
 var KV=null;
-$('go').onclick=function(){KV={ad:INFO.genel?$('fName').value.trim():INFO.name,imza:png(),ver:'1.0'};t0=Date.now();i=0;show('q');showQ()};
+$('go').onclick=function(){KV={ad:INFO.genel?$('fName').value.trim():INFO.name,imza:png(),ver:'1.1'};show('intro')};
+$('introGo').onclick=function(){t0=Date.now();i=0;show('q');showQ()};
 function send(){$('next').disabled=true;$('next').textContent='Gönderiliyor…';
   var body={answers:ans.map(function(a){return[a[0],a[1]]}),consent:true,kvkk:KV,dur:Math.max(1,Math.round((Date.now()-t0)/60000))};
   if(INFO.genel){body.name=$('fName').value.trim();body.type=TP;body.dept=$('fDept').value;body.pos=$('fPos').value}

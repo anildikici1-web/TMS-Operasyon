@@ -597,7 +597,7 @@ class H(BaseHTTPRequestHandler):
         with LOCK:
             DB.execute('INSERT OR REPLACE INTO kv (store,k,v,t) VALUES (?,?,?,?)', ('ik', 'p:' + pid, json.dumps(rec, ensure_ascii=False), time.time()))
             DB.execute('INSERT INTO log VALUES (?,?,?,?,?)', (time.time(), self.ip(), 'aday', 'ik', pid)); DB.commit()
-        push_to(tag='ik', title='İnsan Kaynakları', body='Yeni DISC testi dolduruldu', url='/', ntag='ik-aday')   # isim yazılmaz: kilit ekranında görünür
+        push_to(tag='ik', title='İnsan Kaynakları', body='Yeni kişilik envanteri dolduruldu', url='/', ntag='ik-aday')   # isim yazılmaz: kilit ekranında görünür
         return self.send(200, '{"ok":true}')
     def okstore(self, p): return len(p) >= 3 and p[:2] == ['api', 'kv'] and STORE_RE.match(p[2]) and p[2] not in ('srvcfg', 'mkdoc')   # mkdoc: yalnız /api/mkdoc uçlarından (yetkili)   # srvcfg: yalnız sunucu ayarı, genel depodan okunmaz/yazılmaz
 
