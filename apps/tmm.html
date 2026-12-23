@@ -39,8 +39,11 @@ const HUB = (() => { try { return parent !== window && parent.TMSHUB ? parent.TM
 /* ---- TRAV: kanal kesitinde ölçüm noktaları (ASHRAE Handbook Fundamentals 2005 Bölüm 14 Şekil 7; ISO 3966:2020 11.1–11.2) ----
    Dikdörtgen: log-Tchebycheff, her kenarda 5 / 6 / 7 hat (kenar < 750 mm / 750–900 mm / > 900 mm), en az 25 nokta.
    Dairesel: log-linear, çap başına 6 (yarıçapta 3) veya 10 (yarıçapta 5) nokta, 2 dik ya da 3 çap.
+   Yalnız standart dağılım kullanılır (eşit aralık seçeneği kaldırıldı, ag115).
    Debi: noktaların aritmetik ortalaması × kesit alanı. Nokta belirsizliği: Tip A = okumaların std sapması,
-   Tip B = 410i doğruluğu (0,2 m/s + %2 okuma) / √3, U = 2·√(A²+B²); ortalama hız: U = √ΣU_i² / N. (tools/trav.js — test.html ve tmm.html'de aynı) */
+   Tip B = 410i doğruluğu (0,2 m/s + %2 okuma) / √3, U = 2·√(A²+B²).
+   Ortalama hız (GUM): u_A = √Σ(s_i²/n_i) / N (noktalar bağımsız), u_B = a(ort)/√3 (aynı cihaz: sistematik, ortalamada küçülmez), U = 2·√(u_A²+u_B²).
+   Serbest gezdirme: u_A = s/√n_eff (n_eff = art arda aynı olmayan okuma sayısı; 410i aynı değeri iki kez verebilir), u_B = a(ort)/√3. (tools/trav.js — test.html ve tmm.html'de aynı) */
 const TRAV = (() => {
   const LOGT = { 5: [0.074, 0.288, 0.500, 0.712, 0.926], 6: [0.061, 0.235, 0.437, 0.563, 0.765, 0.939], 7: [0.053, 0.203, 0.366, 0.500, 0.634, 0.797, 0.947] };
   const LOGL = { 6: [0.032, 0.135, 0.321, 0.679, 0.865, 0.968], 10: [0.019, 0.077, 0.153, 0.217, 0.361, 0.639, 0.783, 0.847, 0.923, 0.981] };
@@ -50,15 +53,14 @@ const TRAV = (() => {
   function grid(p) {
     if (p.shape === 'round') { if (!(p.d > 0)) return [];
       const ppd = LOGL[p.ppd] ? p.ppd : 6, nd = p.dia === 3 ? 3 : 2, out = [];
-      /* eşit alan (varsayılan): her yarıçapta ppd/2 eşit alanlı halkanın ortası; logt = log-lineer */
-      const hn = ppd / 2, EA = Array.from({ length: hn }, (_, i) => Math.sqrt((2 * i + 1) / (2 * hn)) / 2), POS = p.dist === 'logt' ? LOGL[ppd] : [...EA.slice().reverse().map(r => 0.5 - r), ...EA.map(r => 0.5 + r)];
+      /* standart: log-lineer (ISO 3966 11.1 / ASHRAE) */
+      const POS = LOGL[ppd];
       for (let k = 0; k < nd; k++) { const a = Math.PI * k / nd, pos = k % 2 ? POS.slice().reverse() : POS;
         pos.forEach((y, j) => { const r = y - 0.5, x0 = 0.5 + r * Math.cos(a), y0 = 0.5 - r * Math.sin(a), L = Math.hypot(x0 - 0.5, y0 - 0.5) || 1; out.push({ n: 'D' + (k + 1) + '-' + (k % 2 ? ppd - j : j + 1), x: x0, y: y0, k, wall: [0.5 + 0.5 * (x0 - 0.5) / L, 0.5 + 0.5 * (y0 - 0.5) / L] }); }); }
       return out; }
     if (!(p.w > 0 && p.h > 0)) return [];
-    /* dağılım: 'eq' (varsayılan) = eşit alanlı hücrelerin ortası, eşit aralık; 'logt' = log-Tchebycheff */
-    const EQ = n => Array.from({ length: n }, (_, i) => (i + 0.5) / n), lg = p.dist === 'logt';
-    const X = lg ? LOGT[nLines(p.w)] : EQ(nLines(p.w)), Y = lg ? LOGT[nLines(p.h)] : EQ(nLines(p.h)), out = [];
+    /* standart: log-Tchebycheff (ISO 3966 11.2 / ASHRAE) */
+    const X = LOGT[nLines(p.w)], Y = LOGT[nLines(p.h)], out = [];
     Y.forEach((y, r) => { const cols = r % 2 ? X.map((x, c) => [x, c]).reverse() : X.map((x, c) => [x, c]); cols.forEach(([x, c]) => out.push({ n: ROWS[r] + (c + 1), x, y, k: c, wall: [x, 0] })); });
     return out;
   }
@@ -70,9 +72,14 @@ const TRAV = (() => {
     const P = G.map(g => { const v = (p.rd || []).filter(x => x.pt === g.n && isFinite(x.v)).map(x => +x.v); const m = v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
       const A = sd(v), B = m != null ? acc(m) / Math.sqrt(3) : null, u = B != null ? Math.sqrt(A * A + B * B) : null;
       return Object.assign({}, g, { v, c: v.length, m, A, B, U: u != null ? 2 * u : null, done: v.length >= nPer }); });
-    const M = P.filter(x => x.m != null), N = M.length, avg = N ? M.reduce((a, b) => a + b.m, 0) / N : null, U = N ? Math.sqrt(M.reduce((a, b) => a + b.U * b.U, 0)) / N : null;
-    return { P, N, total: G.length, nPer, avg, U, complete: N === G.length && P.every(x => x.done), next: (P.find(x => !x.done) || {}).n || null };
+    const M = P.filter(x => x.m != null), N = M.length, avg = N ? M.reduce((a, b) => a + b.m, 0) / N : null;
+    const uA = N ? Math.sqrt(M.reduce((a, b) => a + (b.c > 1 ? b.A * b.A / b.c : (acc(b.m) / Math.sqrt(3)) ** 2), 0)) / N : null, uB = avg != null ? acc(avg) / Math.sqrt(3) : null, U = N ? 2 * Math.sqrt(uA * uA + uB * uB) : null;
+    return { P, N, total: G.length, nPer, avg, U, uA, uB, complete: N === G.length && P.every(x => x.done), next: (P.find(x => !x.done) || {}).n || null };
   }
+  /** serbest gezdirme: okumalar → ortalama ve belirsizlik */
+  function free(vals) { const v = (vals || []).filter(x => isFinite(x)).map(Number); if (!v.length) return null; const n = v.length, avg = v.reduce((a, b) => a + b, 0) / n, s = sd(v);
+    let neff = 1; for (let i = 1; i < n; i++) if (v[i] !== v[i - 1]) neff++;
+    const uA = n > 1 ? s / Math.sqrt(neff) : acc(avg) / Math.sqrt(3), uB = acc(avg) / Math.sqrt(3); return { n, neff, avg, s, uA, uB, U: 2 * Math.sqrt(uA * uA + uB * uB) }; }
   /** kesit + noktalar + 410i (animasyonlu) SVG; R = calc sonucu, cur = ölçülen nokta, W genişlik px */
   function svg(p, R, cur, W) {
     W = W || 420; const rnd = p.shape === 'round', ar = rnd ? 1 : Math.max(0.3, Math.min(2.5, p.h / p.w)), pad = 34, iw = W - 2 * pad, ih = rnd ? iw : Math.min(iw * ar, 520), H = ih + 2 * pad + 18;
@@ -91,7 +98,7 @@ const TRAV = (() => {
         <text x="${X(q.x)}" y="${Y(q.y) - 13}" text-anchor="middle" font-size="10" font-weight="700" fill="#17202a" style="paint-order:stroke;stroke:#eaf2fb;stroke-width:3px">${q.n}</text>${q.c ? `<text x="${X(q.x)}" y="${Y(q.y) + 3.5}" text-anchor="middle" font-size="8.5" font-weight="700" fill="${q.done ? '#fff' : '#17202a'}">${q.c}</text>` : ''}</g>`; }
     if (c) { const px = X(c.x), py = Y(c.y);
       s += `<g transform="translate(${px} ${py})"><circle r="9" fill="none" stroke="#f28c00" stroke-width="3"/><g><line x1="-7" y1="0" x2="7" y2="0" stroke="#7a4a00" stroke-width="2"/><line x1="0" y1="-7" x2="0" y2="7" stroke="#7a4a00" stroke-width="2"/><animateTransform attributeName="transform" type="rotate" from="0" to="360" dur=".6s" repeatCount="indefinite"/></g></g>`; }
-    s += `<text x="${W / 2}" y="${H - 6}" text-anchor="middle" font-size="11" fill="#5d6b78">${rnd ? 'Ø ' + p.d + ' mm · ' + (p.dia === 3 ? 3 : 2) + ' çap × ' + (LOGL[p.ppd] ? p.ppd : 6) + ' nokta (' + (p.dist === 'logt' ? 'log-linear' : 'eşit alan') + ')' : p.w + ' × ' + p.h + ' mm · ' + R.total + ' nokta (' + (p.dist === 'logt' ? 'log-Tchebycheff' : 'eşit aralık') + ')'}</text>`;
+    s += `<text x="${W / 2}" y="${H - 6}" text-anchor="middle" font-size="11" fill="#5d6b78">${rnd ? 'Ø ' + p.d + ' mm · ' + (p.dia === 3 ? 3 : 2) + ' çap × ' + (LOGL[p.ppd] ? p.ppd : 6) + ' nokta (' + 'log-linear' + ')' : p.w + ' × ' + p.h + ' mm · ' + R.total + ' nokta (' + 'log-Tchebycheff' + ')'}</text>`;
     return s + '</svg>';
   }
   /** noktanın kenardan ölçüsü (mm): dairesel → yakın kanal duvarından prob derinliği; dikdörtgen → delik soldan, derinlik üst kenardan */
@@ -106,7 +113,7 @@ const TRAV = (() => {
   /** yalnız sayıları/renkleri günceller (animasyon baştan başlamasın) */
   function patch(el, R) { for (const q of R.P) { const g = el.querySelector(`g[data-tp="${q.n}"]`); if (!g) continue; const ci = g.querySelector('circle'); ci.setAttribute('fill', q.done ? '#1a8f5c' : q.c ? '#c98500' : '#ffffff');
       let t = g.querySelectorAll('text')[1]; if (q.c) { if (!t) { t = document.createElementNS('http://www.w3.org/2000/svg', 'text'); t.setAttribute('text-anchor', 'middle'); t.setAttribute('font-size', '8.5'); t.setAttribute('font-weight', '700'); t.setAttribute('x', ci.getAttribute('cx')); t.setAttribute('y', +ci.getAttribute('cy') + 3.5); g.appendChild(t); } t.textContent = q.c; t.setAttribute('fill', q.done ? '#fff' : '#17202a'); } else if (t) t.remove(); } }
-  return { grid, calc, svg, patch, LOGT, LOGL, nLines, acc, mmHTML, mmTxt };
+  return { grid, calc, free, svg, patch, LOGT, LOGL, nLines, acc, mmHTML, mmTxt };
 })();
 /*@/TRAV@*/
 const $ = s => document.querySelector(s);
