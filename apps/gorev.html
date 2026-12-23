@@ -47,7 +47,11 @@ const deptOf = id => (PEOPLE.find(p => p.id === id) || {}).dept || G.posOf(id).m
 /** pozisyonun birimi: organizasyon kaydı, yoksa o pozisyondaki kişilerin birimi, yoksa üst pozisyonunki */
 const posDept = (k, n) => { n = n || 0; const d = G.deptOfPos(k) || G.inPos(k).map(id => (PEOPLE.find(p => p.id === id) || {}).dept).find(Boolean); if (d) return d; const q = G.QORG.find(x => x[0] === k); if (q && q[3] && n < 12) { const u = posDept(q[3], n + 1); if (u !== 'Birimi tanımsız') return u; } const dn = (kk, m) => { for (const c of G.QORG.filter(x => x[3] === kk)) { const d = G.deptOfPos(c[0]) || G.inPos(c[0]).map(id => (PEOPLE.find(p => p.id === id) || {}).dept).find(Boolean) || (m < 6 ? dn(c[0], m + 1) : ''); if (d) return d; } return ''; }; return dn(k, 0) || 'Birimi tanımsız'; };
 const byDept = ids => { const m = new Map(); for (const id of ids) { const d = deptOf(id); if (!m.has(d)) m.set(d, []); m.get(d).push(id); } return [...m.entries()].sort((a, b) => a[0] === 'Birimi tanımsız' ? 1 : b[0] === 'Birimi tanımsız' ? -1 : a[0].localeCompare(b[0], 'tr')).map(([d, L]) => [d, L.sort((x, y) => pn(x).localeCompare(pn(y), 'tr'))]); };
-const subs = () => isAdm() ? PEOPLE.map(p => p.id).filter(x => x !== ME.id) : G.subsOf(ME.id);
+/* ekip: herkes (yönetici dahil) yalnız organizasyonda altındaki personeli görür ve onlara iş atar; yönetici isterse "Bütün birimler"e geçer */
+let SCOPE = 'mine'; try { SCOPE = localStorage.getItem('tms-gv-scope') === 'all' ? 'all' : 'mine'; } catch (e) {}
+const allScope = () => isAdm() && (SCOPE === 'all' || !G.subsOf(ME.id).length);
+const subs = () => allScope() ? PEOPLE.map(p => p.id).filter(x => x !== ME.id) : G.subsOf(ME.id);
+const scopeSel = () => isAdm() ? `<select id="gvScope" title="Hangi personel görünsün"><option value="mine" ${allScope() ? '' : 'selected'} ${G.subsOf(ME.id).length ? '' : 'disabled'}>Kendi ekibim (${G.subsOf(ME.id).length})</option><option value="all" ${allScope() ? 'selected' : ''}>Bütün birimler (yönetici)</option></select>` : '';
 const freqTxt = t => FREQ[t.freq] + (t.freq === 'weekly' ? ' · ' + (t.days || []).map(i => DAYS[i]).join(', ') : t.freq === 'monthly' ? ' · ayın ' + t.dom + '. günü' : t.freq === 'daily' && t.wkday ? ' · hafta içi' : t.freq === 'once' ? ' · ' + dTR(t.start) : '') + (t.time ? ' · ' + t.time : '');
 async function shrink(f) { try { const bm = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(bm.width, bm.height)), c = document.createElement('canvas'); c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k); c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height); return await new Promise(r => c.toBlob(r, 'image/jpeg', .82)); } catch (e) { return f; } }
 const PH = {};   // görev tamamlama: seçilen fotoğraflar (anahtar → File[])
@@ -96,7 +100,7 @@ function vEkip() { const S = subs(); if (!S.length) return '<div class="card emp
   const rows = byDept(who).map(([d, L]) => `<tr><td colspan="5" style="padding-top:10px"><span class="pill acc">${esc(d)}</span> <span class="tiny mute">${L.length} kişi</span></td></tr>` + L.map(row1).join('')).join('');
   const feed = Object.values(D.d).filter(d => who.includes(d.who)).sort((a, b) => b.at - a.at).slice(0, 40).map(d => { const t = D.t['t_' + d.tid]; return t ? itemCard({ t, day: d.day, done: d }, false) : ''; }).join('');
   const waitT = who.flatMap(id => G.itemsFor(id, 7).filter(x => !x.done)).sort((a, b) => a.day.localeCompare(b.day)).map(x => itemCard(x, false)).join('');
-  return `<div class="row"><select id="ekf"><option value="">Bütün ekibim (${S.length})</option>${byDept(S).map(([d, L]) => `<optgroup label="${esc(d)}">${L.map(id => `<option value="${id}" ${EKF === id ? 'selected' : ''}>${esc(pn(id))}</option>`).join('')}</optgroup>`).join('')}</select><span class="tiny mute">Bugün: ${dTR(today)}</span></div>
+  return `<div class="row"><select id="ekf"><option value="">Bütün ekibim (${S.length})</option>${byDept(S).map(([d, L]) => `<optgroup label="${esc(d)}">${L.map(id => `<option value="${id}" ${EKF === id ? 'selected' : ''}>${esc(pn(id))}</option>`).join('')}</optgroup>`).join('')}</select>${scopeSel()}<span class="tiny mute">Bugün: ${dTR(today)}</span></div>
     <h2>Bugün</h2><div class="card" style="overflow:auto"><table style="width:100%;border-collapse:collapse"><thead><tr style="text-align:left;color:#5b6b7b"><th>Personel</th><th>İş</th><th>Yapıldı</th><th>Bekliyor</th><th>Geciken (7 gün)</th></tr></thead><tbody>${rows}</tbody></table></div>
     <h2>Bekleyen / geciken işler</h2>${waitT || '<div class="card empty">Bekleyen iş yok.</div>'}
     <h2>Son bildirimler</h2>${feed || '<div class="card empty">Henüz bildirim yok.</div>'}`; }
@@ -104,8 +108,8 @@ function vEkip() { const S = subs(); if (!S.length) return '<div class="card emp
 let EDIT = null;
 function vAta() { const S = subs(); if (!S.length) return '<div class="card empty">İş atayabileceğin personel yok.</div>';
   const t = EDIT ? D.t['t_' + EDIT] : null, v = t || { freq: 'once', start: G.iso(Date.now()), days: [], dom: 1 };
-  const mine = Object.values(D.t).filter(x => isAdm() || x.by === ME.id || S.includes(x.to)).sort((a, b) => b.at - a.at);
-  return `<div class="card"><b>${t ? 'Görevi düzenle' : 'Yeni iş ata'}</b>
+  const mine = Object.values(D.t).filter(x => allScope() || x.by === ME.id || S.includes(x.to)).sort((a, b) => b.at - a.at);
+  return `${isAdm() ? `<div class="row" style="margin-bottom:8px">${scopeSel()}</div>` : ''}<div class="card"><b>${t ? 'Görevi düzenle' : 'Yeni iş ata'}</b>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 12px">
     <label class="f"><span>Kime</span><select id="a-to">${byDept(S).map(([d, L]) => `<optgroup label="${esc(d)}">${L.map(id => `<option value="${id}" ${v.to === id ? 'selected' : ''}>${esc(pn(id))}${G.posOf(id).length ? ' · ' + esc(G.posOf(id).map(posName).join(', ')) : ''}</option>`).join('')}</optgroup>`).join('')}</select></label>
     <label class="f"><span>Sıklık</span><select id="a-fr">${Object.entries(FREQ).map(([k, n]) => `<option value="${k}" ${v.freq === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
@@ -149,6 +153,7 @@ function syncFr() { const f = $('a-fr'); if (!f) return; const v = f.value; $('a
 
 document.addEventListener('change', async e => { const t = e.target;
   if (t.id === 'a-fr') return syncFr(); if (t.id === 'ekf') { EKF = t.value; render(); return; }
+  if (t.id === 'gvScope') { SCOPE = t.value; EKF = ''; try { localStorage.setItem('tms-gv-scope', SCOPE); } catch (x) {} render(); return; }
   if (t.dataset.ph) { const k = t.dataset.ph; PH[k] = (PH[k] || []).concat([...t.files]); t.value = ''; const box = $('ph-' + k.replace(/[^\w-]/g, '_')); if (box) box.innerHTML = PH[k].map(f => `<img src="${URL.createObjectURL(f)}" alt="yeni">`).join(''); return; }
   if (t.dataset.pos && isAdm()) { const k = t.dataset.pos, id = t.dataset.pid, q = G.QORG.find(x => x[0] === k), p = PEOPLE.find(x => x.id === id) || {};
     /* pozisyon = Ayarlar › Personel'deki unvan; ikisi aynı alanı değiştirir */
