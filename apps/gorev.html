@@ -42,6 +42,11 @@ let TAB = 'bugun', ME = null, D = null, PEOPLE = [];
 const isAdm = () => ME && ME.role === 'admin';
 const posName = k => (G.QORG.find(x => x[0] === k) || [, k])[1];
 const pn = id => (PEOPLE.find(p => p.id === id) || {}).name || '?';
+/** kişinin birimi: kişi kaydı, yoksa pozisyonunun birimi */
+const deptOf = id => (PEOPLE.find(p => p.id === id) || {}).dept || G.posOf(id).map(k => posDept(k)).find(d => d !== 'Birimi tanımsız') || 'Birimi tanımsız';
+/** pozisyonun birimi: organizasyon kaydı, yoksa o pozisyondaki kişilerin birimi, yoksa üst pozisyonunki */
+const posDept = (k, n) => { n = n || 0; const d = G.deptOfPos(k) || G.inPos(k).map(id => (PEOPLE.find(p => p.id === id) || {}).dept).find(Boolean); if (d) return d; const q = G.QORG.find(x => x[0] === k); if (q && q[3] && n < 12) { const u = posDept(q[3], n + 1); if (u !== 'Birimi tanımsız') return u; } const dn = (kk, m) => { for (const c of G.QORG.filter(x => x[3] === kk)) { const d = G.deptOfPos(c[0]) || G.inPos(c[0]).map(id => (PEOPLE.find(p => p.id === id) || {}).dept).find(Boolean) || (m < 6 ? dn(c[0], m + 1) : ''); if (d) return d; } return ''; }; return dn(k, 0) || 'Birimi tanımsız'; };
+const byDept = ids => { const m = new Map(); for (const id of ids) { const d = deptOf(id); if (!m.has(d)) m.set(d, []); m.get(d).push(id); } return [...m.entries()].sort((a, b) => a[0] === 'Birimi tanımsız' ? 1 : b[0] === 'Birimi tanımsız' ? -1 : a[0].localeCompare(b[0], 'tr')).map(([d, L]) => [d, L.sort((x, y) => pn(x).localeCompare(pn(y), 'tr'))]); };
 const subs = () => isAdm() ? PEOPLE.map(p => p.id).filter(x => x !== ME.id) : G.subsOf(ME.id);
 const freqTxt = t => FREQ[t.freq] + (t.freq === 'weekly' ? ' · ' + (t.days || []).map(i => DAYS[i]).join(', ') : t.freq === 'monthly' ? ' · ayın ' + t.dom + '. günü' : t.freq === 'daily' && t.wkday ? ' · hafta içi' : t.freq === 'once' ? ' · ' + dTR(t.start) : '') + (t.time ? ' · ' + t.time : '');
 async function shrink(f) { try { const bm = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(bm.width, bm.height)), c = document.createElement('canvas'); c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k); c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height); return await new Promise(r => c.toBlob(r, 'image/jpeg', .82)); } catch (e) { return f; } }
@@ -76,7 +81,7 @@ function vErt() { const E = G.ewaiting(ME.id); if (!E.length) return '';
       <div style="margin-top:6px;white-space:pre-wrap"><b>Neden:</b> ${esc(e.note || '')}</div>
       <label class="f"><span>Reddedersen nedeni</span><textarea rows="2" data-ernote="${k}" placeholder="Neden kabul edilmedi?"></textarea></label>
       <div class="row"><span class="sp"></span><button class="badb" data-ered="${k}">Reddet</button><button class="okb" data-eok="${k}">Ertelemeyi kabul et</button></div></div>`; }).join(''); }
-function vOnay() { const L = G.canApprove(ME.id) ? G.waiting() : [], er = vErt();
+function vOnay() { const L = G.waitingFor(ME.id), er = vErt();
   if (!L.length) return er || '<div class="card empty">Onay bekleyen iş yok.</div>';
   return er + `<h2>Onay bekleyenler (${L.length})</h2>` + L.map(d => { const t = D.t['t_' + d.tid] || {}, k = esc(d.key);
     return `<div class="card"><div class="row"><b style="font-size:15px">${esc(t.title || '?')}</b><span class="pill acc">${dTR(d.day)}</span><span class="sp"></span><span class="tiny mute">${esc(pn(d.who))} · ${new Date(d.at).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })} · atayan ${esc(t.byName || pn(t.by))}</span></div>
@@ -86,11 +91,12 @@ function vOnay() { const L = G.canApprove(ME.id) ? G.waiting() : [], er = vErt()
 let EKF = '';
 function vEkip() { const S = subs(); if (!S.length) return '<div class="card empty">Takip ettiğin personel yok. Organizasyon sekmesinden yöneticin pozisyonları tanımlamalı.</div>';
   const who = EKF ? [EKF] : S; const today = G.iso(Date.now());
-  const rows = who.map(id => { const it = G.itemsFor(id, 0), late = G.itemsFor(id, 7).filter(x => x.late && !x.done).length, dn = it.filter(x => x.done).length;
-    return `<tr><td><b>${esc(pn(id))}</b><div class="tiny mute">${G.posOf(id).map(posName).join(', ')}</div></td><td>${it.length}</td><td>${dn}</td><td>${it.length - dn}</td><td>${late ? `<span class="pill bad">${late}</span>` : '0'}</td></tr>`; }).join('');
+  const row1 = id => { const it = G.itemsFor(id, 0), late = G.itemsFor(id, 7).filter(x => x.late && !x.done).length, dn = it.filter(x => x.done).length;
+    return `<tr><td><b>${esc(pn(id))}</b><div class="tiny mute">${G.posOf(id).map(posName).join(', ')}</div></td><td>${it.length}</td><td>${dn}</td><td>${it.length - dn}</td><td>${late ? `<span class="pill bad">${late}</span>` : '0'}</td></tr>`; };
+  const rows = byDept(who).map(([d, L]) => `<tr><td colspan="5" style="padding-top:10px"><span class="pill acc">${esc(d)}</span> <span class="tiny mute">${L.length} kişi</span></td></tr>` + L.map(row1).join('')).join('');
   const feed = Object.values(D.d).filter(d => who.includes(d.who)).sort((a, b) => b.at - a.at).slice(0, 40).map(d => { const t = D.t['t_' + d.tid]; return t ? itemCard({ t, day: d.day, done: d }, false) : ''; }).join('');
   const waitT = who.flatMap(id => G.itemsFor(id, 7).filter(x => !x.done)).sort((a, b) => a.day.localeCompare(b.day)).map(x => itemCard(x, false)).join('');
-  return `<div class="row"><select id="ekf"><option value="">Bütün ekibim (${S.length})</option>${S.map(id => `<option value="${id}" ${EKF === id ? 'selected' : ''}>${esc(pn(id))}</option>`).join('')}</select><span class="tiny mute">Bugün: ${dTR(today)}</span></div>
+  return `<div class="row"><select id="ekf"><option value="">Bütün ekibim (${S.length})</option>${byDept(S).map(([d, L]) => `<optgroup label="${esc(d)}">${L.map(id => `<option value="${id}" ${EKF === id ? 'selected' : ''}>${esc(pn(id))}</option>`).join('')}</optgroup>`).join('')}</select><span class="tiny mute">Bugün: ${dTR(today)}</span></div>
     <h2>Bugün</h2><div class="card" style="overflow:auto"><table style="width:100%;border-collapse:collapse"><thead><tr style="text-align:left;color:#5b6b7b"><th>Personel</th><th>İş</th><th>Yapıldı</th><th>Bekliyor</th><th>Geciken (7 gün)</th></tr></thead><tbody>${rows}</tbody></table></div>
     <h2>Bekleyen / geciken işler</h2>${waitT || '<div class="card empty">Bekleyen iş yok.</div>'}
     <h2>Son bildirimler</h2>${feed || '<div class="card empty">Henüz bildirim yok.</div>'}`; }
@@ -101,7 +107,7 @@ function vAta() { const S = subs(); if (!S.length) return '<div class="card empt
   const mine = Object.values(D.t).filter(x => isAdm() || x.by === ME.id || S.includes(x.to)).sort((a, b) => b.at - a.at);
   return `<div class="card"><b>${t ? 'Görevi düzenle' : 'Yeni iş ata'}</b>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 12px">
-    <label class="f"><span>Kime</span><select id="a-to">${S.map(id => `<option value="${id}" ${v.to === id ? 'selected' : ''}>${esc(pn(id))}${G.posOf(id).length ? ' · ' + esc(G.posOf(id).map(posName).join(', ')) : ''}</option>`).join('')}</select></label>
+    <label class="f"><span>Kime</span><select id="a-to">${byDept(S).map(([d, L]) => `<optgroup label="${esc(d)}">${L.map(id => `<option value="${id}" ${v.to === id ? 'selected' : ''}>${esc(pn(id))}${G.posOf(id).length ? ' · ' + esc(G.posOf(id).map(posName).join(', ')) : ''}</option>`).join('')}</optgroup>`).join('')}</select></label>
     <label class="f"><span>Sıklık</span><select id="a-fr">${Object.entries(FREQ).map(([k, n]) => `<option value="${k}" ${v.freq === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <label class="f"><span>Başlangıç</span><input type="date" id="a-st" value="${esc(v.start || '')}"></label>
     <label class="f"><span>Bitiş (boş = süresiz)</span><input type="date" id="a-en" value="${esc(v.end || '')}"></label>
@@ -118,20 +124,24 @@ function vAta() { const S = subs(); if (!S.length) return '<div class="card empt
 
 let LEAD = []; (async () => { try { const c = (await parent.TMSSTORE('s5').all() || {}).cfg || {}; LEAD = c.leaders || []; if (TAB === 'org') render(); } catch (e) {} })();
 function vOrg() { const pos = D.org.pos || {}, my = G.posOf(ME.id);
-  const node = k => { const q = G.QORG.find(x => x[0] === k), ps = G.inPos ? G.inPos(k) : (pos[k] || []), ch = G.QORG.filter(x => x[3] === k);
+  const node = k => { const q = G.QORG.find(x => x[0] === k), ps = G.inPos ? G.inPos(k) : (pos[k] || []), ch = G.QORG.filter(x => x[3] === k && posDept(x[0]) === posDept(k));   // başka birime bağlı alt pozisyon kendi biriminin ağacında
     return `<li><div class="node ${my.includes(k) ? 'me' : ''}"><div class="row"><b>${esc(q[1])}</b>${q[4] ? `<span class="pill ${ps.length > q[4] ? 'bad' : ps.length === q[4] ? 'ok' : 'warn'}">kadro ${ps.length} / ${q[4]}</span>` : ''}</div><div class="tiny mute">${esc(q[2])}</div><div style="margin-top:4px">${ps.map(id => `<span class="pill ${id === ME.id ? 'acc' : ''}">${esc(pn(id))}${LEAD.includes(id) ? ' · <b style="color:#1d4ed8">5S takım lideri</b>' : ''}</span>`).join(' ')}${q[4] && ps.length < q[4] ? ' ' + Array.from({ length: q[4] - ps.length }, () => '<span class="pill" style="border:1px dashed #b8c4d0;background:#fff">boş</span>').join(' ') : !ps.length ? '<span class="tiny mute">atanmadı</span>' : ''}</div>
       ${isAdm() ? `<details style="margin-top:6px"><summary class="tiny">Personel ata</summary><div style="max-height:200px;overflow:auto;margin-top:4px">${PEOPLE.map(p => `<label style="display:block"><input type="checkbox" data-pos="${k}" data-pid="${p.id}" ${ps.includes(p.id) ? 'checked' : ''}> ${esc(p.name)}${p.title ? ' <span class="tiny mute">' + esc(p.title) + '</span>' : ''}</label>`).join('')}</div></details>` : ''}</div>
       ${ch.length ? `<ul class="tree">${ch.map(c => node(c[0])).join('')}</ul>` : ''}</li>`; };
   const mg = G.mgrsOf(ME.id), sb = G.subsOf(ME.id);
   return `<div class="card"><div><b>Senin pozisyonun:</b> ${my.map(posName).join(', ') || '<span class="mute">tanımlı değil</span>'}${LEAD.includes(ME.id) ? ' + <b>5S takım lideri</b>' : ''}</div><div class="tiny mute">İkinci görev olarak 5S takım lideri: Ayarlar › 5S alanları ve personel.</div><div><b>Yöneticilerin (işlerini takip eder):</b> ${mg.map(pn).join(', ') || '<span class="mute">—</span>'}</div><div><b>Takip ettiğin personel:</b> ${sb.map(pn).join(', ') || '<span class="mute">—</span>'}</div>
-    <div class="tiny mute" style="margin-top:6px">Kaynak: TMS Organizasyon Şeması (Rev. 09.04.2026), kalite birimi. Her personele atanan iş, şemada onun üstündeki bütün yöneticilere bildirilir.</div></div>
-    <ul class="tree" style="border:0;padding:0">${node('qcm')}</ul>`; }
+    <div class="tiny mute" style="margin-top:6px">Kaynak: Ayarlar › Organizasyon. Her yönetici şemada altındaki personele iş atar; atanan iş, kişinin üstündeki yöneticilere bildirilir ve onlar onaylar.</div></div>
+    ${orgDepts().map(([d, roots]) => `<h2>${esc(d)}</h2><div class="card"><ul class="tree" style="border:0;padding:0">${roots.map(node).join('')}</ul></div>`).join('') || '<div class="card empty">Organizasyon şeması tanımlı değil.</div>'}`; }
+/** organizasyon ağaçları birim birim: kök = üstü başka birimde (ya da hiç yok) olan pozisyon; yönetici hepsini, diğerleri kendi birimini görür */
+function orgDepts() { const dp = k => posDept(k), mine = new Set(G.posOf(ME.id).map(dp)); const m = new Map();
+  for (const q of G.QORG) { const d = dp(q[0]); if (!isAdm() && mine.size && !mine.has(d)) continue; if (q[3] && dp(q[3]) === d) continue; if (!m.has(d)) m.set(d, []); m.get(d).push(q[0]); }
+  return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], 'tr')); }
 
 function render() { if (!ME) return; D = G.data(); PEOPLE = (H.personnel() || []);
   const S = subs(), op = G.itemsFor(ME.id, 7).filter(x => !x.done).length;
-  const WA = (G.canApprove(ME.id) ? G.waiting() : []).concat(G.ewaiting(ME.id));
+  const WA = G.waitingFor(ME.id).concat(G.ewaiting(ME.id));
   const T = [['bugun', 'İşlerim' + (op ? ' (' + op + ')' : '')], ...(G.canApprove(ME.id) || WA.length ? [['onay', 'Onay' + (WA.length ? ' (' + WA.length + ')' : '')]] : []), ...(S.length ? [['ekip', 'Ekibim'], ['ata', 'İş ata']] : []), ['org', 'Organizasyon']]; if (!T.some(x => x[0] === TAB)) TAB = 'bugun';
-  $('app').innerHTML = `<h1>Görevler</h1><div class="sub">Kalite kontrol personeline günlük, haftalık, aylık iş atamaları; sonuçlar fotoğraf ve açıklamayla bildirilir, yöneticilere düşer.</div>
+  $('app').innerHTML = `<h1>Görevler</h1><div class="sub">Her birim yöneticisi kendi personeline günlük, haftalık, aylık iş atar; sonuçlar fotoğraf ve açıklamayla bildirilir, işi atayana ve kişinin yöneticisine onaya düşer.</div>
     <div class="tabs">${T.map(([k, n]) => `<button class="tab ${TAB === k ? 'on' : ''}" data-tab="${k}">${n}</button>`).join('')}</div>
     ${TAB === 'bugun' ? vBugun() : TAB === 'onay' ? vOnay() : TAB === 'ekip' ? vEkip() : TAB === 'ata' ? vAta() : vOrg()}`;
   if (TAB === 'ata') syncFr(); fillImgs(); }

@@ -369,7 +369,11 @@ const TMSGOREV = (() => { let D = { org: {}, t: {}, d: {}, e: {} }, ok = false, 
   const dKey = (t, day) => 'd_' + t.id + '_' + day;
   /* onay: "Yapıldı" bildirilen iş Kalite Kontrol Müdürü kartındaki kişilerin (ve yöneticilerin) onayına düşer */
   const approvers = () => { const P = ORGP() || []; const ids = P.filter(x => /^quality control manager$/i.test(String(x.en || '').trim())).map(x => x.id); return ppl().filter(p => ids.includes(p.pos)).map(p => p.id); };
-  const canApprove = pid => approvers().includes(pid) || (SESSION && SESSION.id === pid && SESSION.role === 'admin');
+  /* onay: işi atayan + kişinin organizasyondaki yöneticileri (her birim kendi işini onaylar); kimse yoksa kalite kontrol müdürü */
+  const dApprovers = d => { const t = D.t['t_' + d.tid] || {}; let L = [...new Set([...(t.by ? [t.by] : []), ...mgrsOf(d.who)])].filter(x => x && x !== d.who); if (!L.length) L = approvers().filter(x => x !== d.who); return L; };
+  const canApproveD = (pid, d) => d && d.who !== pid && (dApprovers(d).includes(pid) || (SESSION && SESSION.id === pid && SESSION.role === 'admin'));
+  const waitingFor = pid => waiting().filter(d => canApproveD(pid, d));
+  const canApprove = pid => approvers().includes(pid) || (SESSION && SESSION.id === pid && SESSION.role === 'admin') || subsOf(pid).length > 0 || Object.values(D.t).some(t => t.by === pid);
   const waiting = () => Object.entries(D.d).filter(([k, d]) => d && d.ok !== false && d.st === 'wait').map(([k, d]) => Object.assign({ key: k }, d)).sort((a, b) => a.at - b.at);
   /* erteleme: personel tarih + neden ile talep eder (e_<görev>_<gün>), yöneticisi kabul edince iş o güne taşınır; tamamlama kaydı yine asıl günün anahtarıyla (d_<görev>_<asıl gün>) tutulur */
   const eKey = (t, day) => 'e_' + t.id + '_' + day;
@@ -399,7 +403,7 @@ const TMSGOREV = (() => { let D = { org: {}, t: {}, d: {}, e: {} }, ok = false, 
     if (mx > last) lss(kL, String(mx));
     const kA = 'tms-gna|' + me, la = +(lsg(kA) || 0); let ma = la;
     if (!la) lss(kA, String(Date.now()));
-    else { if (canApprove(me)) for (const d of waiting()) if (d.at > la && d.who !== me) { ma = Math.max(ma, d.at); const t = D.t['t_' + d.tid] || {}; await notify('Onay bekliyor: ' + (t.title || ''), pname(d.who) + ' yaptı olarak bildirdi · Görevler › Onay', 'a' + d.tid + d.day); }
+    else { for (const d of waitingFor(me)) if (d.at > la) { ma = Math.max(ma, d.at); const t = D.t['t_' + d.tid] || {}; await notify('Onay bekliyor: ' + (t.title || ''), pname(d.who) + ' yaptı olarak bildirdi · Görevler › Onay', 'a' + d.tid + d.day); }
       for (const d of Object.values(D.d)) if (d.who === me && d.st === 'red' && (d.rat || 0) > la) { ma = Math.max(ma, d.rat); const t = D.t['t_' + d.tid] || {}; await notify('Geri gönderildi: ' + (t.title || ''), (d.rnote || '') + ' · ' + pname(d.rby), 'r' + d.tid + d.day); }
       if (ma > la) lss(kA, String(ma)); } }
   let tmr = null; function start() { clearInterval(tmr); tmr = setInterval(tick, 60e3); setTimeout(tick, 4000); document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); }); }
@@ -410,8 +414,8 @@ const TMSGOREV = (() => { let D = { org: {}, t: {}, d: {}, e: {} }, ok = false, 
   function gvPush(k, v, o) { if (!v) return; o = o || {};
     if (k.startsWith('t_')) { if (!v.off && v.to && v.to !== o.to) TMSPUSH.send([v.to], 'Yeni iş: ' + v.title, (v.start ? 'Başlangıç ' + v.start.split('-').reverse().join('.') + ' · ' : '') + 'Görevler sayfasında', 'gv-' + v.id, TMSGO.url('gorev')); return; }
     if (!k.startsWith('d_')) return; const ti = (D.t['t_' + v.tid] || {}).title || 'İş';
-    if (v.st === 'wait' && o.st !== 'wait') TMSPUSH.send(approvers(), 'Onay bekliyor: ' + ti, pname(v.who) + ' tamamladı · Görevler › Onay', 'gvw-' + k, TMSGO.url('gorev'));
-    else if (v.ok === false && o.ok !== false) TMSPUSH.send(approvers().concat(mgrsOf(v.who)), 'Yapılamadı: ' + ti, pname(v.who) + (v.note ? ': ' + v.note : ''), 'gvx-' + k, TMSGO.url('gorev'));
+    if (v.st === 'wait' && o.st !== 'wait') TMSPUSH.send(dApprovers(v), 'Onay bekliyor: ' + ti, pname(v.who) + ' tamamladı · Görevler › Onay', 'gvw-' + k, TMSGO.url('gorev'));
+    else if (v.ok === false && o.ok !== false) TMSPUSH.send(dApprovers(v), 'Yapılamadı: ' + ti, pname(v.who) + (v.note ? ': ' + v.note : ''), 'gvx-' + k, TMSGO.url('gorev'));
     else if (v.st === 'red' && o.st !== 'red') TMSPUSH.send([v.who], 'Reddedildi: ' + ti, (v.rnote || 'geri gönderildi') + ' · ' + pname(v.rby), 'gvr-' + k, TMSGO.url('gorev'));
     else if (v.st === 'ok' && o.st !== 'ok') TMSPUSH.send([v.who], 'Onaylandı: ' + ti, pname(v.aby) + ' onayladı', 'gvo-' + k, TMSGO.url('gorev')); }
   function gvPushE(k, v, o) { if (!v || !k.startsWith('e_')) return; o = o || {}; const ti = (D.t['t_' + v.tid] || {}).title || 'İş';
@@ -428,7 +432,7 @@ const TMSGOREV = (() => { let D = { org: {}, t: {}, d: {}, e: {} }, ok = false, 
     const s5row = a => row(a.due ? (a.due < today ? 'Gecikti · ' : '5S · ') + dTR(a.due) : '5S · tarihsiz', a.due && a.due < today, '<span style="background:#e0e7ff;color:#1e3a8a;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700">5S</span> ' + esc((a.z || a.area || '') + ' — ' + (a.desc || '').slice(0, 140)), '', 's5');
     const gvrow = x => row(x.red ? 'Reddedildi · ' + dTR(x.day) : x.late ? 'Gecikti · ' + dTR(x.day) : 'Bugün' + (x.t.time ? ' ' + x.t.time : ''), x.late || !!x.red, esc(x.t.title) + (x.red ? ' <span style="color:#b42318;font-size:12px">— ' + esc(x.red.rnote || 'geri gönderildi') + ' (' + esc(pname(x.red.rby)) + ')</span>' : ''), esc(x.t.byName || ''), 'gorev');
     const uprow = x => row(dTR(x.day) + (x.t.time ? ' ' + x.t.time : ''), false, esc(x.t.title) + ' <span style="color:#667;font-size:12px">(' + esc({ once: 'tek sefer', daily: 'günlük', weekly: 'haftalık', monthly: 'aylık' }[x.t.freq] || '') + ')</span>', esc(x.t.byName || ''), 'gorev');
-    const mine = O.length + M5.length, WA = canApprove(me) ? waiting().filter(d => d.who !== me) : [];
+    const mine = O.length + M5.length, WA = waitingFor(me);
     let h = `<div style="background:#fff;border:1px solid #dbe3ec;border-radius:14px;padding:14px 16px;margin:0 0 16px;text-align:left"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b style="font-size:16px">Bana atanan işler</b><span style="color:#667">${mine ? mine + ' iş bekliyor' : 'bekleyen iş yok'}</span><span style="flex:1"></span>${perm ? '<button type="button" class="btn pri" data-gvperm="1">📱 Bu cihaza bildirim gelsin</button>' : ps === 'ios' ? '<span style="color:#667;font-size:12.5px">Telefona bildirim için: Safari › Paylaş › <b>Ana Ekrana Ekle</b>, sonra programı ana ekrandaki simgeden açın</span>' : ps === 'denied' ? '<span style="color:#b42318;font-size:12.5px">Bildirimler bu cihazda engelli (tarayıcı ayarlarından açın)</span>' : ''}<button type="button" class="btn" data-gvopen="1">Görevler</button></div>
       ${WA.length ? row('Onay bekliyor', true, '<b>' + WA.length + ' iş</b> yapıldı olarak bildirildi, onayını bekliyor', '', 'gorev') : ''}${O.slice(0, 10).map(gvrow).join('')}${M5.slice(0, 10).map(s5row).join('')}${U.length ? `<div style="margin-top:8px;font-weight:700;color:#445">Yaklaşan (14 gün)</div>${U.slice(0, 8).map(uprow).join('')}` : ''}</div>`;
     if (team.length) {
@@ -442,7 +446,8 @@ const TMSGOREV = (() => { let D = { org: {}, t: {}, d: {}, e: {} }, ok = false, 
     }
     if (feed.length) h += `<div style="background:#fff;border:1px solid #dbe3ec;border-radius:14px;padding:10px 16px;margin:0 0 16px;text-align:left"><b>Ekibimden son bildirimler</b>${feed.map(d => { const t = D.t['t_' + d.tid] || {}; return `<div style="display:flex;gap:8px;padding:4px 0;font-size:13px"><span style="color:${d.ok === false || d.st === 'red' ? '#b42318' : d.st === 'wait' ? '#b26a00' : '#1a7f37'};font-weight:700">${d.ok === false ? 'Yapılamadı' : d.st === 'red' ? 'Reddedildi' : d.st === 'wait' ? 'Onay bekliyor' : d.st === 'ok' ? 'Onaylandı' : 'Yapıldı'}</span><span>${esc(pname(d.who))}: ${esc(t.title || '')}</span><span style="color:#667">${new Date(d.at).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}</span></div>`; }).join('')}</div>`;
     return h; }
-  return { QORG, approvers, canApprove, waiting, load, data: () => D, inPos, orgIds: () => people(QORG.map(x => x[0])), posOf, subsOf, mgrsOf, occOn, dKey, eKey, canDecideE, ewaiting, itemsFor, upcoming, iso, pname, notify, tick, start, homeHtml, on: f => L.push(f), put: async (k, v) => { const o = D.t[k] || D.d[k] || D.e[k]; const r = await st().put(k, v); if (k.startsWith('e_')) D.e[k] = v; try { gvPush(k, v, o); gvPushE(k, v, o); } catch (e) {} return r; }, del: k => st().del(k), blobPut: b => st().blobPut(b), blobUrl: id => st().blobUrl(id) };
+  const deptOfPos = k => ((ORGP() || []).find(x => x.id === k) || {}).dept || '';
+  return { QORG, approvers, canApprove, waiting, waitingFor, canApproveD, dApprovers, deptOfPos, load, data: () => D, inPos, orgIds: () => people(QORG.map(x => x[0])), posOf, subsOf, mgrsOf, occOn, dKey, eKey, canDecideE, ewaiting, itemsFor, upcoming, iso, pname, notify, tick, start, homeHtml, on: f => L.push(f), put: async (k, v) => { const o = D.t[k] || D.d[k] || D.e[k]; const r = await st().put(k, v); if (k.startsWith('e_')) D.e[k] = v; try { gvPush(k, v, o); gvPushE(k, v, o); } catch (e) {} return r; }, del: k => st().del(k), blobPut: b => st().blobPut(b), blobUrl: id => st().blobUrl(id) };
 })();
 /* ================= sürüm kontrolü: ana ekrana eklenen uygulama eski sürümde kalmasın ================= */
 const TMSVER = (() => { let v0 = null, hidAt = 0; const BUILD = ((document.querySelector('meta[name="tms-build"]') || {}).content) || '';
@@ -791,6 +796,7 @@ const AG_EDGES = [
   { a: 'foto', b: 'plan', w: 'Paketleme fotoğrafı → Paketleme proses tamam → Tamamlananlar', h: 'tmSet(pak); paketleme formları da onaylıysa PAK işaretlenir', s: 'ag11', n: 'Paketleme belgelenmeden cihaz tamamlanmış sayılmasın' },
 ];
 const AG_REV = [
+  ['ag117','23.12.2026','Görevler kaliteden ayrıldı, birim bazında','Görevler menüde kendi grubunda (GV-1 · Görevler); Kalite Kontrol kodları değişmedi. Kişiler birimlerine göre gruplanır (İş ata › Kime, Ekibim, Organizasyon). Her birim yöneticisi organizasyon şemasında altındaki personele iş atar; onayı işi atayan ve kişinin kendi yöneticileri verir (önce yalnız Kalite Kontrol Müdürü onaylıyordu; yöneticisi tanımsız kişide yine o onaylar). Organizasyon sekmesi bütün birimleri (yönetici) ya da kişinin kendi birimini gösterir.','Görevler ayrı sekme olsun, kişiler birimlerince ayrılsın, her birim kendi personeline iş atasın',['gorev']],
   ['ag116','23.12.2026','İK: TMS Kişilik Envanteri','Envanterin adı her yerde "TMS Kişilik Envanteri" (rapor, aday QR sayfası, test modu, QR etiketi, PDF ve yedek dosya adları, bildirimler); DISC yazısı kaldırıldı. Boyutlar TMS adlarıyla: K Kararlı, E Etkileyici, İ İstikrarlı, T Titiz (eski kayıtlar aynen okunur). Rapor renkleri ve biçimi değişti: TMS paleti (lacivert, turuncu, camgöbeği, mor), yeni kapak (sol lacivert şerit), sayfa üst bandı, Inter yazı; Myers Briggs sayfası kaldırıldı (tescilli marka). Sorulara başlamadan önce "Sorular nasıl cevaplanır?" açıklama sayfası. KVKK metni 1.1 (envanter adı).','DISC envanterinin adı TMS kişilik envanteri olsun; renk ve format telif için değişsin; sorulardan önce açıklama; KVKK metni',['ik','srv']],
   ['ag115','23.12.2026','Hava debisi: eşit aralık kaldırıldı, belirsizlik iki yöntemde de','Standart noktalarda yalnız ASHRAE / ISO 3966 dağılımı kullanılır: dikdörtgende log-Tchebycheff, dairede log-linear ("Eşit aralık (eşit alan)" seçeneği ve varsayılanı kaldırıldı; eski ölçümler de standart noktalara göre çizilir). Ortalama hızın belirsizliği GUM\'a göre düzeltildi: cihaz (410i) doğruluğu sistematik sayılır, nokta sayısıyla küçülmez (önce ortalamada olduğundan küçük çıkıyordu). Serbest gezdirmede de belirsizlik hesaplanır: ±m/s ve ±m³/h ekranda ve raporda; 410i\'nin art arda tekrar eden aynı okumaları sayıya katılmaz.','Debide ölçüm belirsizliği ASHRAE\'de ve serbest ölçümde; eşit aralığı sil, standart neyse o',['test','tmm']],
   ['ag114','23.12.2026','Test Merkezi: belirsizlik açıklaması anlaşılır','Grafik ipucunda ve belirsizlik tablosunda "en büyük belirsizlik katkısı: <prob adı> · nem %89" yerine "± belirsizliğin kaynağı: %89 nem ölçümü (prob «<prob adı>»)" yazar; tırnak içindeki metnin probun Problar sekmesinde verilen adı olduğu anlaşılır.','İç ünite içindeki kanal sıcaklığı ne, anlamadım',['test']],
@@ -1155,9 +1161,10 @@ function renderHomeOld() {
 }
 
 /* ---------- Ana menü: solda hep açık (telefonda ☰ ile açılır); kodlar QC-1, PN-1, PR-1, HR-1, AY-1 ---------- */
-const MENU = [['Kalite Kontrol', 'QC', ['test', 'cz', 'fat', 'cal', 'proses', 'mobil', 's5', 'plan', 'etiket', 'gorev', 'canli', 'tmm', 'pmob', 'pset']], ['Punch', 'PN', ['punch']], ['Üretim', 'PR', ['imalat']], ['İnsan Kaynakları', 'HR', ['ik']], ['Pazarlama', 'MK', ['mkdoc']], ['Ayarlar', 'AY', ['ayar']]];
+/* '-': Görevler kendi grubuna taşındı (ag117); yer tutucu, QC kodları (QC-14 Basınç set değerleri vb.) değişmesin */
+const MENU = [['Kalite Kontrol', 'QC', ['test', 'cz', 'fat', 'cal', 'proses', 'mobil', 's5', 'plan', 'etiket', '-', 'canli', 'tmm', 'pmob', 'pset']], ['Görevler', 'GV', ['gorev']], ['Punch', 'PN', ['punch']], ['Üretim', 'PR', ['imalat']], ['İnsan Kaynakları', 'HR', ['ik']], ['Pazarlama', 'MK', ['mkdoc']], ['Ayarlar', 'AY', ['ayar']]];
 /* grup renkleri: [ana renk, yazı rengi] — arka planlarda şeffaf hali */
-const MCOL = { QC: ['#d32f2f', '#c62828'], PN: ['#2e9d4a', '#1e7e34'], PR: ['#1e6fd0', '#1558aa'], HR: ['#f2b705', '#9a7400'], MK: ['#0f766e', '#0b5d57'], AY: ['#7b8794', '#5d6b78'] };
+const MCOL = { QC: ['#d32f2f', '#c62828'], GV: ['#6d4bb3', '#563a93'], PN: ['#2e9d4a', '#1e7e34'], PR: ['#1e6fd0', '#1558aa'], HR: ['#f2b705', '#9a7400'], MK: ['#0f766e', '#0b5d57'], AY: ['#7b8794', '#5d6b78'] };
 const mCss = c => { const [a, t] = MCOL[c] || MCOL.AY; return `--gc:${a};--gt:${t};--gb:${a}1f;--gb2:${a}33`; };
 const MNAME = { tmm: 'Test (telefon)', pmob: 'Haftalık plan' };
 const mInfo = k => { for (const [g, c, L] of MENU) { const i = L.indexOf(k); if (i >= 0) { const p = PAGES.find(x => x[0] === k), t = TABS.find(x => x[0] === k); return { k, g, c, code: c + '-' + (i + 1), name: MNAME[k] || (p ? p[2] : t ? t[1] : k), desc: p ? p[3] : '' }; } } return null; };
