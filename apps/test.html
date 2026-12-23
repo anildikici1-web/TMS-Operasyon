@@ -1768,7 +1768,7 @@ function uncResults(samples, tEnd, P) {
   } finally { for (const s in live) delete live[s]; for (const s in saved) live[s] = saved[s]; }
   const res = [];
   for (const key in R0) { const [i, k] = [+key.split(':')[0], key.split(':').slice(1).join(':')]; const L = parts[key] || []; const u = Math.sqrt(L.reduce((a, x) => a + x.d * x.d, 0));
-    const top = L.slice().sort((a, b) => Math.abs(b.d) - Math.abs(a.d)); res.push({ i, k, v: R0[key], u, U: 2 * u, top: top.slice(0, 2).map(x => ({ n: probeLabel(x.p.s) + (' · ' + ({ RH: _('nem', 'humidity'), T: _('sıcaklık', 'temperature'), P: _('basınç', 'pressure'), DP: _('fark basınç', 'diff. pressure'), V: _('hız', 'velocity') }[x.p.q] || x.p.q)), f: u ? x.d * x.d / (u * u) : 0 })) }); }
+    const top = L.slice().sort((a, b) => Math.abs(b.d) - Math.abs(a.d)); res.push({ i, k, v: R0[key], u, U: 2 * u, top: top.slice(0, 2).map(x => ({ n: ({ RH: _('nem', 'humidity'), T: _('sıcaklık', 'temperature'), P: _('basınç', 'pressure'), DP: _('fark basınç', 'diff. pressure'), V: _('hız', 'velocity') }[x.p.q] || x.p.q) + ' ' + _('ölçümü', 'reading') + ' (' + _('prob', 'probe') + ' «' + probeLabel(x.p.s) + '»)', f: u ? x.d * x.d / (u * u) : 0 })) }); }
   return res;
 }
 const UNC_KEYS = ['qCool', 'qHeat', 'qSens', 'qLat', 'qCoolS', 'shr', 'eer', 'cop', 'tEvap', 'tCond', 'sh', 'sc', 'dsh', 'dT', 'qCond', 'qWater'];
@@ -1784,7 +1784,7 @@ function uncHTML(samples, tEnd, rep) {
   rows.sort((a, b) => (a.i === DEVI ? -1 : a.i) - (b.i === DEVI ? -1 : b.i));
   if (rows.length) h += `<h3>${_('Hesaplanan sonuçların belirsizliği', 'Uncertainty of calculated results')}</h3><table class="t${rep ? '' : ' grid'}"><thead><tr><th>${_('Sonuç', 'Result')}</th><th>${_('Değer', 'Value')}</th><th>U (k=2)</th><th>%</th><th>${_('En büyük katkı', 'Largest contribution')}</th></tr></thead><tbody>`
     + rows.map(r => { const q = M[r.k].q, pc = Math.abs(r.v) > 1e-9 && /Q|x|P/.test(q) ? Math.abs(r.U / r.v) * 100 : null;
-      return `<tr><td>${r.i === DEVI ? '' : esc(T.systems[r.i] ? T.systems[r.i].name + ' · ' : '')}${esc(mLabel(r.k))}</td><td>${fu(r.v, q)}</td><td><b>±${uncFmt(r.U, q)}</b></td><td>${pc != null ? '%' + fmt(pc, 1) : ''}</td><td class="u">${r.top.map(t => esc(t.n) + ' %' + fmt(t.f * 100, 0)).join(', ')}</td></tr>`; }).join('') + '</tbody></table>';
+      return `<tr><td>${r.i === DEVI ? '' : esc(T.systems[r.i] ? T.systems[r.i].name + ' · ' : '')}${esc(mLabel(r.k))}</td><td>${fu(r.v, q)}</td><td><b>±${uncFmt(r.U, q)}</b></td><td>${pc != null ? '%' + fmt(pc, 1) : ''}</td><td class="u">${r.top.map(t => '%' + fmt(t.f * 100, 0) + ' ' + esc(t.n)).join(', ')}</td></tr>`; }).join('') + '</tbody></table>';
   h += `<div class="u" style="margin-top:6px">${_(`Yöntem: Tip A = son ${lim().stabMin} dk kararlı çalışmadaki okumaların standart sapması (${P[0] ? P[0].n : 0} okuma); Tip B = üretici doğruluğu ÷ √3 (dikdörtgen dağılım); u<sub>c</sub> = √(A² + B²); U = 2·u<sub>c</sub> (k = 2, yaklaşık %95 güven). Sonuçlar Kline–McClintock yöntemiyle (w<sub>R</sub>² = Σ(∂R/∂x<sub>i</sub>·w<sub>i</sub>)²) hesaplanmıştır. Hava/su debisi ve elektrik ölçümlerinin belirsizliği dahil değildir.`,
     `Method: Type A = standard deviation of readings during the last ${lim().stabMin} min of stable operation (${P[0] ? P[0].n : 0} readings); Type B = manufacturer accuracy ÷ √3 (rectangular distribution); u<sub>c</sub> = √(A² + B²); U = 2·u<sub>c</sub> (k = 2, approx. 95 % confidence). Results by the Kline–McClintock method (w<sub>R</sub>² = Σ(∂R/∂x<sub>i</sub>·w<sub>i</sub>)²). Air/water flow and electrical measurement uncertainties are not included.`)}</div>`;
   return h;
@@ -3435,7 +3435,7 @@ function hover(svg, e) {
     while (hi - lo > 1) { const m = (lo + hi) >> 1; if (pts[m][0] < t) lo = m; else hi = m; }
     const p = Math.abs(pts[lo][0] - t) < Math.abs(pts[hi][0] - t) ? pts[lo] : pts[hi];
     if (!p) return; tt = p[0];
-    rows += `<div class="tr"><i style="background:${s.col}"></i>${esc(s.name)}<b>${p[1] == null ? '—' : fmt(p[1], d.o.dec ?? 1) + (s.U > 0 ? ' ±' + fmt(s.U, Math.max(d.o.dec ?? 1, s.U < 0.1 ? 2 : 1)) : '') + ' ' + esc(d.o.u || '')}</b></div>${s.U > 0 && s.top && s.top.length ? `<div class="u" style="margin:-2px 0 4px 14px;font-size:11px">${_('en büyük belirsizlik katkısı', 'largest uncertainty contribution')}: ${s.top.map(t => esc(t.n) + ' %' + Math.round(t.f * 100)).join(', ')}</div>` : ''}`;
+    rows += `<div class="tr"><i style="background:${s.col}"></i>${esc(s.name)}<b>${p[1] == null ? '—' : fmt(p[1], d.o.dec ?? 1) + (s.U > 0 ? ' ±' + fmt(s.U, Math.max(d.o.dec ?? 1, s.U < 0.1 ? 2 : 1)) : '') + ' ' + esc(d.o.u || '')}</b></div>${s.U > 0 && s.top && s.top.length ? `<div class="u" style="margin:-2px 0 4px 14px;font-size:11px">${_('± belirsizliğin kaynağı', 'source of the ± uncertainty')}: ${s.top.map(t => '%' + Math.round(t.f * 100) + ' ' + esc(t.n)).join(', ')}</div>` : ''}`;
     if (p[1] != null) marks += `<circle cx="${d.X(p[0]).toFixed(1)}" cy="${d.Y(p[1]).toFixed(1)}" r="4" fill="${s.col}" stroke="var(--card)" stroke-width="2"/>`;
   });
   if (tt == null) return;
