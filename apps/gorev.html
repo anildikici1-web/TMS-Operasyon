@@ -50,7 +50,12 @@ const byDept = ids => { const m = new Map(); for (const id of ids) { const d = d
 /* ekip: herkes (yönetici dahil) yalnız organizasyonda altındaki personeli görür ve onlara iş atar; yönetici isterse "Bütün birimler"e geçer */
 let SCOPE = 'mine'; try { SCOPE = localStorage.getItem('tms-gv-scope') === 'all' ? 'all' : 'mine'; } catch (e) {}
 const allScope = () => isAdm() && (SCOPE === 'all' || !G.subsOf(ME.id).length);
-const subs = () => allScope() ? PEOPLE.map(p => p.id).filter(x => x !== ME.id) : G.subsOf(ME.id);
+/* Görevler yetkisi (Ayarlar › Organizasyon kartı): Görür = yalnız kendi işleri · Düzenler (ya da seçilmemiş) = şemadaki astları · Yönetir = kendi birimindeki herkes */
+const gvLevel = () => { if (isAdm()) return 'adm'; const g = (ME.perm || {}).gorev, mg = ((ME.x || {}).mgr || []).includes('gorev'); return mg ? 'dept' : g === 'v' ? 'self' : 'team'; };
+const myDepts = () => new Set([(PEOPLE.find(p => p.id === ME.id) || {}).dept, ...G.posOf(ME.id).map(k => posDept(k))].filter(d => d && d !== 'Birimi tanımsız'));
+const subs = () => { if (allScope()) return PEOPLE.map(p => p.id).filter(x => x !== ME.id); const lv = gvLevel(); if (lv === 'self') return [];
+  if (lv === 'dept') { const D0 = myDepts(); return [...new Set([...PEOPLE.filter(p => D0.has(deptOf(p.id))).map(p => p.id), ...G.subsOf(ME.id)])].filter(x => x !== ME.id); }
+  return G.subsOf(ME.id); };
 const scopeSel = () => isAdm() ? `<select id="gvScope" title="Hangi personel görünsün"><option value="mine" ${allScope() ? '' : 'selected'} ${G.subsOf(ME.id).length ? '' : 'disabled'}>Kendi ekibim (${G.subsOf(ME.id).length})</option><option value="all" ${allScope() ? 'selected' : ''}>Bütün birimler (yönetici)</option></select>` : '';
 const freqTxt = t => FREQ[t.freq] + (t.freq === 'weekly' ? ' · ' + (t.days || []).map(i => DAYS[i]).join(', ') : t.freq === 'monthly' ? ' · ayın ' + t.dom + '. günü' : t.freq === 'daily' && t.wkday ? ' · hafta içi' : t.freq === 'once' ? ' · ' + dTR(t.start) : '') + (t.time ? ' · ' + t.time : '');
 async function shrink(f) { try { const bm = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(bm.width, bm.height)), c = document.createElement('canvas'); c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k); c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height); return await new Promise(r => c.toBlob(r, 'image/jpeg', .82)); } catch (e) { return f; } }
