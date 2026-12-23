@@ -18,7 +18,7 @@ button.b{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--li
 .res div.k{background:color-mix(in srgb,var(--acc) 12%,var(--card));border:1px solid var(--acc)}
 .dif{color:var(--warn);font-weight:700}.mute{color:var(--mute)}.big{font-weight:700}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .f{font-family:Consolas,monospace;font-size:12.5px;background:var(--chip);border-radius:8px;padding:8px;line-height:1.6}
-tr.miss td{background:var(--hl)}
+tr.miss td{background:var(--hl)}tr.dirty td{background:color-mix(in srgb,var(--acc) 10%,var(--card))}button.sv:disabled{opacity:.35;cursor:default}button.b:disabled{opacity:.45;cursor:default}
 </style></head><body><div class="wrap">
 <div class="row"><h1 style="flex:1">Ürün basınç set değerleri <span class="sub">TG-O-09.22 · otomatik</span></h1></div>
 <div class="sub">PS (yüksek basınç set değeri) = soğutucu akışkanın maks. kondenzasyon sıcaklığındaki doyma (çiğ noktası) basıncı, gösterge (bar g). Maks. kondenzasyon = maks. dış ortam + kondenzasyon farkı. Akışkan verileri Test Merkezi ile aynı (CoolProp).</div>
@@ -71,24 +71,58 @@ function vCalc() { const c = CALC, amb = num(c.amb), dt = amb != null && PSM ? P
 const baseMo = m => String(m || '').toLocaleUpperCase('tr').trim().split(/[\s(]/)[0];
 async function units() { try { return HUB && HUB.units ? await HUB.units() : []; } catch (e) { return []; } }
 let UL = [];
-function vUnits() { const G = new Map(); for (const u of UL) { const k = PSM.key(u.pr, u.mo); if (!G.has(k)) G.set(k, { k, pr: u.pr, mo: PSM.baseMo(u.mo), full: u.mo, ref: u.ref || '', sns: [] }); G.get(k).sns.push(u.sn); }
-  const L = [...G.values()].filter(g => rk(g.ref)).sort((a, b) => String(a.pr).localeCompare(String(b.pr), 'tr', { numeric: true }) || a.mo.localeCompare(b.mo)), noref = [...G.values()].filter(g => !rk(g.ref));
-  return `<div class="card"><div class="sub">Açık cihazlar proje + model bazında; akışkan planlamadan gelir. <b>Maks. ve min. dış ortam sıcaklığını Canias › TMST30A ekranından</b> girin (gerekirse hava / su soğutmalıyı da seçin): kondenzasyon, PS, kaçak test basıncı ve emniyet valfi maks. sıcaklığa göre otomatik hesaplanır. <b>İkisi de girilmeyen cihazda Proses Kontrol'de azot formu başlatılamaz</b>; bu satırlar sarı görünür ve hesap geçici olarak tablodaki varsayılan dış ortamla yapılır. Test Merkezi ve azot formu bu değerlerle karşılaştırır.</div>
-    <div class="tw" style="margin-top:8px"><table><thead><tr><th class="l">Proje</th><th class="l">Model</th><th class="l">Seri no</th><th>Akışkan</th><th>Kondenser</th><th>Maks. dış ortam (°C)<br><small class="mute">TMST30A</small></th><th>Min. dış ortam (°C)<br><small class="mute">TMST30A</small></th><th>Maks. kond. (°C)</th><th>PS / yüksek basınç set (bar)</th><th>Alçak basınç set (bar)</th><th>Kaçak test / azot (bar)</th><th>Emniyet valfi (bar)</th><th>HP switch (bar)</th></tr></thead><tbody>
+let Q = '', FLT = 'all', PEND = {};
+const qOk = (...xs) => { const q = Q.trim().toLocaleLowerCase('tr'); if (!q) return true; const h = xs.join(' ').toLocaleLowerCase('tr'); return q.split(/\s+/).every(w => h.includes(w)); };
+const vOf = (k, f) => { const p = PEND[k]; if (p && f in p) return p[f]; const s = UNITSET[k] || {}; return f === 'water' ? (s.water == null ? null : s.water ? '1' : '0') : s[f] != null ? String(s[f]).replace('.', ',') : ''; };
+const nPend = () => Object.keys(PEND).length;
+/* düzenlenebilir hücreler + satır Kaydet (aynı satır biçimi açık ve kayıtlı listede) */
+function editCells(k, r) { const w = vOf(k, 'water'), isW = w != null ? w === '1' : !!(r && r.water), s = UNITSET[k] || {}, o = f => esc(s[f] != null ? String(s[f]).replace('.', ',') : ''), ow = s.water != null ? (s.water ? '1' : '0') : (r && r.water ? '1' : '0');
+  return `<td><select data-u="${esc(k)}" data-k="water" data-o="${ow}"><option value="0" ${!isW ? 'selected' : ''}>hava</option><option value="1" ${isW ? 'selected' : ''}>su</option></select></td>
+    <td><input class="n" data-u="${esc(k)}" data-k="amb" data-o="${o('amb')}" value="${esc(vOf(k, 'amb'))}" placeholder="${r ? r.amb : ''}" inputmode="decimal"></td>
+    <td><input class="n" data-u="${esc(k)}" data-k="ambMin" data-o="${o('ambMin')}" value="${esc(vOf(k, 'ambMin'))}" placeholder="min" inputmode="decimal"></td>`; }
+const saveCell = k => `<td><button class="b p sv" data-save="${esc(k)}" ${PEND[k] ? '' : 'disabled'}>Kaydet</button></td>`;
+const toolbar = (n, extra) => `<div class="row" style="margin:4px 0 8px"><input id="q" value="${esc(Q)}" placeholder="Ara: proje, model, seri no, akışkan…" style="flex:1;min-width:220px;max-width:420px">
+  ${extra || ''}<span class="sub">${n} satır</span><span style="flex:1"></span><button class="b p" data-saveall ${nPend() ? '' : 'disabled'}>Değişiklikleri kaydet${nPend() ? ' (' + nPend() + ')' : ''}</button></div>`;
+const whoT = s => s && s.by ? esc(s.by) + (s.at ? '<div class="mute" style="font-size:12px">' + new Date(s.at).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }) + '</div>' : '') : '<span class="mute">—</span>';
+function groups() { const G = new Map(); for (const u of UL) { const k = PSM.key(u.pr, u.mo); if (!G.has(k)) G.set(k, { k, pr: u.pr, mo: PSM.baseMo(u.mo), full: u.mo, ref: u.ref || '', sns: [] }); G.get(k).sns.push(u.sn); } return G; }
+function vUnits() { const G = groups();
+  const all = [...G.values()].filter(g => rk(g.ref)).sort((a, b) => String(a.pr).localeCompare(String(b.pr), 'tr', { numeric: true }) || a.mo.localeCompare(b.mo)), noref = [...G.values()].filter(g => !rk(g.ref));
+  const L = all.filter(g => { const r = PSM.forUnit(g.pr, g.full, g.ref); if (FLT === 'need' && !(r && r.need)) return false; if (FLT === 'set' && r && r.need) return false; return qOk(g.pr, g.mo, g.full, g.ref, g.sns.join(' ')); });
+  const nNeed = all.filter(g => { const r = PSM.forUnit(g.pr, g.full, g.ref); return r && r.need; }).length;
+  return `<div class="card"><div class="sub">Açık cihazlar proje + model bazında; akışkan planlamadan gelir. <b>Maks. ve min. dış ortam sıcaklığını Canias › TMST30A ekranından</b> girin (gerekirse hava / su soğutmalıyı da seçin), sonra <b>Kaydet</b>'e basın (Enter da kaydeder): kondenzasyon, PS, kaçak test basıncı ve emniyet valfi maks. sıcaklığa göre hesaplanır. <b>İkisi de girilmeyen cihazda Proses Kontrol'de azot formu başlatılamaz</b>; bu satırlar sarı görünür ve hesap geçici olarak tablodaki varsayılan dış ortamla yapılır. Girilmiş değerlerin hepsi (kapanmış cihazlar dahil) <b>Kayıtlı değerler</b> sekmesinde.</div>
+    ${toolbar(L.length, `<select id="flt"><option value="all" ${FLT === 'all' ? 'selected' : ''}>Hepsi (${all.length})</option><option value="need" ${FLT === 'need' ? 'selected' : ''}>Girilmemiş (${nNeed})</option><option value="set" ${FLT === 'set' ? 'selected' : ''}>Girilmiş (${all.length - nNeed})</option></select>`)}
+    <div class="tw"><table><thead><tr><th class="l">Proje</th><th class="l">Model</th><th class="l">Seri no</th><th>Akışkan</th><th>Kondenser</th><th>Maks. dış ortam (°C)<br><small class="mute">TMST30A</small></th><th>Min. dış ortam (°C)<br><small class="mute">TMST30A</small></th><th></th><th>Maks. kond. (°C)</th><th>PS / yüksek basınç set (bar)</th><th>Alçak basınç set (bar)</th><th>Kaçak test / azot (bar)</th><th>Emniyet valfi (bar)</th><th>HP switch (bar)</th><th class="l">Giren</th></tr></thead><tbody>
     ${L.map(g => { const r = PSM.forUnit(g.pr, g.full, g.ref), s = UNITSET[g.k] || {};
       const sn = g.sns.length > 3 ? g.sns[0] + ' … ' + g.sns[g.sns.length - 1] + ' (' + g.sns.length + ')' : g.sns.join(', ');
-      return `<tr class="${r && r.need ? 'miss' : ''}" title="${r && r.need ? 'TMST30A maks. / min. sıcaklık girilmedi: azot formu başlatılamaz' : s.by ? 'Giren: ' + esc(s.by) + (s.at ? ' · ' + new Date(s.at).toLocaleString('tr-TR') : '') : ''}"><td class="l big">${esc(g.pr)}</td><td class="l">${esc(g.mo)}</td><td class="l mute">${esc(sn)}</td><td class="big">${esc(g.ref)}</td>
-        <td><select data-u="${esc(g.k)}" data-k="water"><option value="0" ${r && !r.water ? 'selected' : ''}>hava</option><option value="1" ${r && r.water ? 'selected' : ''}>su</option></select></td>
-        <td><input class="n" data-u="${esc(g.k)}" data-k="amb" value="${s.amb != null ? s.amb : ''}" placeholder="${r ? r.amb : ''}" inputmode="decimal"></td>
-        <td><input class="n" data-u="${esc(g.k)}" data-k="ambMin" value="${s.ambMin != null ? s.ambMin : ''}" placeholder="min" inputmode="decimal"></td>
+      return `<tr data-row="${esc(g.k)}" class="${PEND[g.k] ? 'dirty' : r && r.need ? 'miss' : ''}" title="${r && r.need ? 'TMST30A maks. / min. sıcaklık girilmedi: azot formu başlatılamaz' : ''}"><td class="l big">${esc(g.pr)}</td><td class="l">${esc(g.mo)}</td><td class="l mute" title="${esc(g.sns.join(', '))}">${esc(sn)}</td><td class="big">${esc(g.ref)}</td>
+        ${editCells(g.k, r)}${saveCell(g.k)}
         <td title="${r ? 'dış ortam + ' + r.dt + ' K' : ''}">${r ? f2(r.tk, r.tk % 1 ? 1 : 0) : '—'}</td>
-        <td class="big">${r ? f2(r.PS) : '—'}</td><td>${r && r.lp != null ? f2(r.lp) : '—'}</td><td class="big">${r ? f2(r.leak, r.leak % 1 ? 1 : 0) : '—'}</td><td class="big">${r ? f2(r.valve, 1) : '—'}</td><td>${r ? f2(r.hpSw) : '—'}</td></tr>`; }).join('') || '<tr><td colspan="13" class="mute">Akışkanı belli açık cihaz yok.</td></tr>'}</tbody></table></div>
+        <td class="big">${r ? f2(r.PS) : '—'}</td><td>${r && r.lp != null ? f2(r.lp) : '—'}</td><td class="big">${r ? f2(r.leak, r.leak % 1 ? 1 : 0) : '—'}</td><td class="big">${r ? f2(r.valve, 1) : '—'}</td><td>${r ? f2(r.hpSw) : '—'}</td><td class="l">${whoT(s)}</td></tr>`; }).join('') || '<tr><td colspan="15" class="mute">' + (all.length ? 'Aramaya / filtreye uyan cihaz yok.' : 'Akışkanı belli açık cihaz yok.') + '</td></tr>'}</tbody></table></div>
     ${noref.length ? `<div class="sub" style="margin-top:8px">Akışkanı yok / tanımsız (${noref.length}): ${noref.map(g => esc(g.pr + ' ' + g.mo + (g.ref ? ' · ' + g.ref : ''))).join(', ')}</div>` : ''}</div>`; }
-function render() { $('tabs').innerHTML = [['units', 'Açık cihazlar'], ['calc', 'Hesapla'], ['tab', 'Tablo (TG-O-09.22)']].map(([k, t]) => `<button class="${TAB === k ? 'on' : ''}" data-tab="${k}">${t}</button>`).join('');
-  const sy = scrollY; $('v').innerHTML = TAB === 'calc' ? vCalc() : TAB === 'units' ? vUnits() : vTab(); scrollTo(0, sy); }
+/* girilmiş bütün değerler: açık ve kapanmış (planlamadan çıkmış) cihazlar */
+function vSaved() { const G = groups();
+  const all = Object.entries(UNITSET).filter(([k, s]) => /^PM\|/.test(k) && s && (s.amb != null || s.ambMin != null || s.water != null)).map(([k, s]) => { const [, pr, mo] = k.split('|'), g = G.get(k); return { k, s, pr: pr || '', mo: mo || '', g, ref: (g && g.ref) || s.ref || '' }; })
+    .sort((a, b) => (b.s.at || 0) - (a.s.at || 0));
+  const L = all.filter(x => (FLT !== 'open' || x.g) && (FLT !== 'closed' || !x.g) && qOk(x.pr, x.mo, x.ref, x.g ? x.g.sns.join(' ') : (x.s.sns || []).join(' '), x.s.by || ''));
+  const nOpen = all.filter(x => x.g).length;
+  return `<div class="card"><div class="sub">Girdiğiniz maks. / min. dış ortam sıcaklıkları, cihaz kapanmış olsa da burada kalır (en son girilen üstte). Değeri değiştirip <b>Kaydet</b>'e basın; kutuyu boşaltıp kaydederseniz değer silinir.</div>
+    ${toolbar(L.length, `<select id="flt"><option value="all" ${!['open', 'closed'].includes(FLT) ? 'selected' : ''}>Hepsi (${all.length})</option><option value="open" ${FLT === 'open' ? 'selected' : ''}>Açık cihazlar (${nOpen})</option><option value="closed" ${FLT === 'closed' ? 'selected' : ''}>Kapanmış cihazlar (${all.length - nOpen})</option></select>`)}
+    <div class="tw"><table><thead><tr><th class="l">Proje</th><th class="l">Model</th><th class="l">Durum</th><th>Akışkan</th><th>Kondenser</th><th>Maks. dış ortam (°C)</th><th>Min. dış ortam (°C)</th><th></th><th>PS (bar)</th><th>Kaçak test (bar)</th><th class="l">Giren</th></tr></thead><tbody>
+    ${L.map(x => { const r = x.ref && rk(x.ref) ? PSM.forUnit(x.pr, x.g ? x.g.full : x.mo, x.ref) : null;
+      return `<tr data-row="${esc(x.k)}" class="${PEND[x.k] ? 'dirty' : ''}"><td class="l big">${esc(x.pr)}</td><td class="l">${esc(x.mo)}</td><td class="l">${x.g ? '<span style="color:var(--ok);font-weight:700">açık</span> <span class="mute">' + esc(x.g.sns.length > 2 ? x.g.sns[0] + ' … (' + x.g.sns.length + ')' : x.g.sns.join(', ')) + '</span>' : '<span class="mute">kapanmış</span>'}</td><td class="big">${esc(x.ref || '—')}</td>
+        ${editCells(x.k, r)}${saveCell(x.k)}<td class="big">${r ? f2(r.PS) : '—'}</td><td class="big">${r ? f2(r.leak, r.leak % 1 ? 1 : 0) : '—'}</td><td class="l">${whoT(x.s)}</td></tr>`; }).join('') || '<tr><td colspan="11" class="mute">' + (all.length ? 'Aramaya / filtreye uyan kayıt yok.' : 'Henüz girilmiş değer yok.') + '</td></tr>'}</tbody></table></div></div>`; }
+function saveU(k) { const p = PEND[k]; if (!p) return false; const s = Object.assign({}, UNITSET[k]);
+  for (const [f, v] of Object.entries(p)) { if (f === 'water') { s.water = v === '1'; continue; } const n = num(v); if (n == null) delete s[f]; else s[f] = n; }
+  const g = groups().get(k); if (g) { s.ref = g.ref || s.ref; s.sns = g.sns.slice(0, 50); }
+  s.by = ME().name || ''; s.at = Date.now(); UNITSET[k] = s; if (PSM) PSM.setU(k, s); if (ST) ST.put('u:' + k, s); delete PEND[k]; return true; }
+function saveAll(ks) { let n = 0; for (const k of ks) if (saveU(k)) n++; if (n) toast(n + ' cihazın değeri kaydedildi.'); render(); }
+function render() { $('tabs').innerHTML = [['units', 'Açık cihazlar'], ['saved', 'Kayıtlı değerler'], ['calc', 'Hesapla'], ['tab', 'Tablo (TG-O-09.22)']].map(([k, t]) => `<button class="${TAB === k ? 'on' : ''}" data-tab="${k}">${t}</button>`).join('');
+  const sy = scrollY; $('v').innerHTML = TAB === 'calc' ? vCalc() : TAB === 'units' ? vUnits() : TAB === 'saved' ? vSaved() : vTab(); scrollTo(0, sy); }
 const saveCfg = () => { if (PSM) PSM.setCfg(CFG); if (ST) ST.put('cfg', CFG); };
 document.addEventListener('click', e => { const t = e.target.closest('button'); if (!t) return;
-  if (t.dataset.tab) { TAB = t.dataset.tab; if (TAB === 'units') units().then(L => { UL = L; render(); }); render(); return; }
+  if (t.dataset.save) { saveAll([t.dataset.save]); return; }
+  if (t.dataset.saveall != null) { saveAll(Object.keys(PEND)); return; }
+  if (t.dataset.tab) { if (TAB !== t.dataset.tab) FLT = 'all'; TAB = t.dataset.tab; if (TAB === 'units' || TAB === 'saved') units().then(L => { UL = L; render(); }); render(); return; }
   if (!isAdm()) return;
   if (t.dataset.add) { CFG.rows = (CFG.rows || []).concat([{ amb: 50, tk: 60, ref: 'R513A', lp: 1.2 }]); saveCfg(); render(); return; }
   if (t.dataset.del != null) { if (t.dataset.sure !== '1') { t.dataset.sure = '1'; t.textContent = 'Sil?'; return; } CFG.rows.splice(+t.dataset.del, 1); saveCfg(); render(); return; }
@@ -96,12 +130,23 @@ document.addEventListener('click', e => { const t = e.target.closest('button'); 
 document.addEventListener('change', e => { const t = e.target;
   if (t.id === 'psrc' && isAdm()) { CFG.src = t.value; saveCfg(); render(); return; }
   if (t.dataset.r != null && isAdm()) { const r = CFG.rows[+t.dataset.r], k = t.dataset.k; if (k === 'ref') r.ref = t.value; else { const v = num(t.value); if (v == null) delete r[k]; else r[k] = v; } if (k !== 'lp' && k !== 'valve') { delete r.doc; delete r.note; } saveCfg(); render(); return; }
-  if (t.dataset.u) { const s = Object.assign({}, UNITSET[t.dataset.u]), v = t.dataset.k === 'water' ? (t.value === '1') : num(t.value); if (v == null) delete s[t.dataset.k]; else s[t.dataset.k] = v; s.by = ME().name || ''; s.at = Date.now(); UNITSET[t.dataset.u] = s; if (PSM) PSM.setU(t.dataset.u, s);
-    if (ST) ST.put('u:' + t.dataset.u, s); render(); return; }
+  if (t.id === 'flt') { FLT = t.value; render(); return; }
+  if (t.dataset.u) { markPend(t); return; }
   if (t.id === 'c-ref') { CALC.ref = t.value; CALC.amb = PSM ? PSM.ambDef(t.value, CALC.water) : CALC.amb; CALC.tk = ''; render(); return; }
   if (t.id === 'c-w') { CALC.water = t.value === '1'; CALC.amb = PSM ? PSM.ambDef(CALC.ref, CALC.water) : CALC.amb; CALC.tk = ''; render(); } });
-document.addEventListener('input', e => { const t = e.target; if (['c-amb', 'c-tk'].includes(t.id)) { CALC[t.id.slice(2)] = t.value; const p = t.selectionStart; render(); const q = $(t.id); if (q) { q.focus(); try { q.setSelectionRange(p, p); } catch (x) {} } } });
+/* değişiklik bekleyen satır: değer saklanır, satır işaretlenir, Kaydet açılır (sayfa yeniden çizilmez, imleç kaybolmaz) */
+function markPend(t) { if (!t.isConnected) return; const k = t.dataset.u, f = t.dataset.k; const P = PEND[k] = PEND[k] || {}; P[f] = t.value;
+  const sv = UNITSET[k] || {}, orig = f === 'water' ? (sv.water != null ? (sv.water ? '1' : '0') : (t.dataset.o || '')) : sv[f] != null ? String(sv[f]).replace('.', ',') : '';
+  if (String(P[f]).trim().replace('.', ',') === orig) delete P[f];
+  if (!Object.keys(P).length) delete PEND[k];
+  const tr = t.closest('tr'); if (tr) { tr.classList.toggle('dirty', !!PEND[k]); const b = tr.querySelector('[data-save]'); if (b) b.disabled = !PEND[k]; }
+  const ba = document.querySelector('[data-saveall]'); if (ba) { ba.disabled = !nPend(); ba.textContent = 'Değişiklikleri kaydet' + (nPend() ? ' (' + nPend() + ')' : ''); } }
+document.addEventListener('keydown', e => { const t = e.target; if (e.key === 'Enter' && t.dataset && t.dataset.u) { markPend(t); if (PEND[t.dataset.u]) saveAll([t.dataset.u]); e.preventDefault(); } });
+window.addEventListener('beforeunload', e => { if (nPend()) { e.preventDefault(); e.returnValue = ''; } });
+document.addEventListener('input', e => { const t = e.target; if (t.dataset && t.dataset.u && t.tagName === 'INPUT') { markPend(t); return; }
+  if (t.id === 'q') { Q = t.value; const p = t.selectionStart; render(); const q = $('q'); if (q) { q.focus(); try { q.setSelectionRange(p, p); } catch (x) {} } return; }
+  if (['c-amb', 'c-tk'].includes(t.id)) { CALC[t.id.slice(2)] = t.value; const p = t.selectionStart; render(); const q = $(t.id); if (q) { q.focus(); try { q.setSelectionRange(p, p); } catch (x) {} } } });
 window.__tmsView = () => true;
-async function load() { if (!PSM) { $('v').innerHTML = '<div class="card">Program çerçevesi bulunamadı.</div>'; return; } await PSM.load(); CFG = PSM.cfg(); UNITSET = PSM.units(); render(); UL = await units(); render(); setInterval(() => { CFG = PSM.cfg(); UNITSET = PSM.units(); if (!document.activeElement || !/INPUT|SELECT/.test(document.activeElement.tagName)) render(); }, 20000); }
+async function load() { if (!PSM) { $('v').innerHTML = '<div class="card">Program çerçevesi bulunamadı.</div>'; return; } await PSM.load(); CFG = PSM.cfg(); UNITSET = PSM.units(); render(); UL = await units(); render(); setInterval(() => { CFG = PSM.cfg(); UNITSET = PSM.units(); if ((!document.activeElement || !/INPUT|SELECT/.test(document.activeElement.tagName)) && !nPend()) render(); }, 20000); }
 load();
 </script></body></html>
