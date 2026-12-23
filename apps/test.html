@@ -5183,13 +5183,24 @@ function updateRaw() { const b = $('rawBox'); if (!b) return; b.textContent = la
 const GONE_MS = 10 * 60000;
 const probeGone = s => probeAge(s) >= graceMs() + GONE_MS;
 let goneOpen = false, probeSig = '';
-function buildProbeTable() {
+/* prob seri no → TMS no (Kalibrasyon Merkezi, fat_calib deposu: üretici seri no eşleşmesi) */
+let CALP = null, calpBusy = false;
+const calNorm = x => String(x || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+async function loadCalP() { if (CALP || calpBusy) return; calpBusy = true;
+  try { const S = (() => { try { return parent.TMSSRV; } catch (e) { return null; } })(); if (!S || !(await S.ready())) return;
+    const all = await S.all('fat_calib') || {}, m = {}; for (const d of Object.values(all)) { if (!d || d.deleted || d.del) continue; const k = calNorm(d.serial); if (k) m[k] = d; } CALP = m; buildProbeTable();
+  } catch (e) {} finally { calpBusy = false; } }
+function calOf(sn) { if (!CALP) return null; const k = calNorm(sn); if (!k) return null; if (CALP[k]) return CALP[k]; for (const [kk, d] of Object.entries(CALP)) if (kk.length >= 6 && (kk.endsWith(k) || k.endsWith(kk))) return d; return null; }
+function tmsCell(sn) { if (!CALP) return '<span class="u">…</span>'; const d = calOf(sn); if (!d) return `<span class="u" title="${_('Kalibrasyon Merkezi\'nde bu seri no ile kayıt yok', 'No record with this serial in Calibration')}">—</span>`;
+  const nx = d.nextDate || '', late = nx && nx < new Date().toISOString().slice(0, 10);
+  return `<b>${esc(d.tmsNo || '?')}</b>${nx ? `<div class="u" style="${late ? 'color:var(--bad);font-weight:700' : ''}">${late ? _('kalibrasyon geçmiş ', 'calibration expired ') : _('klb. ', 'cal. ')}${esc(nx.split('-').reverse().join('.'))}</div>` : ''}`; }
+function buildProbeTable() { loadCalP();
   const el = $('probeTable'); if (!el) return;
   const all = [...new Set([...Object.keys(live), ...knownSerials])].sort(sortSerials);
   if (!all.length) { el.innerHTML = `<div class="empty">${_('Bağlantı kurulunca problar burada listelenecek.', 'Probes will be listed here once connected.')}</div>`; return; }
   const ss = all.filter(s => !probeGone(s)), gone = all.filter(probeGone); probeSig = gone.join('|');
   const head = `<div class="tw"><table class="grid"><thead>`;
-  const rowsOf = list => { let h = head + `<tr><th>${_('Tip', 'Type')}</th><th>${_('Seri no', 'Serial no')}</th><th>${_('Canlı değer', 'Live value')}</th><th title="${_('Genişletilmiş belirsizlik U (k=2): doğruluk/√3 ve son kararlılık süresindeki saçılma', 'Expanded uncertainty U (k=2): accuracy/√3 and scatter over the last stability period')}">U (k=2)</th><th style="width:26%">${_('Ad', 'Name')}</th><th>${_('Bağlı olduğu yer', 'Location')}</th><th>${_('Görev', 'Role')}</th><th>${_('Durum', 'Status')}</th><th></th></tr></thead><tbody>`;
+  const rowsOf = list => { let h = head + `<tr><th>${_('Tip', 'Type')}</th><th>${_('Seri no', 'Serial no')}</th><th>${_('TMS no', 'TMS no')}</th><th>${_('Canlı değer', 'Live value')}</th><th title="${_('Genişletilmiş belirsizlik U (k=2): doğruluk/√3 ve son kararlılık süresindeki saçılma', 'Expanded uncertainty U (k=2): accuracy/√3 and scatter over the last stability period')}">U (k=2)</th><th style="width:26%">${_('Ad', 'Name')}</th><th>${_('Bağlı olduğu yer', 'Location')}</th><th>${_('Görev', 'Role')}</th><th>${_('Durum', 'Status')}</th><th></th></tr></thead><tbody>`;
   for (const s of list) {
     const c = cfg.probes[s] || (cfg.probes[s] = { name: '', sys: 0, role: '', loc: '' }), p = live[s] || { dev: c.dev || '?' }, kind = devKind(p.dev);
     const lt = (c.loc || '')[0] || '';
@@ -5198,7 +5209,7 @@ function buildProbeTable() {
     const locOpts = `<option value="">—</option><optgroup label="${_('Sistemler (kompresör / devre)', 'Systems (compressor / circuit)')}">${Array.from({ length: T.sysCount }, (_u, i) => opt('s' + (i + 1), T.systems[i].name)).join('')}</optgroup>`
       + `<optgroup label="${_('Evaporatörler', 'Evaporators')}">${evList(T).map(e => opt('e' + e, evName(e))).join('')}</optgroup><optgroup label="${_('Kondenserler', 'Condensers')}">${cdList(T).map(k => opt('c' + k, cdName(k))).join('')}</optgroup>`;
     const roleOpts = `<option value="">—</option>` + Object.entries(ROLES).filter(([, R]) => fitsKind(R) && (!lt || R.at.includes(lt)) && (!R.multi || T.multi || c.role === k0(R))).map(([k, R]) => `<option value="${k}"${c.role === k ? ' selected' : ''}>${esc(L(R))}</option>`).join('');
-    h += `<tr data-s="${esc(s)}"><td>${esc(p.dev)}</td><td class="num">${esc(s)}</td><td class="num pv">—</td><td class="num punc">—</td>
+    h += `<tr data-s="${esc(s)}"><td>${esc(p.dev)}</td><td class="num">${esc(s)}</td><td class="nw">${tmsCell(s)}</td><td class="num pv">—</td><td class="num punc">—</td>
       <td><input style="width:100%" data-p="name" value="${esc(c.name)}" placeholder="${_('örn. Dış ünite dönüş', 'e.g. Outdoor suction')}"></td>
       <td><select data-p="loc">${locOpts}</select></td><td>${kind === '410' ? `<span class="u">${_('Hava Debisi sekmesi', 'Air Flow tab')}</span>` : `<select data-p="role">${roleOpts}</select>`}</td><td class="pst"></td><td class="dupc"></td></tr>`;
   }
