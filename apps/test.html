@@ -450,7 +450,7 @@ html.tmhome #stepNav{display:none!important}
 .hm-card b{font-size:20px}.hm-card span{color:var(--ink2);line-height:1.45}
 .hm-card.pri{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}.hm-card.pri span{color:var(--acc-ink);opacity:.9}.hm-card.pri:hover{background:var(--acc2)}
 button.hm-card:disabled{opacity:.6;cursor:default}
-.hm-lists{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.hm-lists .card{margin:0}
+.hm-apv{margin:0 0 16px;border-left:4px solid var(--warn)}.hm-lists{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.hm-lists .card{margin:0}
 .hm-row{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--line)}.hm-row>b{min-width:64px}.hm-row .g{flex:1;min-width:0;display:flex;flex-direction:column}.hm-row small{color:var(--muted)}
 .hp{font-size:12px;padding:2px 8px;border-radius:20px;background:var(--surface);color:var(--ink2);white-space:nowrap}.hp.ok{background:var(--okbg);color:var(--ok)}.hp.warn{background:var(--warnbg);color:var(--warn)}.hp.bad{background:var(--badbg);color:var(--bad)}
 @media(max-width:900px){.hm-cards,.hm-lists{grid-template-columns:1fr}}
@@ -3697,6 +3697,7 @@ RENDER.home = async () => {
   let all = []; try { all = (await DB.all('tests')).filter(t => t && t.info); } catch (e) {}
   if (curTab !== 'home') return;
   const open = all.filter(t => !isDone(t) && !t.cancel && (t.info.serial || t.info.project)).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  const pend = can('approve') ? all.filter(t => isDone(t) && !t.cancel && !(t.approval && ['ok', 'rej'].includes(t.approval.state))).sort((a, b) => ((a.complete && a.complete.at) || a.updated || 0) - ((b.complete && b.complete.at) || b.updated || 0)) : [];
   const has = new Set(all.map(t => String(t.info.project || '').trim() + '|' + String(t.info.serial || '').trim()));
   const eod = new Date(); eod.setHours(23, 59, 59, 999);
   const tcDue = x => x.tc && x.tc[0] && !x.tc[1] && new Date(x.tc[0]) <= eod;
@@ -3720,6 +3721,11 @@ RENDER.home = async () => {
         <button type="button" class="primary" id="hmArcOpen" style="align-self:flex-start">${_('Arşivi aç', 'Open archive')} →</button>
         <form id="hmArc" class="inl" style="margin-top:auto"><input id="hmQ" value="${esc(HOME_Q)}" placeholder="${_('Seri no / proje no…', 'Serial / project no…')}" style="flex:1;min-width:0"><button type="submit">${_('Ara', 'Search')}</button></form></div>
     </div>
+    ${pend.length ? `<div class="card hm-apv"><h3>${_('Onay bekleyen testler', 'Tests awaiting approval')} <span class="u">${pend.length}</span></h3>
+      <p class="u" style="margin-top:-4px">${_('Test personeli tamamladı, yönetici onayı bekliyor. "İncele" testin özetini ve sonuçlarını açar (test başka bilgisayarda açık olsa da); onaylayınca liste kendiliğinden güncellenir.', 'Completed by the tester, awaiting manager approval. "Review" opens the summary and results; the list updates after approval.')}</p>
+      ${pend.slice(0, 20).map(t => `<div class="hm-row"><b>${esc(t.info.serial || '—')}</b><span class="g">${esc([t.info.project, t.info.deviceName].filter(Boolean).join(' · '))}${runTitle(t) ? ` <span class="u">${esc(runTitle(t))}</span>` : ''}<small>${esc(t.info.personnel || '')} · ${_('tamamlandı', 'completed')} ${dt((t.complete && t.complete.at) || (t.rec && t.rec.end) || t.updated)}</small></span>
+        <span class="inl" style="flex-wrap:nowrap"><button class="small" data-hrev="${esc(t.id)}">${_('İncele', 'Review')}</button><button class="small primary" data-hapv="${esc(t.id)}">✓ ${_('Onayla', 'Approve')}</button><button class="small" data-hrej="${esc(t.id)}">${_('Reddet', 'Reject')}</button></span></div>`).join('')}
+      ${pend.length > 20 ? `<p class="u">${_('ve', 'and')} ${pend.length - 20} ${_('test daha', 'more')} — <a href="#" id="hmApvAll">${_('hepsi arşivde', 'all in the archive')}</a></p>` : ''}</div>` : ''}
     <div class="hm-lists">
       <div class="card"><h3>${_('Devam eden testler', 'Tests in progress')} <span class="u">${open.length}</span></h3>
         <p class="u" style="margin-top:-4px">${_('Testi bitiren personel "Onay ve rapor" adımında "✓ Testi tamamla" demeli; yapılmayacak testi kalite kontrol sorumlusu "Vazgeç" ile kapatır.', 'Complete finished tests in "Approval & report"; leave tests that will not be done with "Cancel".')}</p>
@@ -3735,6 +3741,12 @@ RENDER.home = async () => {
   $$('[data-hcan]', el).forEach(b => b.onclick = () => { const t = open.find(x => x.id === b.dataset.hcan); if (t) cancelDialog([t]); });
   $('hmArc').onsubmit = e => { e.preventDefault(); HOME_Q = $('hmQ').value.trim(); try { archQ.q = HOME_Q; } catch (e) {} showTab('archive'); };
   $$('[data-hopen]', el).forEach(b => b.onclick = () => continueTest(b.dataset.hopen));
+  /* onay bekleyenler: test açılmadan (kilit sorulmadan) arşiv özetinden incelenir / onaylanır */
+  $$('[data-hrev]', el).forEach(b => b.onclick = () => { try { archQ.q = ''; archQ.apv = false; } catch (e) {} archSel = b.dataset.hrev; ARCH_BACK = 'home'; showTab('archive'); });
+  const apvT = (id, act) => { const t = pend.find(x => x.id === id); if (t) approveDialog(t, act, () => RENDER.home()); };
+  $$('[data-hapv]', el).forEach(b => b.onclick = () => apvT(b.dataset.hapv, 'ok'));
+  $$('[data-hrej]', el).forEach(b => b.onclick = () => apvT(b.dataset.hrej, 'rej'));
+  if ($('hmApvAll')) $('hmApvAll').onclick = e => { e.preventDefault(); try { archQ.q = ''; archQ.apv = true; } catch (x) {} showTab('archive'); };
   $$('[data-hplan]', el).forEach(b => b.onclick = () => { const x = ready.find(y => y.id === b.dataset.hplan); if (x) startFromPlan(x); });
 };
 async function continueTest(id) {
@@ -5863,6 +5875,7 @@ RENDER.files = async () => {
 };
 
 /* ---------------- Test arşivi ---------------- */
+let ARCH_BACK = null;
 let archSel = null, archQ = { q: '', series: '', from: '', to: '', apv: '' };
 const ARCH_TAB = {};   // arşivde cihaz satırında seçili test sekmesi
 /* Test arşivi sütun sırası: varsayılanda test açıklaması en sağda; Shift + sürükle ile değişir, kullanıcı başına kaydedilir */
@@ -5954,7 +5967,7 @@ function showArchDetail(t, all) {
   const I = t.info, same = all.filter(x => x.id !== t.id && x.info && I.serial && x.info.serial === I.serial);
   const sm = t.summary || [];
   let h = `<div class="card" style="margin-top:14px"><h3>${esc(seriesModel(I) || '—')} · ${esc(I.serial || '—')} · ${esc(I.project || '')}${runTitle(t) ? ' · ' + esc(runTitle(t)) : ''}
-    <span class="sp inl">${t.id !== T.id && SRV.on && t.rec?.start && !t.rec?.end ? `<button class="primary" id="aWatch" title="${_('Test bilgisayarındaki ölçümleri müdahale etmeden canlı izle', 'Watch the test PC readings live without interfering')}">👁 ${_('Canlı izle', 'Watch live')}</button>` : ''}${t.id !== T.id ? `<button class="primary" id="aOpen">${_('Testi aç', 'Open test')}</button>` : ''}<button id="aRep">${_('Rapor oluştur', 'Create report')}</button><button class="danger" id="aDel">${_('Bu testi sil', 'Delete this test')} (Test ${(t.run && t.run.no) || 1})</button></span></h3>
+    <span class="sp inl">${ARCH_BACK === 'home' ? `<button id="aBack">← ${_('Onay bekleyenlere dön', 'Back to approvals')}</button>` : ''}${t.id !== T.id && SRV.on && t.rec?.start && !t.rec?.end ? `<button class="primary" id="aWatch" title="${_('Test bilgisayarındaki ölçümleri müdahale etmeden canlı izle', 'Watch the test PC readings live without interfering')}">👁 ${_('Canlı izle', 'Watch live')}</button>` : ''}${t.id !== T.id ? `<button class="primary" id="aOpen">${_('Testi aç', 'Open test')}</button>` : ''}<button id="aRep">${_('Rapor oluştur', 'Create report')}</button><button class="danger" id="aDel">${_('Bu testi sil', 'Delete this test')} (Test ${(t.run && t.run.no) || 1})</button></span></h3>
     <div class="grid2"><div><table class="grid"><tbody>
       <tr><th>${_('Cihaz adı', 'Device name')}</th><td>${esc(I.deviceName || I.projectName)}</td></tr><tr><th>${_('Müşteri', 'Customer')}</th><td>${esc(I.customer)}</td></tr>
       <tr><th>${_('Test personeli', 'Test personnel')}</th><td>${esc(I.personnel)}</td></tr>
@@ -5988,6 +6001,7 @@ function showArchDetail(t, all) {
   $$('[data-go]').forEach(b => b.onclick = () => { archSel = b.dataset.go; RENDER.archive(); });
   bindApproval($('archDet'), t, () => RENDER.archive()); fillVakDocs($('archDet'));
   if ($('aOpen')) $('aOpen').onclick = () => openTest(t.id);
+  if ($('aBack')) $('aBack').onclick = () => { ARCH_BACK = null; showTab('home'); };
   if ($('aWatch')) $('aWatch').onclick = () => startWatch(t.id);
   $('aRep').onclick = async () => { if (t.id !== T.id) await openTest(t.id, true); preReportCheck(openReportDialog); };
   $('aDel').onclick = async () => {
@@ -7680,15 +7694,16 @@ function ezEksik() {
    ===================================================================== */
 const TL_ST = (() => { try { if (typeof TM_ST !== 'undefined') return TM_ST; let s = sessionStorage.getItem('tms-station'); if (!s) { s = 'st' + uid(); sessionStorage.setItem('tms-station', s); } return s; } catch (e) { return 'st' + uid(); } })();
 const TL_FRESH = 70000; let tlMine = { id: null, at: 0 }; const tlAsked = new Set();
-function tlAsk(l, cancel) { return new Promise(res => { const m = modal(`<h3>${_('Bu test başka bir bilgisayarda açık', 'This test is open on another PC')}</h3>
+let TL_ASKP = null;
+function tlAsk(l, cancel) { if (TL_ASKP) return TL_ASKP; return TL_ASKP = new Promise(res => { const m = modal(`<h3>${_('Bu test başka bir bilgisayarda açık', 'This test is open on another PC')}</h3>
   <p>${esc(l.by || '—')}${l.serial ? ' · ' + _('seri', 'serial') + ' ' + esc(l.serial) : ''} — ${_('son', 'last')} ${Math.max(1, Math.round((Date.now() - l.at) / 1000))} ${_('sn önce', 's ago')}.</p>
   <p class="u">${_('İkiniz aynı anda değiştirirseniz biri diğerinin değişikliğini siler. Salt okunur izleyebilir ya da testi devralabilirsiniz; devralırsanız diğer bilgisayar izlemeye geçer.', 'If both edit, one overwrites the other. Watch read-only or take over; the other PC then switches to watching.')}</p>
   <div class="foot">${cancel ? `<button data-c="no">${_('Vazgeç', 'Cancel')}</button>` : ''}<button data-c="watch">${_('Salt okunur izle', 'Watch read-only')}</button><button class="primary" data-c="take">${_('Devral ve düzenle', 'Take over and edit')}</button></div>`, { sticky: true });
-  m.el.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; m.close(); res(b.dataset.c); }); }); }
+  m.el.classList.add('tlask'); m.el.querySelectorAll('[data-c]').forEach(b => b.onclick = e => { e.stopPropagation(); m.close(); TL_ASKP = null; res(b.dataset.c); }); }); }
 const tlUrl = id => '/api/kv/tlock/' + encodeURIComponent(id);
 async function tlGet(id) { try { const r = await fetch(tlUrl(id), { cache: 'no-store' }); return r.ok ? await r.json() : null; } catch (e) { return null; } }
 const tlOther = l => !!(l && l.st && l.st !== TL_ST && Date.now() - (l.at || 0) < TL_FRESH);
-const tlEditable = () => SRV.on && T && !(typeof WATCH !== 'undefined' && WATCH) && ROLE() !== 'guest' && can('edit');
+const tlEditable = () => SRV.on && T && !(typeof WATCH !== 'undefined' && WATCH) && ROLE() !== 'guest' && can('edit') && !isDone(T) && !T.cancel;   /* tamamlanmış / vazgeçilmiş test düzenlenmez: kilit gerekmez */
 /* Test Merkezi arka planda (başka sekmede) açıkken kilit alınmaz; kayıt sürüyorsa alınır */
 const tlShown = () => { try { const fe = window.frameElement; if (!fe) return true; return fe.getClientRects().length > 0 && window.parent.getComputedStyle(fe).visibility !== 'hidden'; } catch (e) { return true; } };   /* kabuk gizli programları visibility:hidden ile saklar */
 async function tlBeat() {
@@ -7708,6 +7723,7 @@ async function tlBeat() {
 }
 setInterval(tlBeat, 20000); setTimeout(tlBeat, 3000);
 window.addEventListener('pagehide', () => { try { if (tlMine.id) fetch(tlUrl(tlMine.id), { method: 'DELETE', keepalive: true }); } catch (e) {} });
+let TL_OPENING = false;
 const _openTestTL = openTest;
 openTest = async function (id, quiet) {
   /* izlerken başka test açılırsa izleme biter; yoksa 5 sn'lik izleme yenilemesi ekranı izlenen teste geri çevirir */
@@ -7715,9 +7731,11 @@ openTest = async function (id, quiet) {
     if (id === WATCH.id) { showTab('monitor'); return; }
     clearInterval(WATCH.timer); WATCH = null; document.body.classList.remove('watching');
   }
+  if (TL_OPENING) return; TL_OPENING = true;   /* "Testi aç"a art arda basılınca soru üst üste açılmasın */
+  try {
   if (SRV.on && T && id !== T.id && !(typeof WATCH !== 'undefined' && WATCH)) {
-    const l = await tlGet(id);
-    if (tlOther(l)) {
+    const l = await tlGet(id); let tt = null; try { tt = await DB.get('tests', id); } catch (e) {}
+    if (tlOther(l) && !(tt && (isDone(tt) || tt.cancel))) {   /* tamamlanmış (onay bekleyen) test başka bilgisayarda açık kalsa da sorulmadan açılır */
       const ch = await tlAsk(l, true);
       if (ch === 'no') return;
       if (ch === 'watch') return startWatch(id);
@@ -7725,6 +7743,7 @@ openTest = async function (id, quiet) {
     }
   }
   const r = await _openTestTL.apply(this, arguments); tlMine = { id: null, at: 0 }; setTimeout(tlBeat, 300); return r;
+  } finally { TL_OPENING = false; }
 };
 /* ortak ekipman eşlemesi başka testlere dağıtılırken başka bilgisayarda açık testlere yazılmaz */
 async function tlBusyIds() { try { const r = await fetch('/api/kv/tlock?map=1', { cache: 'no-store' }); const m = r.ok ? await r.json() : {}; return new Set(Object.entries(m).filter(([k, v]) => tlOther(v)).map(([k]) => k)); } catch (e) { return new Set(); } }
