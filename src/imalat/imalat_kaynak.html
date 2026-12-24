@@ -2590,7 +2590,6 @@ function askGrinder(by, count, kCount){ return new Promise(res=>{
     <label class="f" style="margin:10px 0">⚙ Taşlamayı yapan
       ${liveOps().length?`<select id="tbSel">${ops.map(n=>`<option${n===def?" selected":""}>${esc(n)}</option>`).join("")}</select>`
         :`<input type="text" id="tbSel" value="${esc(def)}" placeholder="Ad soyad">`}</label>
-    <label class="f" id="tbPinL" style="margin-bottom:10px">🔒 Taşlamacının PIN'i<input type="password" id="tbPin" inputmode="numeric" autocomplete="off" maxlength="8"></label>
     ${kCount?(()=>{ const all=[...new Set([by, ...liveOps().map(o=>o.name)])]; let lm=""; try{ lm=localStorage.getItem("abkMontaj")||""; }catch(e){} const dm=all.includes(lm)?lm:by;
       return `<label class="f" style="margin:0 0 10px">🔧 Montajı yapan <span class="hint">(K'lı ${count>1?kCount+" parça":"parça"})</span>
       ${liveOps().length?`<select id="mtSel">${all.map(n=>`<option${n===dm?" selected":""}>${esc(n)}</option>`).join("")}</select>`:`<input type="text" id="mtSel" value="${esc(dm)}" placeholder="Ad soyad">`}</label>`; })():""}
@@ -2598,19 +2597,14 @@ function askGrinder(by, count, kCount){ return new Promise(res=>{
     <div class="row"><button class="btn pri" id="tbOk">✔ Onayla</button> <button class="btn" id="tbNo">Vazgeç</button></div>`);
   let done=false; const fin=v=>{ if(done) return; done=true; if(d.open) d.close(); res(v); };
   onDlgClose(d,()=>fin(null)); $("tbNo").addEventListener("click",()=>fin(null));
-  // Taşlamacı, giriş yapmış kaynakçıdan farklı ve tanımlı bir operatörse kendi PIN'i istenir
-  const opOf=n=>liveOps().find(o=>o.name===n&&o.hash);
-  const needPin=()=>{ const v=$("tbSel").value.trim(); return v!==by && !!opOf(v); };
-  const upd=()=>{ $("tbPinL").hidden=!needPin(); $("tbPin").value=""; $("tbErr").hidden=true; };
-  $("tbSel").addEventListener("change",upd); $("tbSel").addEventListener("input",upd); upd();
+  // Taşlamacı PIN'i istenmez (İST-261223-1346): kaynakçı taşlamayı yapanı listeden seçer
+  const upd=()=>{ $("tbErr").hidden=true; };
+  $("tbSel").addEventListener("change",upd); $("tbSel").addEventListener("input",upd);
   const err=m=>{ const e=$("tbErr"); e.hidden=false; e.textContent=m; };
   const ok=async()=>{ const v=$("tbSel").value.trim(); if(!v) return err("Taşlamayı yapan kişiyi seçin.");
     const mt=$("mtSel")?$("mtSel").value.trim():""; if($("mtSel")&&!mt) return err("Montajı yapan kişiyi seçin.");
-    if(needPin()){ const o=opOf(v), pin=$("tbPin").value.trim(); if(!pin){ $("tbPin").focus(); return err("Taşlamacının PIN'ini girin."); }
-      if(await sha(o.salt+pin)!==o.hash){ $("tbPin").value=""; $("tbPin").focus(); return err("PIN yanlış."); } }
     try{ localStorage.setItem("abkTaslama",v); if(mt) localStorage.setItem("abkMontaj",mt); }catch(e){} fin({tb:v, mt}); };
-  $("tbOk").addEventListener("click",ok); $("tbPin").addEventListener("keydown",e=>{ if(e.key==="Enter") ok(); });
-  setTimeout(()=>{ if(needPin()) $("tbPin").focus(); },30);
+  $("tbOk").addEventListener("click",ok);
 }); }
 // Araya giren parça bir projenin lazerine eklendiyse sac (plaka) o projeden düşer
 const plateProj=p=>(isAraya(p.project)&&p.host&&!isAraya(p.host))?p.host:p.project;
