@@ -55,7 +55,7 @@ button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--lin
 .seg2.flt{flex-wrap:wrap;width:auto;margin-top:12px}.seg2.flt button{padding:7px 10px;font-size:13px}.seg2 .cn{opacity:.75;font-size:11.5px}.pill.miss{background:color-mix(in srgb,var(--bad) 12%,var(--card));color:var(--bad)}
 #cam{position:fixed;top:0;left:0;right:0;height:100dvh;z-index:50;background:#000;display:flex;flex-direction:column}#cam video{flex:1;min-height:0;width:100%;object-fit:contain;background:#000}
 .camtop{position:absolute;top:0;left:0;right:0;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;color:#fff;background:linear-gradient(#0009,#0000);font-size:14px}
-.camalt{color:#fff;border:1px solid #fff6;border-radius:10px;padding:8px 10px;font-size:14px;cursor:pointer;white-space:nowrap}.cambar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px calc(14px + env(safe-area-inset-bottom,0px));background:#000;color:#fff}.cambar span{min-width:70px;text-align:right;font-size:20px}.camn2{margin-top:6px;font-size:17px;background:#000a;border-radius:10px;padding:6px 10px;display:table}
+.camvw{display:block;margin-top:8px;background:#ffffff22;color:#fff;border:1px solid #fff6;border-radius:8px;padding:6px 10px;font-size:13px}#cam canvas{flex:1;min-height:0;width:100%;display:block;background:#000}#cam canvas[hidden]{display:none}.camtags{display:flex;gap:6px;overflow-x:auto;padding:8px 10px;background:#000;scrollbar-width:none}.camtags button{flex:none;border:1px solid #fff5;background:#ffffff14;color:#fff;border-radius:18px;padding:8px 12px;font-size:15px;white-space:nowrap}.camtags button.on{background:#ffd54a;color:#111;border-color:#ffd54a;font-weight:700}.camtags button.ok:not(.on){border-color:#5fd38d;color:#9ff0bd}.camtags small{opacity:.75}.tagsum{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.tgs{font-size:13px;border-radius:14px;padding:4px 10px;cursor:pointer;border:1px solid}.tgs.ok{background:#e6f6ec;border-color:#9bd8b0;color:#14653a}.tgs.part{background:#fff6dc;border-color:#f0d27a;color:#7a5600}.tgs.miss{background:#fdecea;border-color:#f3b4ad;color:#9b1c13}.ttag{position:absolute;left:3px;bottom:3px;background:#0b2545d9;color:#fff;font-size:10px;padding:1px 5px;border-radius:5px;max-width:92%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;pointer-events:none}.camalt{color:#fff;border:1px solid #fff6;border-radius:10px;padding:8px 10px;font-size:14px;cursor:pointer;white-space:nowrap}.cambar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px calc(14px + env(safe-area-inset-bottom,0px));background:#000;color:#fff}.cambar span{min-width:70px;text-align:right;font-size:20px}.camn2{margin-top:6px;font-size:17px;background:#000a;border-radius:10px;padding:6px 10px;display:table}
 #camFl{background:#0006;color:#fff;border:1px solid #fff8;border-radius:10px;padding:10px 12px;font-weight:700;font-size:14px}#camFl.on{background:#ffd43b;color:#000;border-color:#ffd43b}#camFl:disabled{opacity:.5}
 #camX{background:#fff;color:#000;border:0;border-radius:10px;padding:10px 16px;font-weight:700}#camS{width:76px;height:76px;border-radius:50%;border:5px solid #fff;background:#fff3;padding:0;min-height:0}#camS:active{background:#fff}
 .camfl{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}.camfl.on{animation:fl .25s}@keyframes fl{from{opacity:.8}to{opacity:0}}
@@ -105,7 +105,11 @@ const me = () => HUB ? HUB.user() : { name: '' };
 async function shrink(file) { try { const bm = await createImageBitmap(file); const k = Math.min(1, 2200 / Math.max(bm.width, bm.height)); const c = document.createElement('canvas'); c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k); c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height); return await new Promise(r => c.toBlob(r, 'image/jpeg', 0.86)); } catch (e) { return null; } }
 /* fotoğraflar programın deposunda (sunucu) kalır: kayıt anahtarı "cihaz|tür"; personel "tamamlandı" der, ofis klasörü indirip şirket sunucusuna yükler ve "yüklendi" işaretler */
 const PS = HUB ? HUB.store('fotos') : null; let PH = {};
-const KN = { once: 'Cihaz fotoğrafı', pak: 'Paketleme fotoğrafı', yag: 'Yağmur testi videosu' };
+const KN = { once: 'Cihaz fotoğrafı', pak: 'Paketleme fotoğrafı', yag: 'Yağmur testi videosu', rot: 'Rotalock vana videosu' };
+/* cihaz fotoğrafı etiketleri: kamerada seçilir, her etiket için hedef 5 fotoğraf (zorunlu değil, eksikler kartta görünür) */
+const TAGS = ['Genel görünüm', 'Kompresör', 'Kondenser', 'Evaporatör', 'Switch', 'Bakır boru', 'Boya', 'Etiket'], TAG_N = 5;
+const tagCnt = r => { const m = {}; for (const x of (r && r.ph) || []) if (x.tag) m[x.tag] = (m[x.tag] || 0) + 1; return m; };
+const tagFile = t => String(t || '').replace(/[çÇ]/g, 'c').replace(/[ğĞ]/g, 'g').replace(/[ıİ]/g, 'i').replace(/[öÖ]/g, 'o').replace(/[şŞ]/g, 's').replace(/[üÜ]/g, 'u').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
 /* Proses Kontrol çeklistleri: paketleme fotoğrafından önce FG-O-09.06, yağmur testi videosundan önce FG-O-09.31 */
 const CKF = { pak: ['pak', 'Paketleme kontrol çeklisti (FG-O-09.06)'], yag: ['yag', 'Yağmur testi çeklisti (FG-O-09.31)'] };
 const PRS = HUB ? HUB.store('proses') : null; let PRR = {};
@@ -132,14 +136,14 @@ const folderOf = r => [r.pr, safe(r.model), r.sn].filter(Boolean).join('.');
 async function thumbs() { for (const im of document.querySelectorAll('img[data-bid],video[data-bid]')) { if (im.src) continue; try { im.src = await PS.blobUrl(im.dataset.bid); } catch (e) {} } }
 function kindCard(u, kind) { const r = recOf(u, kind) || {}, n = (r.ph || []).length, c = CKF[kind], cr = c ? ckRec(u, c[0]) : null, nv = (r.ph || []).filter(isVid).length;
   const ck = c ? `<div class="row" style="margin-top:6px;gap:6px;flex-wrap:wrap"><span>📋 ${c[1]}:</span>${cr && cr.status === 'done' ? `<span class="pill ok">${RESN[cr.res] || 'tamamlandı'} · ${fD(cr.end)} ${fT(cr.end)} · ${esc(cr.by || '')}</span><button type="button" data-f="ck" data-k="${kind}">Görüntüle</button>` : `<span class="pill miss">${cr ? 'devam ediyor' : 'yapılmadı'}</span><button type="button" class="pri" data-f="ck" data-k="${kind}">Çeklisti ${cr ? 'sürdür' : 'aç'}</button>`}</div>` : '';
-  if (kind === 'yag') return `<div class="kc ${kind}"><div class="row"><b>🌧 ${KN[kind]}</b><span class="sub">${n} dosya</span><span style="flex:1"></span>${r.up ? '<span class="pill ok">sunucuya yüklendi</span>' : r.done ? '<span class="pill ok">tamamlandı</span>' : ''}</div>${ck}
+  if (kind === 'yag' || kind === 'rot') return `<div class="kc ${kind}"><div class="row"><b>${kind === 'rot' ? '🔧' : '🌧'} ${KN[kind]}</b><span class="sub">${n} dosya</span><span style="flex:1"></span>${r.up ? '<span class="pill ok">sunucuya yüklendi</span>' : r.done ? '<span class="pill ok">tamamlandı</span>' : ''}</div>${ck}
     ${n ? `<div class="th">${r.ph.map((x, i) => tile(x, kind, i, r)).join('')}</div>` : ''}
-    <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><button type="button" class="big1" data-f="vid" data-k="yag">🎥 Video çek</button><button type="button" data-f="vidg" data-k="yag">Galeriden video</button>
-      ${n && !r.done ? `<button type="button" class="pri" data-f="done" data-k="${kind}">✓ Video tamamlandı</button>` : ''}${r.done && !r.up ? `<button type="button" data-f="undone" data-k="${kind}">Tamamlandı'yı geri al</button>` : ''}</div>
+    <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><button type="button" class="big1" data-f="vid" data-k="${kind}">🎥 Video çek</button><button type="button" data-f="vidg" data-k="${kind}">Galeriden video</button>
+      ${kind === 'rot' ? '<span class="sub">Cihaz fotoğraflarıyla aynı klasöre eklenir.</span>' : ''}${n && !r.done && kind !== 'rot' ? `<button type="button" class="pri" data-f="done" data-k="${kind}">✓ Video tamamlandı</button>` : ''}${r.done && !r.up ? `<button type="button" data-f="undone" data-k="${kind}">Tamamlandı'yı geri al</button>` : ''}</div>
     ${r.done ? `<div class="sub" style="margin-top:6px">Tamamlandı: ${fD(r.done.at)} ${fT(r.done.at)} · ${esc(r.done.by || '')}${r.up ? ' · Yüklendi: ' + fD(r.up.at) + ' ' + esc(r.up.by || '') : ''}</div>` : ''}${purgeNote(r)}</div>`;
   return `<div class="kc ${kind}"><div class="row"><b>${kind === 'pak' ? '📦' : '📷'} ${KN[kind]}</b><span class="sub">${n - nv} fotoğraf${nv ? ' · ' + nv + ' video' : ''}</span><span style="flex:1"></span>${r.up ? '<span class="pill ok">sunucuya yüklendi</span>' : r.done ? '<span class="pill ok">tamamlandı</span>' : ''}</div>
-    ${ck}${n ? `<div class="th">${r.ph.map((x, i) => tile(x, kind, i, r)).join('')}</div>` : ''}
-    <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><button type="button" class="big1 ${kind === 'pak' ? 'p2' : ''}" data-f="cam" data-k="${kind}">${kind === 'pak' ? '📦' : '📷'} Fotoğraf çek (seri)</button><button type="button" data-f="shot" data-k="${kind}" title="Telefonun kamera uygulaması ya da galeriden seç">🖼 Galeri / tek</button><button type="button" data-f="vid" data-k="${kind}">🎥 Video</button>
+    ${ck}${kind === 'once' ? (() => { const m = tagCnt(r); return `<div class="tagsum">${TAGS.map(t => { const c = m[t] || 0; return `<span class="tgs ${c >= TAG_N ? 'ok' : c ? 'part' : 'miss'}" data-f="cam" data-k="once" data-tag="${esc(t)}" title="Bu etiketle kamerayı aç">${c >= TAG_N ? '✓' : c ? '◐' : '✗'} ${esc(t)} ${c}/${TAG_N}</span>`; }).join('')}</div>`; })() : ''}${n ? `<div class="th">${r.ph.map((x, i) => tile(x, kind, i, r)).join('')}</div>` : ''}
+    <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><button type="button" class="big1 ${kind === 'pak' ? 'p2' : ''}" data-f="cam" data-k="${kind}">${kind === 'pak' ? '📦' : '📷'} Fotoğraf çek (seri)</button><button type="button" data-f="shot" data-k="${kind}" title="Galeriden bir ya da birden çok fotoğraf seçin: fotoğrafların köşesindeki yuvarlağa dokunarak işaretleyip Bitti'ye basın">🖼 Galeriden seç (çoklu)</button><button type="button" data-f="vid" data-k="${kind}">🎥 Video</button>
       ${n && !r.done ? `<button type="button" class="pri" data-f="done" data-k="${kind}">✓ Fotoğraf tamamlandı</button>` : ''}${r.done && !r.up ? `<button type="button" data-f="undone" data-k="${kind}">Tamamlandı'yı geri al</button>` : ''}</div>
     ${r.done ? `<div class="sub" style="margin-top:6px">Tamamlandı: ${fD(r.done.at)} ${fT(r.done.at)} · ${esc(r.done.by || '')}${r.up ? ' · Yüklendi: ' + fD(r.up.at) + ' ' + esc(r.up.by || '') : ''}</div>` : ''}${purgeNote(r)}</div>`; }
 /* "Yüklendi" denince fotoğraf / videolar 5 gün sonra programdan silinir (asıl kopyası şirket sunucusundaki klasörde) */
@@ -150,7 +154,7 @@ async function purgeOld() { if (!PS || !PS.blobDel || (me().role || 'guest') ===
     nr.purged = { at: Date.now(), n: nr.ph.length, nv: nr.ph.filter(isVid).length }; nr.ph = []; PH[key] = nr; try { await PS.put(key, nr); n++; } catch (e) {} }
   if (n) { render(); toast(n + ' cihazın yüklenmiş fotoğraf/videoları (5 günü dolan) programdan silindi.'); } }
 const purgeNote = r => r.purged ? `<div class="sub" style="margin-top:6px">${r.purged.n} dosya şirket sunucusuna yüklendikten 5 gün sonra programdan silindi (${fD(r.purged.at)}).</div>` : r.up && (r.ph || []).length ? `<div class="sub" style="margin-top:6px">Yüklendi; fotoğraf/videolar ${fD(r.up.at + KEEP)} tarihinde programdan silinecek.</div>` : '';
-function tile(x, kind, i, r) { return `<div class="tc">${isVid(x) ? `<video data-bid="${esc(x.b)}" muted playsinline preload="metadata" data-f="view" data-k="${kind}" data-i="${i}"></video><span class="vtag">🎬</span>` : `<img data-bid="${esc(x.b)}" alt="${i + 1}. fotoğraf" data-f="view" data-k="${kind}" data-i="${i}"${x.blur ? ' class="blr"' : ''}>${x.blur ? `<span class="btag" title="Bulanık çekilmiş olabilir (${x.blur === 'k' ? 'karanlık' : 'sallantı'})">⚠ ${x.blur === 'k' ? 'Karanlık' : 'Bulanık'}</span>` : ''}`}${r.up ? '' : `<button type="button" class="tx" data-f="phdel" data-k="${kind}" data-i="${i}" title="Sil" aria-label="Sil">✕</button>`}</div>`; }
+function tile(x, kind, i, r) { return `<div class="tc">${isVid(x) ? `<video data-bid="${esc(x.b)}" muted playsinline preload="metadata" data-f="view" data-k="${kind}" data-i="${i}"></video><span class="vtag">🎬</span>` : `<img data-bid="${esc(x.b)}" alt="${i + 1}. fotoğraf" data-f="view" data-k="${kind}" data-i="${i}"${x.blur ? ' class="blr"' : ''}>${x.tag ? `<span class="ttag">${esc(x.tag)}</span>` : ''}${x.blur ? `<span class="btag" title="Bulanık çekilmiş olabilir (${x.blur === 'k' ? 'karanlık' : 'sallantı'})">⚠ ${x.blur === 'k' ? 'Karanlık' : 'Bulanık'}</span>` : ''}`}${r.up ? '' : `<button type="button" class="tx" data-f="phdel" data-k="${kind}" data-i="${i}" title="Sil" aria-label="Sil">✕</button>`}</div>`; }
 function pendList() { const L = Object.values(PH).filter(r => r.done && !r.up && (r.ph || []).length).sort((a, b) => a.done.at - b.done.at);
   const blk = kind => { const A = L.filter(r => r.kind === kind); return `<div class="pl"><div class="plh">${KN[kind]} <span class="pill">${A.length}</span></div>${A.map(r => `<div class="pi"><div><b>${esc(r.pr)}</b> · ${esc(r.model)} <span class="sub">${esc(r.sn)}</span><div class="sub">${r.ph.length} foto · tamamlandı ${fD(r.done.at)} · ${esc(r.done.by || '')}</div><div class="sub mono">${esc(folderOf(r))}${kind === 'pak' ? '\\PAKETLEME' : ''}</div></div>
       <div class="row" style="gap:6px;margin-top:6px"><button type="button" data-f="zip" data-r="${esc(r.key)}">📁 Klasör oluştur</button><button type="button" class="pri" data-f="up" data-r="${esc(r.key)}">✓ Yüklendi</button></div></div>`).join('') || '<div class="sub">Bekleyen yok</div>'}</div>`; };
@@ -161,7 +165,7 @@ function viewFoto() {
   if (!PS) return h + '<div class="msg">Fotoğraf deposu açılamadı.</div>';
   if (SEL) { const u = SEL; h += `<div class="card"><div class="row"><div><b style="font-size:17px">${esc(u.pr)} / ${esc(u.sn)}</b><div class="sub">${esc(u.model)} · ${esc(String(u.customer || '').slice(0, 40))}</div></div><span style="flex:1"></span><button type="button" data-f="back">Değiştir</button></div>
 
-      ${kindCard(u, 'once')}${kindCard(u, 'pak')}${kindCard(u, 'yag')}</div>`; return wrapSide(h); }
+      ${kindCard(u, 'once')}${kindCard(u, 'rot')}${kindCard(u, 'pak')}${kindCard(u, 'yag')}</div>`; return wrapSide(h); }
   h += `<input id="q" type="search" placeholder="Seri no, proje no veya model ara" value="${esc(Q)}" inputmode="search" style="margin-top:12px">`;
   /* yalnız testi bitmiş cihazlar (tamamlananlar, test adımı bitti; test adımı olmayan cihaz da gösterilir) */
   const tDone = u => u.src === 'plandone' || u.done || (u.tc ? !!u.tc[1] : !(u.ops || []).some(o => o && o[0] === 'T'));
@@ -244,15 +248,15 @@ function viewClose() { const o = $('vw'); if (o) o.remove(); VW = null; }
 document.addEventListener('keydown', e => { if (!VW) return; if (e.key === 'ArrowRight') viewGo(1); else if (e.key === 'ArrowLeft') viewGo(-1); else if (e.key === 'Escape') viewClose(); });
 /* ---------------- seri çekim: uygulama içi kamera; her deklanşörde fotoğraf arka planda yüklenir ---------------- */
 let CAM = null;
-async function camOpen(kind) {
+async function camOpen(kind, tag0) {
   const u = SEL; if (!u) return;
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('Bu bağlantıda kamera açılamıyor (https adresi gerekir); “Galeri / tek” ile ekleyin.'); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('Bu bağlantıda kamera açılamıyor (https adresi gerekir); “Galeriden seç” ile ekleyin.'); return; }
   /* bazı Samsung tabletlerde yüksek çözünürlük isteğinde ya da ImageCapture'da kamera siyah görüntü veriyor: görüntü gelmezse daha düşük ayarla yeniden denenir,
      çalışan ayar bu cihazda hatırlanır; hiçbiri görüntü vermezse cihazın kendi kamerası önerilir */
   let lv0 = 0; try { lv0 = Math.min(CAMLV.length - 1, Math.max(0, +localStorage.getItem('tms-cam-lv') || 0)); } catch (e) {}
   const o = document.createElement('div'); o.id = 'cam';
-  o.innerHTML = `<video id="camV" autoplay playsinline muted></video><div class="camtop"><b>${esc(u.pr)} / ${esc(u.sn)}</b> · ${KN[kind]}<div id="camN2" class="camn2">Kamera açılıyor…</div></div><div class="camfl" id="camF"></div><div class="came" id="camE" hidden></div>
-    <div class="cambar"><button type="button" id="camX">Bitti</button><button type="button" id="camFl" aria-label="Flaş"></button><button type="button" id="camS" aria-label="Fotoğraf çek" disabled></button><label class="camalt" title="Uygulama içi kamera görüntü vermezse: cihazın kendi kamera uygulaması">📷 Cihaz kamerası<input type="file" id="camAlt" accept="image/*" capture="environment" hidden></label><span id="camN">0/0</span></div>`;
+  o.innerHTML = `<video id="camV" autoplay playsinline muted></video><div class="camtop"><b>${esc(u.pr)} / ${esc(u.sn)}</b> · ${KN[kind]}<div id="camN2" class="camn2">Kamera açılıyor…</div><button type="button" class="camvw" id="camVw">🖥 Ekran siyahsa dokunun</button></div><canvas id="camC" hidden></canvas><div class="camfl" id="camF"></div><div class="came" id="camE" hidden></div>
+    ${kind === 'once' ? '<div class="camtags" id="camT"></div>' : ''}<div class="cambar"><button type="button" id="camX">Bitti</button><button type="button" id="camFl" aria-label="Flaş"></button><button type="button" id="camS" aria-label="Fotoğraf çek" disabled></button><label class="camalt" title="Uygulama içi kamera görüntü vermezse: cihazın kendi kamera uygulaması">📷 Cihaz kamerası<input type="file" id="camAlt" accept="image/*" capture="environment" hidden></label><span id="camN">0/0</span></div>`;
   document.body.appendChild(o); const v = $('camV');
   let st = null, lv = lv0, why = '';
   $('camX').onclick = () => { if (!CAM) { try { st && st.getTracks().forEach(t => t.stop()); } catch (e) {} o.remove(); camGone = true; } else camClose(); }; let camGone = false;
@@ -266,7 +270,7 @@ async function camOpen(kind) {
   if (camGone) return;
   if (!st) { const n2 = $('camN2'); if (n2) n2.innerHTML = '<b style="color:#ffb4ab">Uygulama içi kamera açılamadı (' + esc(why) + ').</b><br>Alttaki <b>📷 Cihaz kamerası</b> düğmesiyle cihazın kendi kamerasından çekin; her fotoğraf hemen kaydedilir.';
     CAM = { kind, u, st: { getTracks: () => [] }, tr: { readyState: 'ended' }, ic: null, n: 0, ok: 0, err: 0, q: 0, enc: 0, hist: [], busy: Promise.resolve(), torch: false, fl: [], fm: 'off', alt: true };
-    camAltBind(); $('camFl').hidden = true; $('camS').hidden = true; return; }
+    camAltBind(); camTagInit(CAM, tag0); $('camFl').hidden = true; $('camS').hidden = true; $('camVw').hidden = true; camLog({ res: 'acilamadi', why }); return; }
   try { localStorage.setItem('tms-cam-lv', String(lv)); } catch (e) {}
   const tr = st.getVideoTracks()[0]; let ic = null; try { if (window.ImageCapture && lv === 0) ic = new ImageCapture(tr); } catch (e) {}
   /* flaş: karar kullanıcının (kapalı / çekimde flaş / sürekli ışık); otomatik değil */
@@ -275,7 +279,8 @@ async function camOpen(kind) {
   try { if (ic && ic.getPhotoCapabilities) { const pc = await ic.getPhotoCapabilities(); fl = pc.fillLightMode || []; } } catch (e) {}
   let fm = 'off'; try { fm = localStorage.getItem('tms-flash') || 'off'; } catch (e) {}
   CAM = { kind, u, st, tr, ic, n: 0, ok: 0, err: 0, q: 0, enc: 0, hist: [], busy: Promise.resolve(), torch, fl, fm, lv };
-  $('camS').disabled = false; camCount(); camAltBind();
+  $('camS').disabled = false; camCount(); camAltBind(); camTagInit(CAM, tag0); camVwInit(CAM);
+  camLog({ res: 'acildi', lv, set: (() => { try { const x = tr.getSettings(); return { w: x.width, h: x.height, fps: x.frameRate, dev: String(x.deviceId || '').slice(0, 8) }; } catch (e) { return null; } })() });
   $('camS').onclick = camShot; $('camX').onclick = camClose; $('camFl').onclick = camFlash; camFlashUi(); camTorch(); CAM.iv = setInterval(camSample, 350); }
 /* kamera ayar basamakları: 0 = en yüksek çözünürlük + ImageCapture, 1 = Full HD, 2 = arka kamera varsayılan, 3 = herhangi bir kamera */
 const CAMLV = [{ facingMode: { ideal: 'environment' }, width: { ideal: 4096 }, height: { ideal: 3072 } }, { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, { facingMode: { ideal: 'environment' } }, true];
@@ -286,7 +291,24 @@ async function camAlive(v, ms) { const t0 = performance.now(), c = document.crea
     try { g.drawImage(v, 0, 0, 64, 48); const d = g.getImageData(0, 0, 64, 48).data; let mx = 0; for (let i = 0; i < d.length; i += 4) { const y = d[i] + d[i + 1] + d[i + 2]; if (y > mx) mx = y; } if (mx > 12) return true; } catch (e) { return true; } }
   return false; }
 /* cihazın kendi kamerasıyla çekim (yedek yol): her fotoğraf aynı sayaçla kaydedilir */
-function camAltBind() { const i = $('camAlt'); if (!i) return; i.onchange = () => { const C = CAM; const fs = [...(i.files || [])]; i.value = ''; if (!C || !fs.length) return; for (const f of fs) { C.n++; camSave(C, f); } }; }
+function camAltBind() { const i = $('camAlt'); if (!i) return; i.onchange = () => { const C = CAM; const fs = [...(i.files || [])]; i.value = ''; if (!C || !fs.length) return; for (const f of fs) { C.n++; const tg = camTagTake(C); camSave(C, f, tg ? { tag: tg } : null); } }; }
+const camLog = o => { try { if (parent.TMSBLURLOG) parent.TMSBLURLOG(Object.assign({ app: 'foto-kamera', ua: navigator.userAgent.slice(0, 160) }, o)); } catch (e) {} };
+/* etiketler: seçili etiketle çekilir; etiket 5'e ulaşınca sıradaki eksik etikete geçer */
+function camTagInit(C, tag0) { if (C.kind !== 'once') return; const r = recOf(C.u, 'once') || {}; C.tc = tagCnt(r); C.tag = tag0 && TAGS.includes(tag0) ? tag0 : (TAGS.find(t => (C.tc[t] || 0) < TAG_N) || ''); camTagUi(C); }
+function camTagTake(C) { if (!C || C.kind !== 'once' || !C.tag) return ''; const t = C.tag; C.tc[t] = (C.tc[t] || 0) + 1;
+  if (C.tc[t] >= TAG_N) { const i = TAGS.indexOf(t), nx = TAGS.slice(i + 1).concat(TAGS.slice(0, i)).find(x => (C.tc[x] || 0) < TAG_N); if (nx) { C.tag = nx; toast('✓ ' + t + ' tamam · şimdi: ' + nx); } } camTagUi(C); return t; }
+function camTagUi(C) { const el = $('camT'); if (!el || !C.tc) return;
+  el.innerHTML = TAGS.map(t => { const c = C.tc[t] || 0; return `<button type="button" class="${t === C.tag ? 'on' : ''} ${c >= TAG_N ? 'ok' : ''}" data-ctag="${esc(t)}">${c >= TAG_N ? '✓ ' : ''}${esc(t)} <small>${c}/${TAG_N}</small></button>`; }).join('') + `<button type="button" class="${!C.tag ? 'on' : ''}" data-ctag="">Diğer</button>`;
+  el.querySelectorAll('[data-ctag]').forEach(b => b.onclick = () => { C.tag = b.dataset.ctag; camTagUi(C); }); const on = el.querySelector('.on'); if (on && on.scrollIntoView) try { on.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch (e) {} }
+/* görüntü modu: bazı Samsung tabletlerde kamera çalıştığı hâlde video öğesi siyah görünüyor; görüntü bir tuvale çizilerek gösterilir. Seçim bu cihazda hatırlanır. */
+function camVwInit(C) { const b = $('camVw'); if (!b) return; let on = false; try { on = localStorage.getItem('tms-cam-cv') === '1'; } catch (e) {}
+  const set = v => { C.cv = v; const vd = $('camV'), cv = $('camC'); vd.style.opacity = v ? '0' : ''; vd.style.position = v ? 'absolute' : ''; vd.style.width = v ? '2px' : ''; vd.style.height = v ? '2px' : ''; cv.hidden = !v;
+    b.textContent = v ? '🖥 Görüntü modu: tuval (eski moda dön)' : '🖥 Ekran siyahsa dokunun'; try { localStorage.setItem('tms-cam-cv', v ? '1' : '0'); } catch (e) {} if (v) camCvLoop(C); };
+  b.onclick = () => { set(!C.cv); camLog({ res: C.cv ? 'tuval-acik' : 'tuval-kapali' }); }; set(on); }
+function camCvLoop(C) { const cv = $('camC'), v = $('camV'); if (!C.cv || CAM !== C || !cv) return; const W = cv.clientWidth * (devicePixelRatio || 1) | 0, H = cv.clientHeight * (devicePixelRatio || 1) | 0;
+  if (W && H) { if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } const g = cv.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+    if (v.videoWidth) { const k = Math.min(W / v.videoWidth, H / v.videoHeight), w = v.videoWidth * k, h = v.videoHeight * k; try { g.drawImage(v, (W - w) / 2, (H - h) / 2, w, h); } catch (e) {} } }
+  requestAnimationFrame(() => camCvLoop(C)); }
 const FLN = { off: '⚡ Flaş kapalı', on: '⚡ Flaş açık', torch: '🔦 Sürekli ışık' };
 const camCanFlash = C => C.torch || C.fl.includes('flash');
 function camFlashUi() { const C = CAM, b = $('camFl'); if (!C || !b) return; if (!camCanFlash(C)) { b.textContent = '⚡ Flaş yok'; b.title = 'Bu telefonda tarayıcı flaşı kontrol etmeye izin vermiyor (çoğu iPhone). Işık için telefonun fener düğmesini kullanın.'; b.disabled = true; return; }
@@ -312,8 +334,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 /* deklanşör: kare HEMEN alınır (eskiden sıraya giriyordu; "Bitti"ye basınca sıradaki kareler kayboluyordu). Görüntü sallanıyorsa 0,8 sn'ye kadar
    net bir an beklenir; gelmezse kare yine KAYDEDİLİR ama üzerine "⚠ Bulanık" işareti konur (personel kaydetmeyi unutup fotoyu kaybetmesin). */
 function camShot() { const C = CAM; if (!C) return; C.n++; camCount(); const f = $('camF'); if (f) { f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); }
-  C.busy = C.busy.then(() => camGrab(C)).catch(e => { C.err++; C.lastErr = e.message || String(e); camCount(); }); }
-async function camGrab(C) { while (C.enc >= 3) await sleep(80); /* bellek: en çok 3 büyük kare aynı anda kodlanır */
+  const tg = camTagTake(C); C.busy = C.busy.then(() => camGrab(C, tg)).catch(e => { C.err++; C.lastErr = e.message || String(e); camCount(); }); }
+async function camGrab(C, tg) { const TG = tg ? { tag: tg } : null; while (C.enc >= 3) await sleep(80); /* bellek: en çok 3 büyük kare aynı anda kodlanır */
   const v = $('camV'); C.grab = true; let ok = false, s = null, cv = null, tp = null, waited = 0; const ref = camRef(C), t0 = performance.now();
   try { for (let k = 0; k < 8 && !(v && v.readyState >= 2 && v.videoWidth && C.tr.readyState === 'live' && !C.tr.muted); k++) { if (v && v.paused) { try { await v.play(); } catch (e) {} } await sleep(150); }
     const useFlash = C.fm === 'on' && C.fl.includes('flash'), pulse = C.fm === 'on' && !useFlash && C.torch; if (pulse) { await camTorch(true); await sleep(450); }
@@ -326,13 +348,13 @@ async function camGrab(C) { while (C.enc >= 3) await sleep(80); /* bellek: en ç
     if (pulse) camTorch(false); else if (C.fm === 'torch') camTorch(true);
   } finally { C.grab = false; }
   const log = o => { try { if (parent.TMSBLURLOG) parent.TMSBLURLOG(Object.assign({ app: 'foto-seri', v: s ? s.v : null, mean: s ? s.mean : null, ref, waited, w: cv ? cv.width : 0, h: cv ? cv.height : 0 }, o)); } catch (e) {} };
-  if (tp) { log({ res: 'ok', flag: false, src: 'takePhoto' }); camSave(C, tp); return; }
+  if (tp) { log({ res: 'ok', flag: false, src: 'takePhoto' }); camSave(C, tp, TG); return; }
   if (!cv) { C.black = (C.black || 0) + 1; C.lastErr = 'Kamera görüntü vermedi (siyah kare) — kaydedilmedi, kamera yeniden başlatıldı; tekrar çekin.'; log({ res: 'siyah', flag: true }); camCount(); camRestart(C); return; }
   const dark = s.mean < 25; C.enc = (C.enc || 0) + 1;
   cv.toBlob(blob => { C.enc--; cv.width = cv.height = 0;
     if (!blob) { C.err++; C.lastErr = 'Kare kaydedilemedi (bellek)'; log({ res: 'hata', flag: true }); camCount(); return; }
-    if (!ok || dark) { C.bl = (C.bl || 0) + 1; log({ res: dark ? 'karanlik' : 'bulanik', flag: true }); camSave(C, blob, { blur: dark ? 'k' : 'b' }); C.lastErr = (dark ? 'Son fotoğraf karanlık' : 'Son fotoğraf bulanık / sallantılı') + ' — kaydedildi ama altına ⚠ işareti kondu; gerekirse tekrar çekin.'; camCount(); return; }
-    log({ res: 'ok', flag: false }); camSave(C, blob); }, 'image/jpeg', 0.92); }
+    if (!ok || dark) { C.bl = (C.bl || 0) + 1; log({ res: dark ? 'karanlik' : 'bulanik', flag: true }); camSave(C, blob, Object.assign({ blur: dark ? 'k' : 'b' }, TG)); C.lastErr = (dark ? 'Son fotoğraf karanlık' : 'Son fotoğraf bulanık / sallantılı') + ' — kaydedildi ama altına ⚠ işareti kondu; gerekirse tekrar çekin.'; camCount(); return; }
+    log({ res: 'ok', flag: false }); camSave(C, blob, TG); }, 'image/jpeg', 0.92); }
 function camSave(C, blob, meta) { C.q++; C.lastErr = ''; camCount();
   addPhoto(C.u, C.kind, blob, '.jpg', meta).then(() => { C.ok++; camUpd(C); }, e => { C.err++; C.lastErr = e.code === 'too_large' ? 'Sunucu programı güncel değil (büyük dosya parça parça gönderilemedi)' : (e.message || String(e)); camUpd(C); }); }
 /* kamera kapandıktan sonra da yükleme sayacı ekranda kalır (alttaki yüzen kutu) */
@@ -348,7 +370,9 @@ async function makeZip(r) {
   if (!HUB || !HUB.zipDownload) { toast('ZIP hazırlanamadı (program güncel değil).'); return; }
   const name = folderOf(r) + (r.kind === 'pak' ? ' PAKETLEME' : r.kind === 'yag' ? ' YAGMUR TESTI' : '') + '.zip';   // fotoğraflar ZIP'in kökünde; alt klasör yok
   toast('Klasör hazırlanıyor (' + r.ph.length + ' fotoğraf)…');
-  try { const files = []; for (let i = 0; i < r.ph.length; i++) files.push({ path: [r.pr, r.sn, r.kind === 'pak' ? 'paketleme' : r.kind === 'yag' ? 'yagmur' : 'foto', String(i + 1).padStart(2, '0')].join('_') + (r.ph[i].ext || '.jpg'), url: await PS.blobUrl(r.ph[i].b) });
+  try { const files = []; for (let i = 0; i < r.ph.length; i++) files.push({ path: [r.pr, r.sn, r.kind === 'pak' ? 'paketleme' : r.kind === 'yag' ? 'yagmur' : 'foto', String(i + 1).padStart(2, '0')].concat(r.ph[i].tag ? [tagFile(r.ph[i].tag)] : []).join('_') + (r.ph[i].ext || '.jpg'), url: await PS.blobUrl(r.ph[i].b) });
+    const rr = r.kind === 'once' ? PH[String(r.key).replace(/\|once$/, '|rot')] : null;   /* rotalock vana videoları cihaz fotoğraflarıyla aynı klasörde */
+    if (rr) for (let i = 0; i < (rr.ph || []).length; i++) files.push({ path: [r.pr, r.sn, 'rotalock', String(i + 1).padStart(2, '0')].join('_') + (rr.ph[i].ext || '.mp4'), url: await PS.blobUrl(rr.ph[i].b) });
     const n = await HUB.zipDownload(name, files); toast(name + ' indirildi (' + (n / 1048576).toFixed(1) + ' MB).'); }
   catch (e) { toast('Klasör oluşturulamadı: ' + (e.message || e)); }
 }
@@ -567,11 +591,12 @@ document.addEventListener('click', async e => { const t = e.target.closest('[dat
   if (d.f === 'ck') { const c = CKF[d.k]; if (c && HUB && HUB.ckOpen) { await HUB.ckOpen(c[0], { id: SEL.id, pr: SEL.pr, sn: SEL.sn, model: SEL.model }); render(); thumbs(); } return; }
   if (d.f === 'shot') { KND = d.k; if (!(await ckFirst(d.k))) return; $('fIn').click(); }
   if (d.f === 'vid' || d.f === 'vidg') { KND = d.k; if (!(await ckFirst(d.k))) return; $(d.f === 'vid' ? 'vIn' : 'vgIn').click(); return; }
-  if (d.f === 'cam') { if (!(await ckFirst(d.k))) return; camOpen(d.k); return; }
+  if (d.f === 'cam') { if (!(await ckFirst(d.k))) return; camOpen(d.k, d.tag); return; }
   if (d.f === 'view') { viewOpen(SEL, d.k, +d.i); return; }
   if (d.f === 'done' || d.f === 'undone') { const u = SEL; const key = pk(u, d.k), r = PH[key]; if (!r) return; r.done = d.f === 'done' ? { at: Date.now(), by: me().name } : null; await PS.put(key, r); if (d.f === 'done' && HUB && HUB.tmSet && d.k !== 'yag') HUB.tmSet(u.id, d.k === 'pak' ? 'pak' : 'foto'); render(); thumbs(); toast(d.f === 'done' ? KN[d.k] + ' tamamlandı.' : 'Geri alındı.'); return; }
   if (d.f === 'zip') { const r = PH[d.r]; if (r) makeZip(r); return; }
-  if (d.f === 'up') { const r = PH[d.r]; if (!r) return; r.up = { at: Date.now(), by: me().name }; await PS.put(d.r, r); render(); toast(folderOf(r) + (r.kind === 'pak' ? ' PAKETLEME' : r.kind === 'yag' ? ' YAGMUR TESTI' : '') + ' yüklendi olarak işaretlendi.'); return; }
+  if (d.f === 'up') { const r = PH[d.r]; if (!r) return; r.up = { at: Date.now(), by: me().name }; await PS.put(d.r, r);
+    if (r.kind === 'once') { const kr = String(d.r).replace(/\|once$/, '|rot'), rr = PH[kr]; if (rr && (rr.ph || []).length && !rr.up) { rr.up = Object.assign({}, r.up); await PS.put(kr, rr); } } render(); toast(folderOf(r) + (r.kind === 'pak' ? ' PAKETLEME' : r.kind === 'yag' ? ' YAGMUR TESTI' : '') + ' yüklendi olarak işaretlendi.'); return; }
   if (d.f === 'wk') { WK += +d.k; render(); }
   if (d.f === 'nav') { if (PV === 'day') DY += +d.k; else WK += +d.k; render(); }
   if (d.f === 'pv') { PV = d.k; render(); }
