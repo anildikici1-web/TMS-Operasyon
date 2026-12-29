@@ -191,10 +191,10 @@ const deptPerm = n => { const o = (DATA.deptPerm || {})[n]; const d = deptDefaul
 /* dir (direkt onay) birime değil kişiye verilir; yöneticide de ancak işaretlenirse */
 const pkOf = p => p.pos && posById(p.pos) ? Object.assign(p.role === 'admin' ? Object.fromEntries(PK_RIGHTS.map(([k]) => [k, 1])) : {}, p.pk || {}, { dir: p.pk && p.pk.dir ? 1 : 0 }) : Object.assign(p.role === 'admin' ? Object.fromEntries(PK_RIGHTS.map(([k]) => [k, 1])) : Object.assign({}, deptPerm(p.dept || '').pk, p.pk || {}), { dir: p.pk && p.pk.dir ? 1 : 0 });
 function applyDeptPerm(p) { if (!p || p.role === 'admin') return; const d = deptPerm(p.dept || ''), dir = p.pk && p.pk.dir; p.perm = Object.assign({}, d.tabs); p.pk = Object.assign({}, d.pk); if (dir) p.pk.dir = 1; }
-const PERM_TABS = [['test', 'Test Merkezi'], ['cz', 'CoolZone'], ['fat', 'FAT'], ['cal', 'Kalibrasyon'], ['plan', 'Planlama'], ['punch', 'Punch'], ['etiket', 'Etiket'], ['proses', 'Proses Kontrol'], ['s5', '5S'], ['mobil', 'Fotoğraf (mobil)'], ['tmm', 'Test (mobil)'], ['n2', 'Azot hesabı'], ['pset', 'Basınç set değerleri'], ['imalat', 'İmalat Hattı'], ['ik', 'İnsan Kaynakları'], ['mkdoc', 'Proje Dokümanları'], ['gorev', 'Görevler'], ['toplanti', 'Toplantı notları']];
+const PERM_TABS = [['test', 'Test Merkezi'], ['cz', 'CoolZone'], ['fat', 'FAT'], ['cal', 'Kalibrasyon'], ['plan', 'Planlama'], ['punch', 'Punch'], ['etiket', 'Etiket'], ['proses', 'Proses Kontrol'], ['s5', '5S'], ['mobil', 'Fotoğraf (mobil)'], ['tmm', 'Test (mobil)'], ['n2', 'Azot hesabı'], ['pset', 'Basınç set değerleri'], ['imalat', 'İmalat Hattı'], ['ik', 'İnsan Kaynakları'], ['mkdoc', 'Proje Dokümanları'], ['gorev', 'Görevler']];
 const PERM_DEF = { test: 'e', fat: 'v', cal: 'v', plan: 'v', punch: 'e', etiket: 'v', s5: 'e', mobil: 'e', tmm: 'e', n2: 'e' };
 const PERM_N = { e: 'Düzenler', v: 'Görüntüler', n: 'Göremez' };
-function subCan(r, tab, S) { S = S || SESSION; if (!S) return false; if (S.role === 'admin') return true; if (S.role === 'guest') return false; tab = tab || TAB; if (tab === 'toplanti') { const S1 = S || SESSION, r1 = S1 ? S1.role : 'guest'; if (r1 === 'guest' || r1 === 'punch') return 'n'; if (r1 === 'admin') return 'e'; return (S1.perm || {}).toplanti || 'v'; }   /* Toplantı notları: herkes kendi aksiyonlarını görür; toplantı açmak / düzenlemek için Düzenler yetkisi */ if (tab === 'pmob') tab = 'plan'; if (tab === 'canli') tab = 'test';
+function subCan(r, tab, S) { S = S || SESSION; if (!S) return false; if (S.role === 'admin') return true; if (S.role === 'guest') return false; tab = tab || TAB; if (tab === 'pmob') tab = 'plan'; if (tab === 'canli') tab = 'test';
   if (permOf(tab, S) !== 'e') return false;
   if (tab === 'punch' && S.pk) return r === 'a' ? !!S.pk.open : !!S.pk.edit;   // Punch'ta ekler/siler ayrı sorulmaz: Punch haklarındaki "Punch açar" ve "Düzenler / siler" geçerli
   const x = (S.sub || {})[tab]; return !x || x[r] !== false; }
@@ -283,37 +283,6 @@ async function ikPoll() { try { if (!SESSION || permOf('ik') === 'n' || !(await 
     if (yeni.length) try { localStorage.setItem('tms-ik-bild', JSON.stringify(seen.concat(yeni.map(x => x.id)).slice(-300))); } catch (e) {}
   } catch (e) {} }
 setInterval(ikPoll, 60000); setTimeout(ikPoll, 4000);
-/* ================= Toplantı notları: termin hatırlatması =================
-   Açık olan her bilgisayar 30 dk'da bir adayları sunucuya yollar; sunucu aynı anahtarı 20 saatte bir kez gönderir (/api/push/remind).
-   Kural: termine 2 gün kala ve termin günü sorumluya; termin geçince her gün sorumluya + toplantıyı açana; 7 gün geçince sorumlunun yöneticisine.
-   İçe aktarılan eski aksiyonlar (termini içe aktarmadan önce geçmiş) cfg.remOld açılmadıkça hatırlatılmaz. Saat 08:30'dan önce gönderilmez. */
-const TMSTPREM = (() => {
-  const nrm = s => String(s || '').toLocaleLowerCase('tr').replace(/[çğıöşü]/g, c => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u' }[c])).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  function matcher() { const P = (DATA ? DATA.people : []).filter(p => p.active !== false).map(p => ({ id: p.id, t: nrm(p.name).split(/[^a-z]+/).filter(Boolean) }));
-    return txt => { const out = []; for (const seg of String(txt || '').split(/[,/;&\n]|\s-\s|\bve\b|\+/)) { const t = nrm(seg).replace(/\b(bey|hanim|hn|by)\b/g, ' ').split(/[^a-z.]+/).map(x => x.replace(/\.+$/, '')).filter(Boolean), full = t.filter(x => x.length > 1); if (!full.length) continue;
-      let c = P.filter(p => t.every(x => p.t.some(y => x.length === 1 ? y[0] === x : y.startsWith(x)))); if (full.length < 2 && t.length < 2) c = c.filter(p => p.t.includes(full[0])).filter((p, i, a) => a.length === 1);
-      if (c.length > 1) { const ex = c.filter(p => full.every(x => p.t.includes(x))); if (ex.length) c = ex; } if (c.length === 1 && !out.includes(c[0].id)) out.push(c[0].id); } return out; }; }
-  const iso = d => { const x = new Date(d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
-  const dTR = d => d ? String(d).split('-').reverse().join('.') : '';
-  async function run() { try { if (!SESSION || SESSION.role === 'guest' || SESSION.role === 'punch' || !(await TMSSRV.ready())) return;
-      const now = new Date(); if (now.getHours() * 60 + now.getMinutes() < 8 * 60 + 30) return;
-      const all = (await TMSSTORE('toplanti').all()) || {}, cfg = all.cfg || {}, mt = matcher(), today = iso(Date.now()), day = 864e5;
-      try { await TMSGOREV.load(); } catch (e) {}
-      const items = [];
-      for (const [k, m] of Object.entries(all)) { if (!k.startsWith('m:') || !m || m.del) continue; const op = m.cby ? [m.cby] : mt(m.by);
-        for (const it of m.items || []) { if (it.st !== 'acik' || !it.due) continue; if (m.imp && !cfg.remOld && cfg.impAt && it.due < cfg.impAt) continue;
-          const to = it.whoIds && it.whoIds.length ? it.whoIds : mt(it.who); if (!to.length) continue;
-          const dd = Math.round((new Date(it.due + 'T12:00') - new Date(today + 'T12:00')) / day), url = '/app?go=toplanti&id=' + encodeURIComponent(m.id), tt = String(m.title || 'Toplantı').slice(0, 50), body = String(it.text || '').slice(0, 140);
-          if (dd === 2) items.push({ key: 'tp|' + it.id + '|d2|' + it.due, to, url, title: 'Aksiyon termini 2 gün sonra: ' + tt, body: body + ' · termin ' + dTR(it.due) });
-          else if (dd === 0) items.push({ key: 'tp|' + it.id + '|d0|' + it.due, to, url, title: 'Aksiyon termini bugün: ' + tt, body });
-          else if (dd < 0) { items.push({ key: 'tp|' + it.id + '|late|' + today, to: [...new Set([...to, ...op])].slice(0, 5), url, title: 'Aksiyon termini ' + (-dd) + ' gün geçti: ' + tt, body: body + ' · termin ' + dTR(it.due) + ' · Bitince Toplantı notları › Aksiyonlarım › Tamamladım' });
-            if (dd <= -7) { const mg = [...new Set(to.flatMap(id => { try { return TMSGOREV.mgrsOf(id) || []; } catch (e) { return []; } }))].filter(x => !to.includes(x)).slice(0, 5);
-              if (mg.length) items.push({ key: 'tp|' + it.id + '|mgr|' + today, to: mg, url, title: 'Ekibinde 7 günü geçen aksiyon: ' + tt, body: body + ' · termin ' + dTR(it.due) }); } } } }
-      for (let i = 0; i < items.length; i += 250) await fetch('/api/push/remind', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: items.slice(i, i + 250) }) });
-    } catch (e) {} }
-  setTimeout(run, 90000); setInterval(run, 30 * 60000); return { run };
-})();
-
 /* Web Push: program kapalıyken de telefona / bilgisayara bildirim. Kurulum yok: kişi bir kez "Bu cihaza bildirim gelsin"e basar
    (iPhone'da önce Safari › Ana Ekrana Ekle). Sunucu içeriksiz push gönderir, metni servis çalışanı /api/push/inbox'tan çeker. */
 const TMSPUSH = (() => {
@@ -347,8 +316,7 @@ const TMSGO = (() => { let pend = null;
     if (g === 'ticket' || g === 'home') { showTab('home'); setTimeout(() => { const b = document.getElementById('tkAdm'); if (b) b.scrollIntoView({ behavior: 'smooth' }); }, 400); return; }
     if (!TABS.some(x => x[0] === g)) return; openPage(g);
     if (g === 'punch') appCall('plan', '__tmsPkFocus', [q.get('pr') || '', q.get('no') || '']);
-    if (g === 's5' && q.get('id')) appCall('s5', '__tmsS5Focus', [q.get('id')]);
-    if (g === 'toplanti' && q.get('id')) appCall('toplanti', '__tmsTpFocus', [q.get('id')]); }
+    if (g === 's5' && q.get('id')) appCall('s5', '__tmsS5Focus', [q.get('id')]); }
   try { navigator.serviceWorker && navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.tmsgo) go(e.data.tmsgo); }); } catch (e) {}
   try { const q = new URLSearchParams(location.search); if (q.get('go')) { pend = location.href; q.delete('go'); q.delete('pr'); q.delete('no'); q.delete('id'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); } } catch (e) {}
   return { go, url: (g, o) => '/app?go=' + encodeURIComponent(g) + Object.entries(o || {}).map(([k, v]) => '&' + k + '=' + encodeURIComponent(v)).join(''), flush() { if (pend && SESSION) { const u = pend; pend = null; setTimeout(() => go(u), 1200); } } }; })();   // abonelik varsa sunucudaki kaydı tazeler (kişi / İK etiketi)
@@ -713,7 +681,7 @@ window.TMSHUB = {
   /** çerçeveden dosya indirme (telefonda çerçeve içinden indirme takılabiliyor) */
   saveBlob(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); },
   /** Tamamlananlar FOTO / PAKETLEME FOTO işareti (fotoğraf yüklenince) */
-  tmSet: (k, f) => planCall('__tmsTmSet', [k, f]),
+  tmSet: (k, f, v) => planCall('__tmsTmSet', [k, f, v]),
   /** Proses Kontrol → Planlama: MK / BR / EL / PAK adımı onaylandı */
   prosSet: (k, st) => planCall('__tmsProsSet', [k, st]),
   /** Test Merkezi'nde seçilen ürün serisi / model planlamaya yazılır (split değilse iç ünite eşlemesi kalkar) */
@@ -761,7 +729,7 @@ function regChanged(src) {
 /* üst sekme → [ad, program, görünüm] */
 const TABS = [
   ['home', 'Ana sayfa', null, null], ['test', 'Test Merkezi', 'test', 'main'], ['cz', 'CoolZone', 'test', 'coolzone'], ['fat', 'FAT', 'kalite', 'fat'], ['cal', 'Kalibrasyon', 'kalite', 'cal'],
-  ['plan', 'Planlama', 'plan', ['takip', 'gantt', 'tamam', 'gaz', 'personel', 'degisim']], ['pmob', 'Plan', 'plan', ['takip', 'gantt', 'gaz']], ['punch', 'Punch', 'plan', ['eksik']], ['etiket', 'Etiket', 'plan', ['etiket']], ['proses', 'Proses Kontrol', 'proses', 'main'], ['gorev', 'Görevler', 'gorev', 'main'], ['toplanti', 'Toplantı notları', 'toplanti', 'main'], ['s5', '5S', 's5', 'main'], ['mobil', 'Fotoğraf', 'foto', 'main'], ['tmm', 'Test', 'tmm', 'main'], ['canli', 'Canlı izleme', 'test', 'live'], ['imalat', 'İmalat Hattı', 'imalat', 'main'], ['n2', 'Azot hesabı', 'n2', 'main'], ['pset', 'Basınç set değerleri', 'pset', 'main'], ['ik', 'İnsan Kaynakları', 'ik', 'main'], ['mkdoc', 'Proje Dokümanları', 'mkt', 'main'], ['ayar', 'Ayarlar', null, null],
+  ['plan', 'Planlama', 'plan', ['takip', 'gantt', 'tamam', 'gaz', 'personel', 'degisim']], ['pmob', 'Plan', 'plan', ['takip', 'gantt', 'gaz']], ['punch', 'Punch', 'plan', ['eksik']], ['etiket', 'Etiket', 'plan', ['etiket']], ['proses', 'Proses Kontrol', 'proses', 'main'], ['gorev', 'Görevler', 'gorev', 'main'], ['s5', '5S', 's5', 'main'], ['mobil', 'Fotoğraf', 'foto', 'main'], ['tmm', 'Test', 'tmm', 'main'], ['canli', 'Canlı izleme', 'test', 'live'], ['imalat', 'İmalat Hattı', 'imalat', 'main'], ['n2', 'Azot hesabı', 'n2', 'main'], ['pset', 'Basınç set değerleri', 'pset', 'main'], ['ik', 'İnsan Kaynakları', 'ik', 'main'], ['mkdoc', 'Proje Dokümanları', 'mkt', 'main'], ['ayar', 'Ayarlar', null, null],
 ];
 /* Ayarlar alt bölümleri */
 const SUBS = [
@@ -786,13 +754,11 @@ window.addEventListener('unhandledrejection', e => { const r = e.reason; TMSERR(
 const AG_NODES = {
   home: ['Ana sayfa', 230, 60], plan: ['Planlama · Etiket', 500, 235], test: ['Test Merkezi', 255, 215], tmm: ['Mobil Test (telefon)', 95, 215],
   kalite: ['FAT · Kalibrasyon', 770, 215], proses: ['Proses Kontrol', 815, 395], foto: ['Fotoğraf · Cihaz kilosu', 585, 420], s5: ['5S', 120, 395],
-  gorev: ['Görevler', 330, 430], toplanti: ['Toplantı notları', 220, 500], ik: ['İnsan Kaynakları', 110, 555], imalat: ['İmalat Hattı', 860, 555], klasor: ['Proje klasörü (ağ)', 640, 560],
+  gorev: ['Görevler', 330, 430], ik: ['İnsan Kaynakları', 110, 555], imalat: ['İmalat Hattı', 860, 555], klasor: ['Proje klasörü (ağ)', 640, 560],
   tel: ['Telefon bildirimi', 380, 560], ayar: ['Organizasyon ve yetkiler', 770, 60], srv: ['Sunucu', 500, 60],
   punch: ['Punch', 690, 320], pset: ['Basınç set değerleri', 400, 330], mkdoc: ['Proje dokümanları', 880, 140]
 };
 const AG_EDGES = [
-  { a: 'toplanti', b: 'tel', w: 'Aksiyon atandı / termine 2 gün / termin günü / gecikti / 7 gün geçti (yönetici)', h: 'TMSTPREM: açık bilgisayar 30 dk\'da bir /api/push/remind; sunucu aynı anahtarı 20 saatte bir gönderir', s: 'ag136', n: 'Termini geçen aksiyon sorumluya hatırlatılsın' },
-  { a: 'gorev', b: 'toplanti', w: 'Organizasyon: sorumlunun yöneticisi', h: 'TMSGOREV.mgrsOf — 7 gün gecikmede yöneticiye bildirim', s: 'ag136', n: 'Geciken aksiyonu yönetici görsün' },
   { a: 'plan', b: 'pset', w: 'Açık cihazlar: proje, model, soğutucu akışkan', h: 'units() — planlamadan', s: 'ag103', n: 'Set değerleri her cihaz için otomatik çıksın' },
   { a: 'pset', b: 'test', w: 'Yüksek / alçak basınç set değeri → Test Merkezi › Basınç set değerleri sekmesi', h: 'TMSPSET.forUnit + check: testçinin girdiği HP / LP karşılaştırılır; girilmeden / uyuşmadan test tamamlanmaz', s: 'ag103', n: 'Switch ayarı FG-O-09.22\'ye uygun olsun' },
   { a: 'pset', b: 'proses', w: 'Kaçak test basıncı → azot formu (basılan azot doğru / yanlış)', h: 'TMSPSET.n2check: başlangıç basıncı ≥ kaçak test basıncı (üst sınır yok); değilse form tamamlanmaz', s: 'ag103', n: 'Azot doğru basınçta basılsın' },
@@ -830,6 +796,7 @@ const AG_EDGES = [
   { a: 'foto', b: 'plan', w: 'Paketleme fotoğrafı → Paketleme proses tamam → Tamamlananlar', h: 'tmSet(pak); paketleme formları da onaylıysa PAK işaretlenir', s: 'ag11', n: 'Paketleme belgelenmeden cihaz tamamlanmış sayılmasın' },
 ];
 const AG_REV = [
+  ['ag137','29.12.2026','Toplantı notları kaldırıldı · Fotoğraflar: 2026 öncesi cihazlar ve Servera yüklendi','Toplantı notları sekmesi menüden ve yetkilerden kaldırıldı (hatırlatmalar da durdu). Ürün fotoğrafları: 2026 öncesi cihazlar (sevk tarihi, yoksa seri no yılı) bekleyen listelerinde görünmez, Tamamlanan\'da kalır; gerçekten sunucuya yüklenmeyi bekleyen fotoğrafı varsa “Sunucuya yüklenmedi” süzgecinde görünür. “Yüklendi” düğmesinin adı “Servera yüklendi” oldu ve iki kez onay sorar (klasör kopyalandı mı? / emin misiniz?). Cihaz kartında “Servera yüklendi\'yi geri al” (fotoğraflar programdan henüz silinmediyse) ve her zaman “Tamamlandı\'yı geri al” var; Tamamlandı geri alınınca Planlama\'daki fotoğraf / paketleme işareti de kalkar.','Toplantı notları sekmesini kaldırıyoruz; fotoğraflarda 2026 öncesi paketleme bekleyenleri kaldır, tamamlandıda kalsın; personel servera yüklemeden yüklendi yapmış, adı servera yüklendi olsun, iki kere sorsun, yüklendi ve tamamlandı geri alınabilsin',['foto','plan']],
   ['ag136','28.12.2026','Yeni sayfa: Toplantı notları (FG-Y-01.12)','Görevler › Toplantı notları: birimler arası toplantılar (haftalık genel, sabah, DF, tutanak, İSG Kurul, KPI, aylık kalite) FG-Y-01.12 alanlarıyla (tarih, saat, yer, süre, konu, gündem, gündem dışı, katılanlar, katılmayanlar, kararlar ve aksiyonlar: sorumlu + termin) girilir ve Word olarak FG-Y-01.12 şablonunda indirilir. Aksiyon takibi: açık / termini geçen / onay bekleyen, sorumlu ve toplantı türüne göre filtre. Aksiyonlarım: sorumlu Tamamladım der, toplantıyı açan onaylar ya da geri gönderir. Telefon bildirimi: atanınca, termine 2 gün kala, termin günü, termin geçince her gün (sorumlu + açan), 7 gün geçince sorumlunun yöneticisine. Yönetici › İçe aktar: Outlook\'taki 2025 Ocak\'tan bu yana haftalık / sabah / DF / tutanak notları (DF aksiyonları DF-İF takip formundan, durumlarıyla) tek dosyayla yüklenir; eski aksiyonlara hatırlatma varsayılan kapalı. Yetki: Organizasyon › Toplantı notları (Görür = kendi aksiyonları + okuma, Düzenler = toplantı açar / düzenler).','Toplantı notlarına sorumlu ve termin atayayım, termin geçince bildirim gitsin; DF, sabah ve diğer toplantılar; 2025 Ocak\'tan bu yana Outlook notları, format Word (FG-Y-01.12)',['toplanti','gorev','tel']],
   ['ag135','28.12.2026','Azot raporunda sniffing test fotoğrafları','Proses › Azot / vakum formunun raporunda (PDF) sniffing testi fotoğrafları yoktu; Excel şablonlu rapora yalnız "N fotoğraf (kalite dosyası PDF)" notu yazılıyordu. Artık formun hemen arkasına "Fotoğraflar" sayfası eklenir: maddenin adı ve fotoğraf sayısı başlığıyla, satırda 3 fotoğraf. Eklenen PDF\'ler (azot, vakum, su devresi raporları) bunun arkasından gelir. Fotoğraflı başka Excel şablonlu formlarda da aynı.','Azot raporunda sniffing test fotoğrafları yok',['proses']],
   ['ag134','28.12.2026','Fotoğraflar: çok fotoğraflı cihazda yavaşlama','ag133 ile fotoğraflar tam çözünürlükte (12 MP, birkaç MB) çekilince 70 fotoğraflı cihazda küçük resimler için her fotoğrafın tamamı indiriliyordu; tablet yavaşlıyordu. Artık yüklemede 360 px önizleme de kaydedilir, küçük resimler önizlemeden gelir; tam boy yalnız büyütünce iner. Küçük resimler ekranda göründükçe ve en çok 2\'şer yüklenir. Önizlemesi olmayan eski fotoğrafların önizlemesi ilk açılışta bir kez üretilir, o cihazın önbelleğinde tutulur. Videolar da dokununca / göründükçe yüklenir.','Yavaşlama var',['foto']],
@@ -1215,7 +1182,7 @@ function renderHomeOld() {
 
 /* ---------- Ana menü: solda hep açık (telefonda ☰ ile açılır); kodlar QC-1, PN-1, PR-1, HR-1, AY-1 ---------- */
 /* '-': Görevler kendi grubuna taşındı (ag117); yer tutucu, QC kodları (QC-14 Basınç set değerleri vb.) değişmesin */
-const MENU = [['Kalite Kontrol', 'QC', ['test', 'cz', 'fat', 'cal', 'proses', 'mobil', 's5', 'plan', 'etiket', '-', 'canli', 'tmm', 'pmob', 'pset']], ['Görevler', 'GV', ['gorev', 'toplanti']], ['Punch', 'PN', ['punch']], ['Üretim', 'PR', ['imalat']], ['İnsan Kaynakları', 'HR', ['ik']], ['Pazarlama', 'MK', ['mkdoc']], ['Ayarlar', 'AY', ['ayar']]];
+const MENU = [['Kalite Kontrol', 'QC', ['test', 'cz', 'fat', 'cal', 'proses', 'mobil', 's5', 'plan', 'etiket', '-', 'canli', 'tmm', 'pmob', 'pset']], ['Görevler', 'GV', ['gorev']], ['Punch', 'PN', ['punch']], ['Üretim', 'PR', ['imalat']], ['İnsan Kaynakları', 'HR', ['ik']], ['Pazarlama', 'MK', ['mkdoc']], ['Ayarlar', 'AY', ['ayar']]];
 /* grup renkleri: [ana renk, yazı rengi] — arka planlarda şeffaf hali */
 const MCOL = { QC: ['#d32f2f', '#c62828'], GV: ['#6d4bb3', '#563a93'], PN: ['#2e9d4a', '#1e7e34'], PR: ['#1e6fd0', '#1558aa'], HR: ['#f2b705', '#9a7400'], MK: ['#0f766e', '#0b5d57'], AY: ['#7b8794', '#5d6b78'] };
 const mCss = c => { const [a, t] = MCOL[c] || MCOL.AY; return `--gc:${a};--gt:${t};--gb:${a}1f;--gb2:${a}33`; };
