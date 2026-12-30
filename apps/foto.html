@@ -45,7 +45,7 @@ button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--lin
 .gn{position:absolute;top:0;bottom:0;width:2px;background:var(--bad);z-index:1}
 .gz{width:100%;border-collapse:collapse;font-size:14px}.gz th,.gz td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}.gz th:nth-child(n+2),.gz td:nth-child(n+2){text-align:right}.gz tfoot td{font-weight:700;border-bottom:0}
 .dirs{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px;max-height:55vh;overflow:auto}.dirb{text-align:left;justify-content:flex-start;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.lay{display:grid;grid-template-columns:1fr;gap:16px}@media(min-width:980px){.lay{grid-template-columns:minmax(0,1fr) 360px}.wrap{max-width:1280px}}
+.lay{display:grid;grid-template-columns:1fr;gap:16px}/* ag147: tablet kart ızgarası + tablet kamerası */.ugrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;margin-top:12px}.uc{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:16px;background:var(--card);overflow:hidden}.uc .ucph{height:118px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;background:var(--chip)}.uc .ucph img{width:100%;height:118px;object-fit:cover;display:block;background:var(--chip)}.uc .ucph .none{grid-column:1/-1;display:flex;align-items:center;justify-content:center;color:var(--mut,#5d6b78);font-size:14px}.uc .ucph .more{display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;background:color-mix(in srgb,var(--acc) 10%,var(--chip))}.uc .ucb{padding:12px 14px 6px;display:flex;flex-direction:column;gap:6px}.uc .ucb b{font-size:22px}.uc .ucb .pill{font-size:13px;padding:3px 9px}.uc .ucgo{margin:auto 14px 14px;min-height:54px;border-radius:12px;border:0;background:var(--acc);color:#fff;font-size:17px;font-weight:700;cursor:pointer}.uc .ucgo.sec{background:transparent;border:2px solid var(--acc);color:var(--acc)}.ncam{min-height:76px;flex:2;min-width:240px;font-size:19px;font-weight:800;border:0;border-radius:14px;background:var(--acc);color:#fff}.ncam.p2{background:var(--ok)}.ntag{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:15px}.ntag select{min-height:46px;font-size:16px;border-radius:10px;padding:0 10px}.qinfo{font-size:13px;margin-top:6px;color:var(--mut,#5d6b78)}.qinfo b.bad{color:var(--bad)}@media(min-width:980px){.lay{grid-template-columns:minmax(0,1fr) 360px}.wrap{max-width:1280px}}
 .side{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;align-self:start}.pl{margin-top:10px}.plh{font-weight:700;margin-bottom:6px}.pi{border-top:1px solid var(--line);padding:8px 0}.mono{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;word-break:break-all}
 .kc{border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:12px}.kc.pak{border-color:color-mix(in srgb,var(--ok) 40%,var(--line))}.kc.kx{margin-top:6px;margin-left:18px;border-style:dashed}.kc.kx::before{content:'↳ ek malzeme';display:block;font-size:11px;color:var(--mut,#6b7785);margin:-2px 0 4px}
 .th{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:4px;margin-top:8px}.th img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;background:var(--chip)}
@@ -62,7 +62,7 @@ button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--lin
 #vw{position:fixed;inset:0;z-index:60;background:#000;display:flex;flex-direction:column;color:#fff}.vwtop{display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top,0px)) 12px 8px;font-size:14px}
 #vwX{background:#fff2;color:#fff;border:0;border-radius:50%;width:40px;height:40px;font-size:18px;padding:0;min-height:0}.vwim{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center}
 #vwI{max-width:100%;max-height:100%;object-fit:contain}.vwn{position:absolute;top:50%;transform:translateY(-50%);width:48px;height:72px;border:0;border-radius:10px;background:#fff2;color:#fff;font-size:34px;padding:0}.vwn.l{left:8px}.vwn.r{right:8px}
-.th img{cursor:zoom-in}.th video{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;background:#000;cursor:zoom-in;display:block}
+@media(min-width:700px){.seg2.flt button{padding:11px 14px;font-size:15px}.th{grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:6px}.th img,.th video{border-radius:8px}}.ntag select{width:auto;min-width:220px}.th img{cursor:zoom-in}.th video{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;background:#000;cursor:zoom-in;display:block}
 .came{position:absolute;left:10px;right:10px;bottom:calc(120px + env(safe-area-inset-bottom,0px));background:#c8372dee;color:#fff;border-radius:10px;padding:8px 12px;font-size:13px}
 
 .pform textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;margin-top:8px;resize:vertical}
@@ -78,7 +78,7 @@ button.pri{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:
 #upfl{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:9999;background:#0b2545;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;box-shadow:0 4px 18px rgba(0,0,0,.3);min-width:240px;max-width:92vw}#upfl .prog{background:rgba(255,255,255,.25)}
 </style></head><body>
 <div class="wrap" id="app"></div>
-<input type="file" id="fIn" accept="image/*" multiple hidden>
+<input type="file" id="fIn" accept="image/*" multiple hidden><input type="file" id="ncIn" accept="image/*" capture="environment" hidden>
 <input type="file" id="vIn" accept="video/*" capture="environment" hidden>
 <input type="file" id="vgIn" accept="video/*" multiple hidden>
 <input type="file" id="pIn" accept="image/*" multiple hidden>
@@ -165,10 +165,26 @@ function kindCard(u, kind) { const r = recOf(u, kind) || {}, n = (r.ph || []).le
     ${r.done ? `<div class="sub" style="margin-top:6px">Tamamlandı: ${fD(r.done.at)} ${fT(r.done.at)} · ${esc(r.done.by || '')}${r.up ? ' · Servera yüklendi: ' + fD(r.up.at) + ' ' + esc(r.up.by || '') : ''}</div>` : ''}${purgeNote(r)}</div>`;
   return `<div class="kc ${kind}"><div class="row"><b>${kind === 'pak' ? '📦' : '📷'} ${KN[kind]}</b><span class="sub">${n - nv} fotoğraf${nv ? ' · ' + nv + ' video' : ''}</span><span style="flex:1"></span>${r.up ? '<span class="pill ok">sunucuya yüklendi</span>' : r.done ? '<span class="pill ok">tamamlandı</span>' : ''}</div>
     ${ck}${kind === 'once' ? (() => { const m = tagCnt(r); return `<div class="tagsum">${TAGS.map(t => { const c = m[t] || 0; return `<span class="tgs ${c >= TAG_N ? 'ok' : c ? 'part' : 'miss'}" data-f="cam" data-k="once" data-tag="${esc(t)}" title="Bu etiketle kamerayı aç">${c >= TAG_N ? '✓' : c ? '◐' : '✗'} ${esc(t)} ${c}/${TAG_N}</span>`; }).join('')}</div>`; })() : ''}${n ? `<div class="th">${r.ph.map((x, i) => tile(x, kind, i, r)).join('')}</div>` : ''}
-    <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><button type="button" class="big1 ${kind === 'pak' ? 'p2' : ''}" data-f="cam" data-k="${kind}">${kind === 'pak' ? '📦' : '📷'} Fotoğraf çek (seri)</button><button type="button" data-f="shot" data-k="${kind}" title="Galeriden bir ya da birden çok fotoğraf seçin: fotoğrafların köşesindeki yuvarlağa dokunarak işaretleyip Bitti'ye basın">🖼 Galeriden seç (çoklu)</button><button type="button" data-f="vid" data-k="${kind}">🎥 Video</button>
+    ${kind === 'once' ? `<div class="ntag"><span>Tablet kamerasıyla çekilecek etiket:</span><select data-f2="ntag" aria-label="Etiket">${TAGS.map(t => `<option${ntagOf(u) === t ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select><span class="sub">${TAG_N} fotoğrafa ulaşınca sıradaki eksik etikete geçer</span></div>` : ''}${qInfo(r)}
+    <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><button type="button" class="ncam ${kind === 'pak' ? 'p2' : ''}" data-f="ncam" data-k="${kind}" title="Tabletin kendi kamera uygulaması açılır: tam çözünürlük, otomatik odak">📷 Tablet kamerasıyla çek</button><button type="button" class="big1 ${kind === 'pak' ? 'p2' : ''}" data-f="cam" data-k="${kind}">Seri çekim (program kamerası)</button><button type="button" data-f="shot" data-k="${kind}" title="Galeriden bir ya da birden çok fotoğraf seçin: fotoğrafların köşesindeki yuvarlağa dokunarak işaretleyip Bitti'ye basın">🖼 Galeriden seç (çoklu)</button><button type="button" data-f="vid" data-k="${kind}">🎥 Video</button>
       ${n && !r.done ? `<button type="button" class="pri" data-f="done" data-k="${kind}">✓ Fotoğraf tamamlandı</button>` : ''}${undoBtns(r, kind)}</div>
     ${r.done ? `<div class="sub" style="margin-top:6px">Tamamlandı: ${fD(r.done.at)} ${fT(r.done.at)} · ${esc(r.done.by || '')}${r.up ? ' · Servera yüklendi: ' + fD(r.up.at) + ' ' + esc(r.up.by || '') : ''}</div>` : ''}${purgeNote(r)}</div>`; }
 /* geri alma: "Servera yüklendi" işareti (fotoğraflar programdan silinmediyse) ve "Tamamlandı" (yüklendi işaretini de kaldırır) */
+/* tablet kamerası (ag147): <input capture> tabletin kendi kamera uygulamasını açar (Samsung: tam çözünürlük, HDR, odak); fotoğraf küçültülmeden kaydedilir.
+   Bulanık / karanlık / parlak kontrolü kabuk tarafından her dosya seçiminde yapılır (Tekrar çek → kamera yeniden açılır). Çözünürlük burada ölçülür. */
+const NTAG = {};
+function ntagOf(u) { if (NTAG[u.id]) return NTAG[u.id]; const m = tagCnt(recOf(u, 'once') || {}); return TAGS.find(t => (m[t] || 0) < TAG_N) || TAGS[0]; }
+const LOWMP = 5;   /* 5 MP altı: düşük çözünürlük uyarısı */
+function qInfo(r) { const L = ((r && r.ph) || []).filter(x => x.w && x.h); if (!L.length) return ''; const x = L[L.length - 1], mp = x.w * x.h / 1e6, low = L.filter(y => y.w * y.h / 1e6 < LOWMP).length;
+  return `<div class="qinfo">Son fotoğraf: ${x.w} × ${x.h} · ${mp.toFixed(1).replace('.', ',')} MP ${mp < LOWMP ? '<b class="bad">düşük çözünürlük</b>' : '✓'}${low ? ` · <b class="bad">${low} fotoğraf ${LOWMP} MP altında</b> (program kamerasıyla çekilmiş olabilir; tablet kamerasıyla yeniden çekin)` : ''}</div>`; }
+async function imgDim(f) { try { const bm = await createImageBitmap(f); const o = { w: bm.width, h: bm.height }; if (bm.close) bm.close(); return o; } catch (e) { return null; } }
+async function nUpload(kind, files) { const u = SEL; if (!u || !PS) return; files = [...files]; if (!files.length) return; const U = UP = { n: 0, t: files.length, ok: 0, e: 0, sel: files.length, drop: 0 }; upDraw(); let ok = 0;
+  for (const f of files) { const dm = await imgDim(f), tag = kind === 'once' ? ntagOf(u) : '', meta = Object.assign({ src: 'ncam' }, dm || {}, tag ? { tag } : {});
+    try { await addPhoto(u, kind, f, '.jpg', meta); ok++; if (dm && dm.w * dm.h / 1e6 < LOWMP) toast('⚠ Fotoğraf düşük çözünürlükte (' + dm.w + '×' + dm.h + '). Tablet kamera ayarından çözünürlüğü yükseltin.'); }
+    catch (err) { toast('Kaydedilemedi: ' + (err.code === 'too_large' ? 'sunucu programı güncel değil' : (err.message || err))); }
+    U.n++; U.ok = ok; U.e = U.n - ok; if (UP === U) upDraw(); }
+  if (kind === 'once') { const m = tagCnt(recOf(u, 'once') || {}), cur = ntagOf(u); if ((m[cur] || 0) >= TAG_N) { const nx = TAGS.find(t => (m[t] || 0) < TAG_N); if (nx) { NTAG[u.id] = nx; toast(cur + ' tamam (' + TAG_N + '); sıradaki etiket: ' + nx); } } }
+  const fin = U; if (UP === U) UP = null; render(); thumbs(); upDraw(fin); }
 const undoBtns = (r, kind) => (r.up && !r.purged ? `<button type="button" data-f="unup" data-k="${kind}">Servera yüklendi'yi geri al</button>` : '') + (r.done ? `<button type="button" data-f="undone" data-k="${kind}">Tamamlandı'yı geri al</button>` : '');
 /* "Yüklendi" denince fotoğraf / videolar 5 gün sonra programdan silinir (asıl kopyası şirket sunucusundaki klasörde) */
 const KEEP = 5 * 864e5;
@@ -200,9 +216,16 @@ function viewFoto() {
   h = h.replace('<input id="q"', `<div class="seg2 flt">${[['', 'Eksiği olan'], ['once', 'Cihaz fotoğrafı bekleyen'], ['pak', 'Yalnız paketleme bekleyen'], ['up', 'Sunucuya yüklenmedi'], ['ok', 'Tamamlanan']].map(([k, t]) => `<button type="button" data-f="mf" data-k="${k}" class="${MF === k ? 'on' : ''}">${t} <span class="cn">${cntF(k)}</span></button>`).join('')}</div><input id="q"`);
   L = L.filter(u => inF(u, MF));
   L.sort((a, b) => (a.done - b.done) || (sh(a) - sh(b)));
-  h += '<div id="qres">' + (L.slice(0, 40).map(u => `<button type="button" class="u" data-f="pick" data-k="${esc(u.id)}"><div><b>${esc(u.sn)}</b> <span class="sub">${esc(u.pr)}</span><div class="sub">${esc(u.model)}${u.done || u.hist ? ' · <b>tamamlandı</b>' + (u.date ? ' ' + esc(u.date) : '') : ''}</div></div><span class="r">${NE.get(u.id).length ? NE.get(u.id).map(([k, t]) => `<span class="pill miss">${t}${k !== 'up' && cnt(u, k) ? ' · ' + cnt(u, k) + ' foto' : ''}</span>`).join('') : '<span class="pill ok">tamamlandı ✓</span>'}</span></button>`).join('') || `<div class="sub" style="margin-top:10px">${MF === 'ok' ? 'Tamamlanan cihaz yok.' : 'Bu süzgece uyan cihaz yok.'}</div>`) + '</div>';
+  h += '<div id="qres">' + (L.length ? '<div class="ugrid">' + L.slice(0, 40).map(ucard(NE)).join('') + '</div>' : `<div class="sub" style="margin-top:10px">${MF === 'ok' ? 'Tamamlanan cihaz yok.' : 'Bu süzgece uyan cihaz yok.'}</div>`) + '</div>';
   return wrapSide(h);
 }
+/** liste kartı (ag147): son fotoğraflardan 3 küçük resim, seri no, eksikler, büyük düğme */
+const ucard = NE => u => { const ph = [].concat(((recOf(u, 'once') || {}).ph || []), ((recOf(u, 'pak') || {}).ph || [])).filter(x => !isVid(x)), n = ph.length, ne = NE.get(u.id) || [], last = ph.slice(-3);
+  const strip = n ? last.map(x => `<img data-bid="${esc(x.t || x.b)}"${x.t ? '' : ` data-full="${esc(x.b)}"`} alt="" decoding="async">`).join('') + (n > 3 ? '' : '') : '<div class="none">📷 Henüz fotoğraf yok</div>';
+  const more = n > 3 ? `<div class="more">+${n - 2}</div>` : '';
+  return `<div class="uc"><div class="ucph">${n > 3 ? last.slice(-2).map(x => `<img data-bid="${esc(x.t || x.b)}"${x.t ? '' : ` data-full="${esc(x.b)}"`} alt="" decoding="async">`).join('') + more : strip}</div>
+    <div class="ucb"><div><b>${esc(u.sn)}</b> <span class="sub">${esc(u.pr)} · ${esc(u.model)}</span></div><div class="row" style="gap:6px;flex-wrap:wrap">${ne.length ? ne.map(([k, t]) => `<span class="pill miss">${t}${k !== 'up' && cnt(u, k) ? ' · ' + cnt(u, k) + ' foto' : ''}</span>`).join('') : '<span class="pill ok">tamamlandı ✓</span>'}${u.done || u.hist ? `<span class="pill">tamamlanan cihaz${u.date ? ' ' + esc(u.date) : ''}</span>` : ''}</div></div>
+    <button type="button" class="ucgo${n ? ' sec' : ''}" data-f="pick" data-k="${esc(u.id)}">${n ? 'Fotoğraflara git (' + n + ')' : '📷 Fotoğraf çek'}</button></div>`; };
 const wrapSide = h => `<div class="lay"><div style="min-width:0">${h}</div>${pendList()}</div>`;
 /** fotoğrafı depoya yükler ve kayda ekler (sırayla; aynı anda gelen çekimler beklemeye alınır) */
 let ADDQ = Promise.resolve(), UPN = 0; const UPW = [];
@@ -641,6 +664,7 @@ document.addEventListener('click', async e => { const t = e.target.closest('[dat
   if (d.f === 'back') { SEL = null; render(); }
   if (d.f === 'ck') { const c = CKF[d.k]; if (c && HUB && HUB.ckOpen) { await HUB.ckOpen(c[0], { id: SEL.id, pr: SEL.pr, sn: SEL.sn, model: SEL.model }); render(); thumbs(); } return; }
   if (d.f === 'shot') { KND = d.k; if (!(await ckFirst(d.k))) return; $('fIn').click(); }
+  if (d.f === 'ncam') { KND = d.k; if (!(await ckFirst(d.k))) return; $('ncIn').click(); return; }
   if (d.f === 'vid' || d.f === 'vidg') { KND = d.k; if (!(await ckFirst(d.k))) return; $(d.f === 'vid' ? 'vIn' : 'vgIn').click(); return; }
   if (d.f === 'cam') { if (!(await ckFirst(d.k))) return; camOpen(d.k, d.tag); return; }
   if (d.f === 'view') { viewOpen(SEL, d.k, +d.i); return; }
@@ -669,6 +693,8 @@ document.addEventListener('click', async e => { const t = e.target.closest('[dat
   if (d.f === 'dirSave') { const v = $('pdir').value.trim(); if (SRVO) { SRVO.put('hub', 'photo', { dir: v }); setTimeout(chk, 1500); toast('Fotoğraf klasörü kaydedildi.'); } }
 });
 document.addEventListener('change', e => { if (e.target.dataset.f === 'who') { WHO = e.target.value; render(); } });
+$('ncIn').onchange = e => { const f = e.target.files; nUpload(KND, f).finally(() => { e.target.value = ''; }); };
+document.addEventListener('change', e => { const t = e.target; if (t && t.dataset && t.dataset.f2 === 'ntag' && SEL) { NTAG[SEL.id] = t.value; } });
 $('fIn').onchange = e => { const f = e.target.files; upload(KND, f).finally(() => { e.target.value = ''; }); };
 ['vIn', 'vgIn'].forEach(id => { $(id).onchange = e => { const f = e.target.files; upload(KND, f).finally(() => { e.target.value = ''; }); }; });
 async function chk() { if (!SRV) return; try { ROOT = await (await fetch('/api/photo', { cache: 'no-store' })).json(); } catch (e) {} render(); }
