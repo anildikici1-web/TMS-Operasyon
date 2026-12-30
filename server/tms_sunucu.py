@@ -225,6 +225,29 @@ def backup_loop():
             print('yedek hatası:', e)
         time.sleep(3600)
 threading.Thread(target=backup_loop, daemon=True).start()
+DSTAT = {'t': 0, 'v': None, 'busy': False, 'yedek': 0}
+def _dir_size(path):
+    n = 0
+    for root, _, fs in os.walk(path):
+        for x in fs:
+            try: n += os.path.getsize(os.path.join(root, x))
+            except OSError: pass
+    return n
+def _disk_stats():
+    try:
+        DSTAT['yedek'] = _dir_size(os.path.join(A.data, 'yedek'))
+        with RDB() as DBR:
+            grp = {}; nb = bb = 0
+            for typ, n, b in DBR.execute('SELECT type, COUNT(*), COALESCE(SUM(LENGTH(data)),0) FROM blob GROUP BY type'):
+                g = 'video' if (typ or '').startswith('video') else 'foto' if (typ or '').startswith('image') else 'dosya'
+                a = grp.setdefault(g, [0, 0]); a[0] += n; a[1] += b; nb += n; bb += b
+            kvb = DBR.execute('SELECT COALESCE(SUM(LENGTH(CAST(v AS BLOB))),0) FROM kv').fetchone()[0]
+        DSTAT['v'] = {'files': nb, 'filesBytes': bb, 'grp': grp, 'kv': kvb}; DSTAT['t'] = time.time()
+    except Exception as e: print('disk dökümü hatası:', e)
+    finally: DSTAT['busy'] = False
+def disk_stats_kick():
+    if DSTAT['busy'] or time.time() - DSTAT['t'] < 1800: return
+    DSTAT['busy'] = True; threading.Thread(target=_disk_stats, daemon=True).start()
 BACKUP_IN = {'mkdoc'}   # akışa girmeyen ama yedeğe giren depolar (Pazarlama › Proje Dokümanları)
 
 def feed(store, k, dele):
@@ -780,24 +803,13 @@ self.addEventListener('notificationclick',e=>{e.notification.close();const u=(e.
             return self.send(200, json.dumps(out, ensure_ascii=False))
         if self.okstore(p) and p[2] == 'ik' and not self.ik_ok(): return self.deny(403)
         if p == ['api', 'disk']:   # disk doluluğu (Ayarlar'da gösterilir; %20'den az boş yer kalınca uyarı)
+            # sürüm 4: disk / dosya boyutları anında; fotoğraf-video-kayıt dökümü (bütün tabloyu tarar) arka planda, 30 dakikada bir, kilitsiz
             try:
                 t, u, fr = shutil.disk_usage(A.data)
-                def sz(path):
-                    n = 0
-                    for root, _, fs in os.walk(path):
-                        for x in fs:
-                            try: n += os.path.getsize(os.path.join(root, x))
-                            except OSError: pass
-                    return n
                 dbf = [os.path.join(A.data, x) for x in os.listdir(A.data) if x.endswith(('.db', '.db-wal', '.db-shm'))]
-                with RDB() as DBR:   # sürüm 4: kilitsiz okuma
-                    nb, bb = DBR.execute('SELECT COUNT(*), COALESCE(SUM(LENGTH(data)),0) FROM blob').fetchone()
-                    grp = {}
-                    for typ, n, b in DBR.execute('SELECT type, COUNT(*), COALESCE(SUM(LENGTH(data)),0) FROM blob GROUP BY type'):
-                        g = 'video' if (typ or '').startswith('video') else 'foto' if (typ or '').startswith('image') else 'dosya'
-                        a = grp.setdefault(g, [0, 0]); a[0] += n; a[1] += b
-                    kvb = DBR.execute('SELECT COALESCE(SUM(LENGTH(v)),0) FROM kv').fetchone()[0]
-                return self.send(200, json.dumps({'total': t, 'used': u, 'free': fr, 'db': sum(os.path.getsize(x) for x in dbf), 'yedek': sz(os.path.join(A.data, 'yedek')), 'files': nb, 'filesBytes': bb, 'grp': grp, 'kv': kvb, 'path': os.path.abspath(A.data)}))
+                disk_stats_kick()
+                st = DSTAT.get('v') or {}
+                return self.send(200, json.dumps({'total': t, 'used': u, 'free': fr, 'db': sum(os.path.getsize(x) for x in dbf), 'yedek': DSTAT.get('yedek', 0), 'files': st.get('files', 0), 'filesBytes': st.get('filesBytes', 0), 'grp': st.get('grp', {}), 'kv': st.get('kv', 0), 'statAt': DSTAT.get('t', 0), 'statBusy': DSTAT.get('busy', False), 'path': os.path.abspath(A.data)}))
             except Exception as e: return self.send(500, json.dumps({'err': str(e)}))
         if p == ['api', 'topdf']:
             try: import tms_pdf; ok = tms_pdf.available()
