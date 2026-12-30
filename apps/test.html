@@ -4446,7 +4446,9 @@ function completeTestDialog() {
   }
   vakMissing().then(miss => completeTestDialog2(miss)).catch(() => completeTestDialog2(null)); }
 /* azot / vakum raporları (Proses Kontrol FG-O-09.29, 3 PDF) eksikse test tamamlanamaz; yalnız yönetici (onay yetkisi) gerekçe yazarak tamamlayabilir */
-async function vakMissing() { if (!PRS_S) return null; const L = await vakRecs(T.info.serial, T.info.project); const A = (L[0] && L[0].att) || {}; return { rec: L[0] || null, miss: VAK_ATT.filter(([k]) => !A[k]) }; }
+/* kompresör yoksa (Basınç set değerleri adımında "Kompresör yok") azot / vakum raporu istenmez */
+const noCompT = t => !!(t && t.pset && t.pset.opt === 'noComp');
+async function vakMissing() { if (noCompT(T)) return { rec: null, miss: [] }; if (!PRS_S) return null; const L = await vakRecs(T.info.serial, T.info.project); const A = (L[0] && L[0].att) || {}; return { rec: L[0] || null, miss: VAK_ATT.filter(([k]) => !A[k]) }; }
 function completeTestDialog2(vm) {
   const mgr = can('approve'), bad = vm && vm.miss.length;
   if (bad && !mgr) { const m = modal(`<h3>${_('Test tamamlanamıyor', 'Cannot complete the test')}</h3><p>${_('Proses Kontrol\'deki azot / vakum formunda (FG-O-09.29) şu raporlar eklenmemiş:', 'These reports are missing in the N₂ / vacuum form (FG-O-09.29):')}</p>
@@ -5833,7 +5835,7 @@ function vakDocsHTML(L) { if (!PRS_S) return `<span class="u">${_('Sunucu bağla
   const r = L[0], A = r.att || {}, n = VAK_ATT.filter(([k]) => A[k]).length;
   return `<div style="display:grid;gap:4px">${VAK_ATT.map(([k, tr, en]) => `<div>${esc(_(tr, en))}: ${A[k] ? `<a href="#" data-vakgo="${esc(r.id)}" title="${_('Proses Kontrol\'de formu aç', 'Open the form in process control')}">📄 ${esc(A[k].n || 'rapor.pdf')}</a>` : `<span class="badge warn">${_('eklenmedi', 'missing')}</span>`}</div>`).join('')}
     <div class="u">${n}/3 ${_('rapor', 'reports')} · ${_('form', 'form')}: ${r.status === 'done' ? _('tamamlandı', 'completed') : _('devam ediyor', 'in progress')}</div></div>`; }
-async function fillVakDocs(root) { for (const el of (root || document).querySelectorAll('[data-vakdocs]')) { try { el.innerHTML = vakDocsHTML(await vakRecs(el.dataset.vakdocs, el.dataset.vakpr)); } catch (e) { el.innerHTML = `<span class="u">${_('okunamadı', 'could not read')}</span>`; } } }
+async function fillVakDocs(root) { for (const el of (root || document).querySelectorAll('[data-vakdocs]')) { try { const L = await vakRecs(el.dataset.vakdocs, el.dataset.vakpr); el.innerHTML = el.dataset.vaknc && !L.length ? `<span class="badge ok">${_('Kompresör yok: azot / vakum raporu gerekmez', 'No compressor: N₂ / vacuum reports not required')}</span>` : vakDocsHTML(L); } catch (e) { el.innerHTML = `<span class="u">${_('okunamadı', 'could not read')}</span>`; } } }
 document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('[data-vakgo]'); if (!a) return; e.preventDefault(); try { parent.TMSGOTO('proses', '__tmsOpenRec', a.dataset.vakgo); } catch (x) { toast(_('Proses Kontrol açılamadı.', 'Could not open process control.'), 'bad'); } });
 RENDER.files = async () => {
   const sysOpts = `<option value="0">${_('Genel', 'General')}</option>` + Array.from({ length: T.sysCount }, (_u, i) => `<option value="${i + 1}">${esc(T.systems[i].name)}</option>`).join('');
@@ -5850,7 +5852,7 @@ RENDER.files = async () => {
    <input type="file" id="pdfIn" accept="application/pdf,.pdf" multiple hidden>
    <p class="u">${_('Program PDF metnini okuyup önemli satırları "Rapora yazılacak özet" alanına çıkarır; özeti düzenleyebilirsiniz. Özet genel raporun sonunda, ilgili sistem başlığıyla yer alır.', 'The program extracts key lines into the "Summary for report" field, which appears at the end of the general report.')}</p>`;
   h = h.replace(/^\s*<h2 class="pt">[^<]*<\/h2>/, '');
-  h = `<h2 class="pt">${_('Fotoğraf ve Ekler', 'Photos & Attachments')}</h2><div class="card"><h3>${_('Azot / vakum raporları (Proses Kontrol · FG-O-09.29)', 'N₂ / vacuum reports (process control · FG-O-09.29)')}</h3><div data-vakdocs="${esc(T.info.serial || '')}" data-vakpr="${esc(T.info.project || '')}"><span class="u">…</span></div></div>` + h;
+  h = `<h2 class="pt">${_('Fotoğraf ve Ekler', 'Photos & Attachments')}</h2><div class="card"><h3>${_('Azot / vakum raporları (Proses Kontrol · FG-O-09.29)', 'N₂ / vacuum reports (process control · FG-O-09.29)')}</h3><div data-vakdocs="${esc(T.info.serial || '')}" data-vakpr="${esc(T.info.project || '')}"${noCompT(T) ? ' data-vaknc="1"' : ''}><span class="u">…</span></div></div>` + h;
   $('tab-files').innerHTML = h; fillVakDocs($('tab-files'));
   const wire = (btn, inp, drop, fn) => {
     $(btn).onclick = () => $(inp).click(); $(inp).onchange = () => { fn([...$(inp).files]); $(inp).value = ''; };
@@ -5988,7 +5990,7 @@ function showArchDetail(t, all) {
       <tr><th>${_('Fotoğraf / PDF', 'Photos / PDFs')}</th><td>${t.photos.length} / ${t.pdfs.length}</td></tr>
       <tr><th>${_('Soğutucu akışkan', 'Refrigerant')}</th><td>${t.systems.slice(0, t.sysCount).map((sy, i) => (t.sysCount > 1 ? esc(sy.name) + ': ' : '') + esc(sy.ref || '—') + ' · ' + (isNum(num(sy.charge)) ? '<b>' + fmt(num(sy.charge), 2) + ' kg</b>' : '<span class="u">' + _('şarj miktarı girilmemiş', 'charge not entered') + '</span>')).join('<br>')}</td></tr>
       <tr><th>${_('Ses seviyesi', 'Sound level')}</th><td>${[isNum(num((t.sound || {}).out)) ? _('Dış ünite ', 'Outdoor ') + '<b>' + fmt(num(t.sound.out), 1) + ' dB(A)</b>' : '', isNum(num((t.sound || {}).inn)) ? _('İç ünite ', 'Indoor ') + '<b>' + fmt(num(t.sound.inn), 1) + ' dB(A)</b>' : ''].filter(Boolean).join(' · ') || '<span class="u">' + _('ölçülmedi', 'not measured') + '</span>'}${isNum(num((t.sound || {}).dist)) && (isNum(num((t.sound || {}).out)) || isNum(num((t.sound || {}).inn))) ? ' <span class="u">(' + fmt(num(t.sound.dist), 1) + ' m)</span>' : ''}</td></tr>
-      <tr><th>${_('Azot / vakum raporları', 'N₂ / vacuum reports')}</th><td><div data-vakdocs="${esc(I.serial || '')}" data-vakpr="${esc(I.project || '')}"><span class="u">…</span></div></td></tr>
+      <tr><th>${_('Azot / vakum raporları', 'N₂ / vacuum reports')}</th><td><div data-vakdocs="${esc(I.serial || '')}" data-vakpr="${esc(I.project || '')}"${noCompT(t) ? ' data-vaknc="1"' : ''}><span class="u">…</span></div></td></tr>
     </tbody></table>
     <div style="margin-top:10px">${approvalHTML(t)}</div>
     ${(t.issues || []).length ? `<div class="note" style="margin-top:10px"><b>${_('Cihazda çıkan problemler (iç kayıt)', 'Problems on the unit (internal)')}:</b><ul style="margin:4px 0 0;padding-left:18px">${t.issues.map(x => `<li>${x.fixed ? '✓ ' : ''}${esc(x.text)} <span class="u">· ${esc(x.by || '')} · ${dstr(x.t)}</span></li>`).join('')}</ul></div>` : ''}
