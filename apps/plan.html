@@ -3515,17 +3515,21 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
   const withSuf=(e,v)=>{ v=String(v??''); if(!v||!e.suf) return v; const u=e.suf.replace(/\s/g,'').toLowerCase(); return v.replace(/\s/g,'').toLowerCase().includes(u)?v:v+' '+e.suf; };
   const valOf=(L,k)=>k==='mark'?(L.mark||(L.f.mark||{}).v||''):((L.f[k]||{}).v||'');
   function fval(k){ const u=UI.lt.unit&&unitsAll().find(x=>x.k===UI.lt.unit); if(!u) return null; return valOf(lblData(u),k); }
+  /* plastik etiket (Argox termal baskı): ince çizgi ve normal yazı soluk çıkıyor → çıktıda ve önizlemede çerçeve / çizgiler en az 0,7 mm (2 kat), bütün yazılar kalın (30.12.2026 isteği). Şablondaki değerler değişmez. */
+  const PLK=t=>!!t&&t.mat==='PL', PL_LW=0.7;
+  const lwOf=(t,e)=>{ const v=e.lw??0.3; return PLK(t)&&v>0?Math.max(v*2,PL_LW):v; };
+  const bOf=(t,e)=>PLK(t)?true:!!e.b;
   function svgOf(t,bgPrev,edit,valf){ const sel=UI.lt.el; valf=valf||(edit==='print'?(()=>''):(UI.lt.unit?fval:null)); const logo=D.logo?'data:image/png;base64,'+D.logo:'';
     const it=t.items.map(e=>{ const on=edit===true&&sel===e.id, hit=edit===true?` data-ltel="${e.id}" style="cursor:move"`:'';
       let g='';
-      if(e.t==='rect') g=`<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" fill="${e.fill||'none'}" stroke="${(e.lw??0.3)>0?'#000':'none'}" stroke-width="${e.lw??0.3}"/>`;
-      else if(e.t==='line') g=`<line x1="${e.x}" y1="${e.y}" x2="${e.x+e.w}" y2="${e.y+e.h}" stroke="#000" stroke-width="${e.lw??0.3}"/>`;
+      if(e.t==='rect') g=`<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" fill="${e.fill||'none'}" stroke="${(e.lw??0.3)>0?'#000':'none'}" stroke-width="${lwOf(t,e)}"/>`;
+      else if(e.t==='line') g=`<line x1="${e.x}" y1="${e.y}" x2="${e.x+e.w}" y2="${e.y+e.h}" stroke="#000" stroke-width="${lwOf(t,e)}"/>`;
       else if(e.t==='logo') g=logo?`<image href="${logo}" x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" preserveAspectRatio="xMinYMid meet"/>`:`<rect x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" fill="#ddd"/>`;
       else if(e.t==='mark') g=`<image href="${markUrl(e.m)}" x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" preserveAspectRatio="xMidYMid meet"/>`;
       else if(e.t==='img') g=`<image href="${LIMG[e.ref]||e.src||''}" x="${e.x}" y="${e.y}" width="${e.w}" height="${e.h}" preserveAspectRatio="none"/>`;
       else { const v=e.t==='field'?withSuf(e,valf?(valf(e.k)??''):''):e.s, txt=e.t==='field'&&!valf?'{'+(e.lab||FN[e.k]||e.k)+'}':v; const fs=(e.fs||8)/PT, ax=e.al==='c'?e.x+e.w/2:e.al==='r'?e.x+e.w-0.6:e.x+0.6, an=e.al==='c'?'middle':e.al==='r'?'end':'start';
-        const est=String(txt).length*fs*(e.b?0.56:0.52), fit=est>e.w-1.2&&e.w>2?` textLength="${(e.w-1.2).toFixed(2)}" lengthAdjust="spacingAndGlyphs"`:'';
-        g=`<text x="${ax}" y="${e.y+e.h/2}" font-size="${fs}" font-weight="${e.b?700:400}" text-anchor="${an}" dominant-baseline="central" font-family="Arial,Helvetica,sans-serif" fill="${e.t==='field'&&!valf?'#0064a8':'#000'}"${fit}>${esc(txt)}</text>`; }
+        const eb=bOf(t,e), est=String(txt).length*fs*(eb?0.56:0.52), fit=est>e.w-1.2&&e.w>2?` textLength="${(e.w-1.2).toFixed(2)}" lengthAdjust="spacingAndGlyphs"`:'';
+        g=`<text x="${ax}" y="${e.y+e.h/2}" font-size="${fs}" font-weight="${eb?700:400}" text-anchor="${an}" dominant-baseline="central" font-family="Arial,Helvetica,sans-serif" fill="${e.t==='field'&&!valf?'#0064a8':'#000'}"${fit}>${esc(txt)}</text>`; }
       const box=edit===true?`<rect x="${e.x}" y="${e.y}" width="${Math.max(e.w,0.8)}" height="${Math.max(e.h,0.8)}" fill="transparent" stroke="${on?'#e8662a':'transparent'}" stroke-width="${on?0.5:0}" stroke-dasharray="${on?'1.2 .8':''}"${hit}/>${on?`<rect data-ltrs="${e.id}" x="${e.x+e.w-1.4}" y="${e.y+e.h-1.4}" width="2.8" height="2.8" fill="#e8662a" style="cursor:nwse-resize"/>`:''}`:'';
       return g+box; }).join('');
     if(edit==='print'){ const P=PCFG(); return `<svg xmlns="http://www.w3.org/2000/svg" width="${t.w}mm" height="${t.h}mm" viewBox="${-(+P.x||0)} ${-(+P.y||0)} ${t.w} ${t.h}">${bgPrev?`<image href="${bgPrev}" x="0" y="0" width="${t.w}" height="${t.h}" preserveAspectRatio="none"/>`:''}${it}</svg>`; }
@@ -3602,7 +3606,7 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
           ${e.t==='text'?`<label>Metin<input data-lte="s" value="${esc(e.s||'')}"></label>`:''}
           ${e.t==='field'?`<label>Alan<select data-lte="k">${Object.entries(FN).map(([k,n])=>`<option value="${k}" ${e.k===k?'selected':''}>${esc(n)}</option>`).join('')}</select></label>`:''}
           ${e.t==='text'||e.t==='field'?`<div class="ltrow"><label>Yazı (pt)<input type="number" step="0.5" min="3" data-lte="fs" value="${e.fs||8}"></label><label>Hiza<select data-lte="al">${[['l','sol'],['c','orta'],['r','sağ']].map(([k,n])=>`<option value="${k}" ${e.al===k?'selected':''}>${n}</option>`).join('')}</select></label><label style="flex-direction:row;align-items:center;gap:4px"><input type="checkbox" data-lte="b" ${e.b?'checked':''}>Kalın</label></div>`:''}
-          ${e.t==='rect'||e.t==='line'?`<label>Çizgi kalınlığı (mm)<input type="number" step="0.05" min="0.05" data-lte="lw" value="${e.lw??0.3}"></label>`:''}
+          ${e.t==='rect'||e.t==='line'?`<label>Çizgi kalınlığı (mm)<input type="number" step="0.05" min="0.05" data-lte="lw" value="${e.lw??0.3}"></label>${PLK(t)?`<span class="tiny mute">Plastik etiket: çıktıda ${lwOf(t,e)} mm</span>`:''}`:''}
           <div class="bar"><button class="btn sm" data-ltedup="1">Çoğalt</button><button class="btn sm" data-lterm="1">Öğeyi sil</button></div></div>`:'<p class="tiny mute">Düzenlemek için bir öğeye tıklayın.</p>'}
         ${ruleEd(t)}
         <div class="tiny mute" style="margin:8px 0 2px">Önizleme ve PDF</div>
@@ -3624,12 +3628,12 @@ tr.dhdet>td{padding:0!important;background:var(--panel)}
     w.__img=w.__img||{};
     if(t.bg){ const r=await bgGet(t.bg.id); if(r){ if(r.kind==='pdf'){ const [ep]=await w.doc.embedPdf(b64(r.data)); w.pg.drawPage(ep,{x:0,y:0,width:W,height:Hh}); } else { const im=/^\/9j/.test(r.data)?await w.doc.embedJpg(b64(r.data)):await w.doc.embedPng(b64(r.data)); w.pg.drawImage(im,{x:0,y:0,width:W,height:Hh}); } } }
     for(const e of t.items){ const x=e.x*PT, y=e.y*PT, ew=e.w*PT, eh=e.h*PT;
-      if(e.t==='rect'){ const o={stroke:(e.lw??0.3)>0?'000000':false,lw:(e.lw??0.3)*PT}; if(e.fill) o.fill=e.fill.replace('#',''); w.rect(x,y,ew,eh,o); }
-      else if(e.t==='line') w.line(x,y,x+ew,y+eh,{color:'000000',lw:(e.lw??0.3)*PT});
+      if(e.t==='rect'){ const o={stroke:(e.lw??0.3)>0?'000000':false,lw:lwOf(t,e)*PT}; if(e.fill) o.fill=e.fill.replace('#',''); w.rect(x,y,ew,eh,o); }
+      else if(e.t==='line') w.line(x,y,x+ew,y+eh,{color:'000000',lw:lwOf(t,e)*PT});
       else if(e.t==='mark'){ if(!MARK[e.m]) continue; const key='mk'+e.m; if(!w.__img[key]) w.__img[key]=await w.doc.embedPng(b64(await markPng(e.m))); const im=w.__img[key], k=Math.min(ew/im.width,eh/im.height), iw=im.width*k, ih=im.height*k; w.pg.drawImage(im,{x:x+(ew-iw)/2,y:Hh-y-(eh+ih)/2,width:iw,height:ih}); }
       else if(e.t==='img'){ const src=LIMG[e.ref]||e.src; if(!src) continue; const key=e.ref||src.slice(-40); if(!w.__img[key]){ const d=src.split(',')[1]; w.__img[key]=/image\/jpe?g/.test(src)?await w.doc.embedJpg(b64(d)):await w.doc.embedPng(b64(d)); } w.pg.drawImage(w.__img[key],{x,y:Hh-y-eh,width:ew,height:eh}); }
       else if(e.t==='logo'){ if(D.logo){ if(!w.__img.logo) w.__img.logo=await w.doc.embedPng(b64(D.logo)); const lg=w.__img.logo, k=Math.min(ew/lg.width,eh/lg.height); w.pg.drawImage(lg,{x,y:Hh-y-(eh+lg.height*k)/2,width:lg.width*k,height:lg.height*k}); } }
-      else { const s=String(e.t==='field'?withSuf(e,L?valOf(L,e.k):''):(e.s||'')); if(!s) continue; let z=e.fs||8; while(z>3&&w.tw(s,z,!!e.b)>ew-1.5) z-=0.25; const tw=w.tw(s,z,!!e.b); const tx=e.al==='c'?x+(ew-tw)/2:e.al==='r'?x+ew-tw-1.7:x+1.7; w.raw(s,tx,y+(eh-z*0.72)/2-z*0.14,z,!!e.b,'000000'); } } }
+      else { const s=String(e.t==='field'?withSuf(e,L?valOf(L,e.k):''):(e.s||'')); if(!s) continue; const eb=bOf(t,e); let z=e.fs||8; while(z>3&&w.tw(s,z,eb)>ew-1.5) z-=0.25; const tw=w.tw(s,z,eb); const tx=e.al==='c'?x+(ew-tw)/2:e.al==='r'?x+ew-tw-1.7:x+1.7; w.raw(s,tx,y+(eh-z*0.72)/2-z*0.14,z,eb,'000000'); } } }
   async function pdf(t,unitK){ if(!window.PDFW){ toast('PDF kütüphanesi yüklenemedi.'); return; }
     const u=unitK&&unitsAll().find(x=>x.k===unitK), L=u?lblData(u):null;
     const w=await PDFW.create({title:'TMS etiket · '+t.name}); await page(w,t,L);
