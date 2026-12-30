@@ -191,8 +191,9 @@ function viewFoto() {
 
       ${kindCard(u, 'once')}${kindCard(u, 'rot')}${kindCard(u, 'pak')}${kindCard(u, 'yag')}</div>`; return wrapSide(h); }
   h += `<input id="q" type="search" placeholder="Seri no, proje no veya model ara" value="${esc(Q)}" inputmode="search" style="margin-top:12px">`;
-  /* listeye girenler: elektrik prosesi (Proses Kontrol › Elektrik ürün formu) tamamlanan ya da testi bitmiş cihazlar (tamamlananlar; test adımı olmayan cihaz da gösterilir) */
-  const ELK = elkDone(), tDone = u => ELK.has(u.id) || ELK.has(u.pr + '|' + u.sn) || u.src === 'plandone' || u.done || (u.tc ? !!u.tc[1] : !(u.ops || []).some(o => o && o[0] === 'T'));
+  /* listeye girenler: Test Hazırlık ya da Test adımı başlamış (başlangıç zamanı geldi ya da adım bitti) cihazlar; testi bitmiş, test adımı olmayan, tamamlanan cihazlar; Elektrik ürün formu tamamlananlar (form yürürlüğe girince) */
+  const now = Date.now(), ELK = elkDone(), started = u => (u.tc && ((u.tc[0] != null && u.tc[0] <= now) || u.tc[1])) || (u.ops || []).some(o => o && (o[0] === 'TH' || o[0] === 'T') && (o[3] || (o[1] && o[1] <= now)));
+  const tDone = u => started(u) || ELK.has(u.id) || ELK.has(u.pr + '|' + u.sn) || u.src === 'plandone' || u.done || (u.tc ? !!u.tc[1] : !(u.ops || []).some(o => o && o[0] === 'T'));
   const q = norm(Q).trim(); let L = units().filter(tDone).filter(u => !q || norm(u.pr + ' ' + u.sn + ' ' + u.model + ' ' + u.customer).includes(q));
   const sh = u => { const o = (u.ops || []).find(x => x[0] === 'SH'); return o ? o[1] : 9e15; };
   const NE = new Map(L.map(u => [u.id, needs(u)])), cntF = k => L.filter(u => inF(u, k)).length;
