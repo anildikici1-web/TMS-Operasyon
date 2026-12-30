@@ -40538,7 +40538,8 @@ function audit() {
   if (!p.customer) add('warn', 'proje', 'Müşteri adı boş');
   if (!p.fatDate) add('warn', 'proje', 'FAT tarihi boş (kalibrasyon geçerliliği bu tarihe göre kontrol edilir)');
   const r0 = (p.revs || [])[0] || {};
-  ['prep', 'chk', 'appr'].forEach((k, i) => { if (!r0[k]) add('warn', 'proje', 'Kapak revizyon satırında ' + ['Hazırlayan', 'Kontrol', 'Onay'][i] + ' boş'); });
+  if (CUST(p)) { const C = custOf(p); if (!projFiles('proc').length) add('warn', 'proje', 'Müşteri FAT prosedürü (PDF) yüklenmedi'); if (!projFiles('citp').length) add('warn', 'proje', 'Müşteri ITP\'si (PDF) yüklenmedi'); if (!C.lines.some(x => !x.grp)) add('err', 'proje', 'Müşteri ITP satırları girilmedi (FAT sonucu bunlara işaretlenir)'); if (!C.itpNo) add('warn', 'proje', 'Müşteri ITP no boş'); }
+  else ['prep', 'chk', 'appr'].forEach((k, i) => { if (!r0[k]) add('warn', 'proje', 'Kapak revizyon satırında ' + ['Hazırlayan', 'Kontrol', 'Onay'][i] + ' boş'); });
   // kalibrasyon
   const tools = calFixTools(p).map(id => S.calib[id] ? Object.assign({ id }, S.calib[id]) : { id, missing: true });
   if (!tools.length) add('warn', 'proje', 'Ölçüm cihazı seçilmedi (5.1 ve kalibrasyon listesi)');
@@ -40566,7 +40567,7 @@ function audit() {
   /* megger FAT'tan kaldırıldı (21.12.2026): Proses Kontrol › FG-O-09.17 */
   if (o.energized) { const al = S.rec[recId('alarms')]; if (!al || !(al.list || []).length) add('warn', 'kayit', 'Alarm kontrol listesi boş (I/O listesi / elektrik projesinden çıkarın)', 'alarm'); }
   // ITP
-  const R = G.resolve(p, lib()); const res = p.results || {}; let un = 0; R.groups.forEach(g => g.items.forEach(i => { if (!(res[i.id] || {}).r) un++; }));
+  const R = itpR(p); const res = p.results || {}; let un = 0; R.groups.forEach(g => g.items.forEach(i => { if (!(res[i.id] || {}).r) un++; }));
   if (un) { add('warn', 'punch', `${un} ITP satırı C / NC / N/A işaretlenmedi (FAT sırasında doldurulur)`); out[out.length - 1].itpRes = true; }
   curPunch().forEach(it => { if (!it.desc && !it.descTr) add('warn', 'punch', `${it.no}: tanım boş`); else if (!it.desc) add('warn', 'punch', `${it.no}: İngilizce tanım yok (Claude ile çevirin)`); if (!it.dept) add('warn', 'punch', `${it.no}: birim seçilmedi`); });
   return out;
@@ -40734,7 +40735,55 @@ const DESIGN_PRESETS = [
   { k: 'power', label: 'Power supply', tr: 'Besleme', unit: 'V/Ph/Hz', acc: 'As per datasheet' },
   { k: 'curr', label: 'Total running current', tr: 'Toplam çalışma akımı', unit: 'A', acc: '±10% of design value' }
 ];
+/* ================= Müşteri dokümanları modu (ag141) =================
+   Müşteri kendi FAT prosedürünü ve ITP'sini gönderirse: p.docSrc = 'cust'. TMS prosedürü / ITP'si üretilmez;
+   FAT sonuçları müşterinin ITP satırlarına (p.cust.lines) işaretlenir; FAT raporuna müşterinin prosedürü ve ITP'si (PDF) eklenir. */
+const CUST = p => !!(p && p.docSrc === 'cust');
+const custOf = p => { p.cust = p.cust || {}; p.cust.lines = p.cust.lines || []; return p.cust; };
+/** ITP satırları: TMS modunda şablondan, müşteri modunda müşterinin ITP'sinden (aynı yapı: groups → items) */
+function itpR(p) { p = p || P(); if (!CUST(p)) return G.resolve(p, lib());
+  const L = custOf(p).lines, groups = []; let g = null;
+  for (const x of L) { if (x.grp) { g = { inum: x.no || '', t: x.a || '', items: [] }; groups.push(g); continue; } if (!g) { g = { inum: '', t: LANG() === 'tr' ? 'Müşteri ITP' : 'Customer ITP', items: [] }; groups.push(g); } g.items.push({ id: x.id, inum: x.no || '', t: x.a || '', wnum: x.no || '', itp: { a: x.a || '', acc: x.acc || '' } }); }
+  return { groups: groups.filter(x => x.items.length), fatType: { l: 'Müşteri prosedürü' } }; }
+/** metin ↔ satırlar: "No | Faaliyet | Kabul kriteri"; "# 1 | Başlık" grup başlığı */
+function custLinesText(L) { return (L || []).map(x => (x.grp ? '# ' : '') + [x.no || '', x.a || '', x.acc || ''].join(' | ').replace(/( \| )+$/, '')).join('\n'); }
+function custParse(txt, old) { const prev = new Map((old || []).map(x => [(x.grp ? '#' : '') + (x.no || '') + '|' + (x.a || ''), x.id])), used = new Set();
+  return String(txt || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => { const grp = /^#/.test(l); l = l.replace(/^#\s*/, ''); let pp = l.split(/\s*\|\s*|\t/);
+    if (pp.length === 1) { const m = l.match(/^(\d+(?:\.\d+)*\.?|[A-Z]\.?\d*(?:\.\d+)*)\s+(.+)$/); pp = m ? [m[1].replace(/\.$/, ''), m[2]] : ['', l]; }
+    const no = String(pp[0] || '').trim(), a = String(pp[1] || '').trim(), acc = pp.slice(2).join(' | ').trim(), k = (grp ? '#' : '') + no + '|' + a; let id = prev.get(k); if (!id || used.has(id)) id = uid('ci'); used.add(id);
+    return { id, grp, no, a: a || no, acc }; }).filter(x => x.a); }
+/** müşteri ITP Excel'i → satırlar (başlık satırından No / Faaliyet / Kabul sütunları bulunur) */
+function custFromSheets(sheets) { let best = null;
+  for (const sh of sheets) { const rows = (sh.rows || []).map(r => (r || []).map(v => v == null ? '' : String(v).replace(/\s+/g, ' ').trim()));
+    let hi = -1, cNo = -1, cA = -1, cAcc = -1;
+    for (let i = 0; i < Math.min(rows.length, 40); i++) { const R = rows[i] || []; const f = re => R.findIndex(v => re.test(v));
+      const a = f(/activit|description|inspection item|test item|faaliyet|aktivite|kontrol|açıklama|operation|tanım/i); if (a >= 0) { hi = i; cA = a; cNo = f(/^(no\.?|item( no)?|s\/?n|#|sıra|step|ref\.?)$/i); cAcc = f(/accept|criteria|kabul|standard|reference doc/i); break; } }
+    if (hi < 0) { hi = -1; cNo = 0; cA = 1; }
+    const out = []; for (const R of rows.slice(hi + 1)) { if (!R || !R.some(Boolean)) continue; let no = cNo >= 0 ? R[cNo] || '' : '', a = R[cA] || ''; if (!a && cNo < 0) continue; if (!a) { const o = R.filter(Boolean); if (o.length === 1 && no) continue; if (o.length === 1) { out.push({ grp: true, no: '', a: o[0] }); continue; } a = o.find(v => v !== no) || ''; }
+      if (!a) continue; const others = R.filter((v, j) => v && j !== cNo && j !== cA && j !== cAcc); out.push({ grp: false, no, a, acc: cAcc >= 0 ? R[cAcc] || '' : '', oth: others.length }); }
+    out.forEach((x, i) => { const nx = out[i + 1]; if (!x.grp && /^\d+$/.test(x.no) && nx && String(nx.no).startsWith(x.no + '.') && !x.acc) x.grp = true; delete x.oth; });
+    if (!best || out.length > best.length) best = out; }
+  return (best || []).map(x => Object.assign({ id: uid('ci') }, x)); }
+/** müşteri ITP PDF metni → numaralı satırlar (düzenlenmek üzere) */
+function custFromPdfText(t) { return String(t || '').split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(l => /^(\d+(?:\.\d+)*)[.)]?\s+\S/.test(l) && l.length < 220).map(l => { const m = l.match(/^(\d+(?:\.\d+)*)[.)]?\s+(.+)$/); return m[1] + ' | ' + m[2]; }).join('\n'); }
+function viewCustDocs() { const p = P(), C = custOf(p), F = k => projFiles(k), n = C.lines.filter(x => !x.grp).length;
+  const fl = k => F(k).length ? `<div class="filelist">${F(k).map(fileRow).join('')}</div>` : '<div class="small muted">Yüklenmedi.</div>';
+  return `<div class="card"><h2>Müşteri dokümanları</h2><p class="small muted">Bu projede TMS FAT prosedürü ve ITP'si hazırlanmaz. FAT, müşterinin gönderdiği prosedüre göre yapılır; sonuçlar müşterinin ITP satırlarına işaretlenir ve FAT raporuna müşterinin prosedürü ile ITP'si eklenir.</p>
+    <div class="fields">
+      <label class="f">Müşteri FAT prosedürü no<input data-cf2="procNo" value="${esc(C.procNo || '')}" placeholder="ör. ABC-FAT-001"></label><label class="f">Prosedür rev.<input data-cf2="procRev" value="${esc(C.procRev || '')}" placeholder="ör. B"></label>
+      <label class="f">Müşteri ITP no<input data-cf2="itpNo" value="${esc(C.itpNo || '')}" placeholder="ör. ABC-ITP-001"></label><label class="f">ITP rev.<input data-cf2="itpRev" value="${esc(C.itpRev || '')}" placeholder="ör. 0"></label></div>
+    <div class="row" style="justify-content:space-between;margin-top:12px"><b>Müşteri FAT prosedürü (PDF)</b><button class="btn sm pri" type="button" data-fileup="proc">+ Yükle</button></div>${fl('proc')}
+    <div class="row" style="justify-content:space-between;margin-top:12px"><b>Müşteri ITP'si (PDF – rapora olduğu gibi eklenir)</b><button class="btn sm pri" type="button" data-fileup="citp">+ Yükle</button></div>${fl('citp')}
+  </div>
+  <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Müşteri ITP satırları <span class="muted small">(${n})</span></h2><div class="row"><button class="btn sm" type="button" id="citpXlsx">Excel'den al</button><button class="btn sm" type="button" id="citpPdf">PDF'ten al</button></div></div>
+    <p class="small muted" style="margin:6px 0">FAT sonucu sekmesinde bu satırlar C / NC / N/A işaretlenir. Her satır: <code>No | Faaliyet | Kabul kriteri</code>. Grup başlığı için satırın başına <code>#</code> yazın (ör. <code># 1 | MECHANICAL CHECKS</code>). Excel / PDF'ten alınan satırları kontrol edip <b>Kaydet</b>'e basın.</p>
+    <textarea id="citpTxt" rows="${Math.min(24, Math.max(8, C.lines.length + 2))}" style="width:100%;font-family:Consolas,monospace;font-size:12.5px" placeholder="1 | Visual inspection | No damage\n2 | Dimension check | As per GA drawing">${esc(S.citpDraft != null ? S.citpDraft : custLinesText(C.lines))}</textarea>
+    <div class="row" style="margin-top:8px"><button class="btn pri" type="button" id="citpSave">Kaydet</button>${S.citpDraft != null ? '<span class="small" style="color:var(--warn,#b26a00)">Kaydedilmedi</span><button class="btn sm ghost" type="button" id="citpUndo">Vazgeç</button>' : ''}<span class="msg" id="citpMsg" aria-live="polite"></span></div></div>`; }
+function docSrcCard() { const p = P(), c = CUST(p);
+  return `<div class="card"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><div><h2 style="margin:0">FAT prosedürü ve ITP</h2><div class="small muted">Müşteri kendi FAT prosedürünü ve ITP'sini gönderdiyse onları kullanın.</div></div>
+    <div class="seg" role="group" aria-label="Doküman kaynağı"><button type="button" data-docsrc="tms" class="${c ? '' : 'on'}">TMS prosedürü ve ITP'si</button><button type="button" data-docsrc="cust" class="${c ? 'on' : ''}">Müşterinin prosedürü ve ITP'si</button></div></div></div>`; }
 function viewProject() {
+  if (CUST(P())) return viewProjectCust();
   const p = P(), L = lib(), R = G.resolve(p, L), tr = p.lang === 'tr';
   const logos = Object.entries(S.logos);
   const opt = TPL.OPTIONS.map(g => `<div class="optgrp"><h3>${esc(g.g)}</h3><div class="chips">${g.items.map(i => {
@@ -40743,6 +40792,7 @@ function viewProject() {
   const total = R.groups.reduce((n, g) => n + g.items.length, 0);
   const aud = audit().filter(x => x.tab === 'proje' || x.tab === 'kalib');
   return `<div class="grid"><div>
+  ${p.example ? '' : docSrcCard()}
   ${p.example ? `<div class="card note-warn"><b>Örnek proje.</b> <span class="small">Alanlar örnek değerlerle dolu; ilk değişiklikte normal projeye dönüşür ve kaydedilir.</span></div>` : ''}
   <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Proje bilgileri</h2>
     <div class="seg lang" role="group" aria-label="Doküman dili"><button type="button" data-lang="en" class="${tr ? '' : 'on'}">English</button><button type="button" data-lang="tr" class="${tr ? 'on' : ''}">Türkçe</button></div></div>
@@ -40791,6 +40841,35 @@ function viewProject() {
   </div>
   <div class="card"><h2>Eksikler <span class="muted small">(${aud.length})</span></h2>${auditHtml(aud)}</div></aside></div>`;
 }
+function viewProjectCust() {
+  const p = P(), tr = p.lang === 'tr', logos = Object.entries(S.logos), C = custOf(p), R = itpR(p), aud = audit().filter(x => x.tab === 'proje' || x.tab === 'kalib');
+  const opt = TPL.OPTIONS.map(g => `<div class="optgrp"><h3>${esc(g.g)}</h3><div class="chips">${g.items.map(i => { const on = optChecked(i.k); return `<label class="chip${on ? ' on' : ''}"><input type="${i.radio ? 'radio' : 'checkbox'}" name="${i.radio ? 'r_' + i.radio : 'o_' + i.k}" data-opt="${i.k}" ${i.radio ? `data-radio="${i.radio}"` : ''} ${on ? 'checked' : ''}> ${esc(i.l)}</label>`; }).join('')}</div></div>`).join('');
+  return `<div class="grid"><div>
+  ${docSrcCard()}
+  <div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Proje bilgileri</h2>
+    <div class="seg lang" role="group" aria-label="Rapor dili"><button type="button" data-lang="en" class="${tr ? '' : 'on'}">English</button><button type="button" data-lang="tr" class="${tr ? 'on' : ''}">Türkçe</button></div></div>
+    <p class="small muted" style="margin:6px 0 12px">Dil, TMS'in hazırladığı rapor sayfalarını (kapak, ITP sonuçları, kayıtlar) değiştirir; müşteri dokümanları olduğu gibi eklenir.</p>
+    <div class="fields">
+      <label class="f">Proje no<input id="f_no" data-f="no" value="${esc(p.no)}" placeholder="9532" list="hubPr" autocomplete="off"></label>
+      <label class="f">Cihaz modeli / ünite adı (kapakta)<input id="f_unit" data-f="unit" value="${esc(p.unit)}" placeholder="HSC100054 (SAFE ZONE VFD - AIRCOOLED)"></label>${katLine(p.unit || (G.units(p)[0] || {}).name)}
+      <label class="f">Müşteri<input data-f="customer" value="${esc(p.customer)}" placeholder="Müşteri adı"></label>
+      <label class="f">Müşteri logosu<select data-f="logoId"><option value="">Logo yok</option>${logos.map(([id, l]) => `<option value="${esc(id)}"${p.logoId === id ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
+      <label class="f">FAT yeri<input data-f="location" value="${esc(p.location)}"></label>
+      <label class="f">FAT tarihi<input type="date" data-f="fatDate" value="${esc(p.fatDate || '')}"></label>
+    </div>
+    ${EMBED ? hubPrList() : ''}${(() => { const L = hubPlanUnits(p.no); return L.length && !G.units(p).some(u => L.some(x => x.sn === u.serial)) ? `<div class="alert warn small" style="margin-top:10px">Kalite Planlama'da ${esc(p.no)} projesine ait ${L.length} ünite var (seri no: ${esc(L.map(x => x.sn).join(', '))}). <button class="btn sm" id="hubUnits" type="button">Üniteleri planlamadan getir</button></div>` : ''; })()}
+    <div class="row" style="margin-top:10px"><button class="btn sm" id="logoUp" type="button">+ Yeni müşteri logosu yükle</button><span class="small muted">Logo rapor kapağına ve sayfa başlıklarına konur.</span></div>
+  </div>
+  ${viewUnits()}
+  ${viewCustDocs()}
+  <div class="card"><h2>Ürün özellikleri</h2><div class="small muted">Müşteri modunda yalnız hangi kayıtların (boya, ağırlık, alarm, performans…) isteneceğini belirler; prosedür / ITP üretilmez.</div>${opt}</div>
+  ${viewTools()}
+  </div>
+  <aside class="sticky"><div class="card"><h2>Müşteri ITP'si</h2>
+    <div class="small muted">${esc(C.itpNo || 'ITP no girilmedi')}${C.itpRev ? ' · rev. ' + esc(C.itpRev) : ''} · ${R.groups.reduce((n, g) => n + g.items.length, 0)} satır</div>
+    <div class="outline">${R.groups.map(g => `<div class="g">${esc(g.inum)} ${esc(String(g.t).toUpperCase())}</div>${g.items.map(it => `<div class="it"><span class="n">${esc(it.inum)}</span><span>${esc(it.t)}</span></div>`).join('')}`).join('') || '<div class="small muted">Satır yok: soldan Excel / PDF\'ten alın ya da yazın.</div>'}</div>
+    <div class="note">TMS FAT prosedürü ve ITP'si bu projede indirilmez. FAT raporu "FAT raporu" sekmesinden; müşterinin prosedürü ve ITP'si rapora eklenir.</div></div>
+  <div class="card"><h2>Eksikler <span class="muted small">(${aud.length})</span></h2>${auditHtml(aud)}</div></aside></div>`; }
 function outlineHtml(R) {
   return R.groups.map(g => `<div class="g">${g.wnum} ${esc(g.t.toUpperCase())}</div>${g.items.map(it => `<div class="it"><span class="n">${it.wnum}</span><span>${esc(it.t)}${it.design ? ' <span class="tag ed">tasarım</span>' : ''}</span></div>`).join('')}`).join('');
 }
@@ -40930,6 +41009,7 @@ function editorHtml(key, title, body, itp, opts) {
     <div class="ai" hidden data-aibox="${key}"><label class="f">Claude'a ne yapsın?<textarea data-aiq="${key}" style="min-height:54px" placeholder="Örn: Bu metni TMS üslubunda ${tr ? 'Türkçeye' : 'İngilizceye'} çevir · EC fanlar için not ekle · Kabul kriterlerini 5 maddeye indir"></textarea></label><div class="row" style="margin-top:6px"><button class="btn pri sm" data-aigo="${key}" type="button">Uygula</button><span class="msg small" data-aimsg="${key}"></span></div></div>`;
 }
 function viewSections() {
+  if (CUST(P())) return `<div class="card"><h2>Prosedür metinleri</h2><p>Bu projede <b>müşterinin FAT prosedürü</b> kullanılıyor; TMS prosedür metinleri hazırlanmaz.</p><p class="small muted">TMS prosedürüne dönmek için Proje sekmesinde "TMS prosedürü ve ITP'si"ni seçin.</p></div>`;
   const p = P(), L = lib(), ctxR = G.resolve(p, L), O = ovr(p);
   const nums = {}; ctxR.groups.forEach(g => g.items.forEach(i => nums[i.id] = i.wnum));
   const all = L.sections.concat((p.custom || []).map(c => Object.assign({ projectOnly: true, itp: {} }, c)));
@@ -41914,7 +41994,7 @@ function viewPerf() {
 }
 
 /* ---------- DOSYALAR ---------- */
-const FILE_CATS = [['test', 'Test raporları', 'Performans / run test raporu, sızdırmazlık, vakum vb. (PDF)'], ['pcf', 'Proses kontrol formları (Canias)', 'Canias\'tan alınan proses kontrol formları; seri numarasına bağlanır'], ['proc', 'Onaylı FAT prosedürü', 'Müşteri onaylı prosedürün PDF hali (rapora eklenir)'], ['io', 'I/O listesi / elektrik projesi', 'Alarm kontrol listesinin kaynağı'], ['other', 'Diğer ekler', 'Datasheet, sertifika, fotoğraf vb.']];
+const FILE_CATS = [['citp', 'Müşteri ITP\'si', 'Müşterinin gönderdiği ITP (PDF; FAT raporuna eklenir) – yalnız müşteri dokümanlı projede'], ['test', 'Test raporları', 'Performans / run test raporu, sızdırmazlık, vakum vb. (PDF)'], ['pcf', 'Proses kontrol formları (Canias)', 'Canias\'tan alınan proses kontrol formları; seri numarasına bağlanır'], ['proc', 'Onaylı FAT prosedürü', 'Müşteri onaylı prosedürün PDF hali (rapora eklenir)'], ['io', 'I/O listesi / elektrik projesi', 'Alarm kontrol listesinin kaynağı'], ['other', 'Diğer ekler', 'Datasheet, sertifika, fotoğraf vb.']];
 function fileRow(f) {
   const us = units();
   return `<div class="frow"><span class="ficon">${/pdf/.test(f.type) ? 'PDF' : /image/.test(f.type) ? 'IMG' : /sheet|xlsx/.test(f.type) ? 'XLS' : 'DOC'}</span><div class="grow"><input data-fname="${esc(f.id)}" value="${esc(f.name)}" aria-label="Dosya adı"><div class="small muted">${f.pages ? f.pages + ' sayfa · ' : ''}${(f.size / 1024 / 1024).toFixed(2)} MB${f.created ? ' · ' + new Date(f.created).toLocaleDateString('tr-TR') : ''}</div></div>
@@ -41923,7 +42003,7 @@ function fileRow(f) {
 }
 function viewFiles() {
   return recHead('Test raporları, proses kontrol formları ve ekler', 'Buraya yüklenen PDF ve görseller FAT raporunda seçtiğiniz yerde birleştirilir.', '') +
-    FILE_CATS.map(([k, l, d]) => { const L = projFiles(k); return `<div class="card"><div class="row" style="justify-content:space-between"><div><h2 style="margin:0">${l} <span class="muted small">(${L.length})</span></h2><div class="small muted">${d}</div></div><button class="btn sm pri" type="button" data-fileup="${k}">+ Dosya yükle</button></div>
+    FILE_CATS.filter(([k]) => k !== 'citp' || CUST(P())).map(([k, l, d]) => { const L = projFiles(k); return `<div class="card"><div class="row" style="justify-content:space-between"><div><h2 style="margin:0">${l} <span class="muted small">(${L.length})</span></h2><div class="small muted">${d}</div></div><button class="btn sm pri" type="button" data-fileup="${k}">+ Dosya yükle</button></div>
       ${L.length ? `<div class="filelist">${L.map(fileRow).join('')}</div>` : ''}</div>`; }).join('');
 }
 async function fileUpload(cat) {
@@ -41950,7 +42030,7 @@ async function fileUpload(cat) {
 /* ================= FAT SONUCU & PUNCH LIST ================= */
 const USTAT = [['Open', 'Açık'], ['Progress', 'Devam'], ['Complete', 'Kapandı'], ['Cancelled', 'İptal'], ['NA', 'Yok']];
 function viewPunch() {
-  const p = P(), R = G.resolve(p, lib()), PL = curPunch(), us = units();
+  const p = P(), R = itpR(p), PL = curPunch(), us = units();
   const open = PL.filter(x => !isDone(x.status)).length;
   const res = p.results || {};
   const done = R.groups.reduce((n, g) => n + g.items.filter(i => (res[i.id] || {}).r).length, 0), tot = R.groups.reduce((n, g) => n + g.items.length, 0);
@@ -41973,8 +42053,8 @@ function viewPunch() {
     <div class="msg" id="plMsg" aria-live="polite"></div>
     ${list.length ? list.map(it => PL_RO ? plCardRO(it, us) : plCard(it, us)).join('') : `<div class="empty">${PL_RO ? 'Henüz madde yok.' : 'Henüz madde yok. Yukarıya bulguyu yazıp "Ekle"ye basın. ITP satırında NC seçince de madde otomatik açılır.'}</div>`}
   </div>
-  <div class="card"><h2>FAT sonuçları (ITP satırları)</h2>
-    <p class="small muted">Her satırı C / NC / N/A işaretleyin. NC seçince punch list maddesi otomatik açılır ve ITP Excel'deki "Notes / Result" sütununa yazılır.</p>
+  <div class="card"><h2>FAT sonuçları (${CUST(p) ? 'müşteri ITP satırları' : 'ITP satırları'})</h2>
+    <p class="small muted">Her satırı C / NC / N/A işaretleyin. NC seçince punch list maddesi otomatik açılır${CUST(p) ? '. Satırlar Proje sekmesindeki müşteri ITP\'sinden gelir.' : ' ve ITP Excel\'deki "Notes / Result" sütununa yazılır.'}</p>${CUST(p) && !R.groups.length ? '<div class="empty">Müşteri ITP satırı yok: Proje sekmesinde Excel / PDF\'ten alın ya da yazın.</div>' : ''}
     <div class="tbl"><table class="res"><thead><tr><th>No</th><th>Aktivite</th><th>Sonuç</th><th>Not</th></tr></thead><tbody>
     ${R.groups.map(g => `<tr><td colspan="4" class="grprow">${g.inum}. ${esc(g.t)}</td></tr>` + g.items.map(it => { const r = res[it.id] || {}; return `<tr><td class="mono small">${it.inum}</td><td>${esc(it.itp.a || it.t)}${r.pl ? ` <span class="tag">${esc(r.pl)}</span>` : ''}</td>
       <td><span class="seg">${['C', 'NC', 'NA'].map(v => `<button type="button" class="${v}${r.r === v ? ' on' : ''}" data-res="${it.id}" data-v="${v}" aria-pressed="${r.r === v}">${v === 'NA' ? 'N/A' : v}</button>`).join('')}</span></td>
@@ -41988,7 +42068,7 @@ function viewPunch() {
       <button class="btn pri" id="dlPunchPdf" type="button">Punch list raporu (PDF, görsel)</button>
       ${punchSiblings(S.cur).length > 1 ? `<button class="btn pri" id="dlPunchPdfAll" type="button">Punch list raporu – ${punchSiblings(S.cur).length} model birlikte (PDF)</button>` : ''}
       <button class="btn" id="dlPunch" type="button">Punch list (Excel, fotoğraflı)</button>
-      <button class="btn" id="dlXlsx" type="button">Excel ITP (sonuçlarla)</button>
+      ${CUST(p) ? '' : '<button class="btn" id="dlXlsx" type="button">Excel ITP (sonuçlarla)</button>'}
     </div>
     <div class="msg" id="dlMsg" aria-live="polite"></div>
   </div></aside></div>`;
@@ -42013,7 +42093,7 @@ function plCardRO(it, us) {
 const PL_ST = [['Open', 'Açık', 'NC'], ['Progress', 'Devam', 'PR'], ['Closed', 'Kapandı', 'C'], ['Cancelled', 'İptal', 'CX']];
 function plCard(it, us) {
   const multi = us.length > 1, st = multi ? plOverall(it) : (it.status || 'Open'), open = !!S.open['pl' + it.id];
-  const refs = []; if (open) G.resolve(P(), lib()).groups.forEach(g => g.items.forEach(i => refs.push('ITP ' + i.inum + ' – ' + (i.itp.a || i.t))));
+  const refs = []; if (open) itpR(P()).groups.forEach(g => g.items.forEach(i => refs.push('ITP ' + i.inum + ' – ' + (i.itp.a || i.t))));
   return `<div class="pl ${esc(st)}"><div class="plrow">
     <span class="no">${esc(it.no)}</span>
     <div class="pltxt"><textarea data-pl="${it.id}" data-k="descTr" rows="1" class="pltr${it.descTr || it.desc ? '' : ' miss'}" placeholder="Bulgu (Türkçe)" aria-label="Bulgu">${esc(it.descTr || '')}</textarea>
@@ -42096,7 +42176,7 @@ function setResult(id, v) {
   const p = P(); p.results = p.results || {}; const r = p.results[id] = p.results[id] || {};
   r.r = r.r === v ? '' : v;
   if (r.r === 'NC' && !r.pl) {
-    const R = G.resolve(p, lib()); let it0; R.groups.forEach(g => g.items.forEach(i => { if (i.id === id) it0 = i; }));
+    const R = itpR(p); let it0; R.groups.forEach(g => g.items.forEach(i => { if (i.id === id) it0 = i; })); if (!it0) { touch(true); return; }
     const it = newPunch({ itemId: id, ref: 'ITP ' + it0.inum + ' – ' + (it0.itp.a || it0.t), desc: 'Nonconformity found during "' + (it0.itp.a || it0.t) + '"' + (r.note ? ': ' + r.note : '.'), dept: 'Quality Control' });
     r.pl = it.no;
   }
@@ -42183,7 +42263,8 @@ async function download(kind) {
 /* ---- PDF bağlamı ---- */
 async function repCtx() {
   const p = P(), tms = await tmsImage(), logo = p.logoId && S.logos[p.logoId];
-  return { p, lead: calCfg().lead, lang: p.lang === 'tr' ? 'tr' : 'en', doc: doc(), tms: tms ? { bytes: dataUrlBytes(tms.data), type: 'jpg', key: 'tms' } : null, cust: logo ? { bytes: dataUrlBytes(logo.data), type: logo.type || 'png', key: 'cust' } : null, units: units(), fatDate: p.fatDate || todayIso(), img: r => Files.img(r) };
+  const D0 = doc(), C0 = CUST(p) ? custOf(p) : null, Dd = C0 ? Object.assign({}, D0, { itpNo: C0.itpNo || (p.lang === 'tr' ? 'Müşteri ITP' : 'Customer ITP'), itpRev: C0.itpRev || '', itpRevDate: '' }) : D0;
+  return { p, lead: calCfg().lead, lang: p.lang === 'tr' ? 'tr' : 'en', doc: Dd, tms: tms ? { bytes: dataUrlBytes(tms.data), type: 'jpg', key: 'tms' } : null, cust: logo ? { bytes: dataUrlBytes(logo.data), type: logo.type || 'png', key: 'cust' } : null, units: units(), fatDate: p.fatDate || todayIso(), img: r => Files.img(r) };
 }
 async function pdfOne(fn, label) {
   if (window.TMS_loadArial) await window.TMS_loadArial();
@@ -42257,7 +42338,7 @@ function reportParts() {
   const F = k => projFiles(k);
   return [
     { k: 'cover', t: tr ? 'Kapak ve FAT özeti' : 'Cover and FAT summary', has: true, info: us.length + ' ünite', fixed: true },
-    { k: 'itp', t: tr ? 'ITP sonuçları' : 'ITP results', has: true, info: Object.values(p.results || {}).filter(r => r.r).length + ' satır işaretli' },
+    { k: 'itp', t: CUST(p) ? (tr ? 'Müşteri ITP sonuçları' : 'Customer ITP results') : (tr ? 'ITP sonuçları' : 'ITP results'), has: true, info: (() => { const R = itpR(p), res = p.results || {}; let n = 0; R.groups.forEach(g => g.items.forEach(i => { if ((res[i.id] || {}).r) n++; })); return n + ' satır işaretli' + (CUST(p) ? ' · müşteri ITP' : ''); })() },
     { k: 'cal', t: 'Measurement Device Calibration List', has: devs.length > 0, info: devs.length + ' cihaz' },
     { k: 'certs', t: tr ? 'Kalibrasyon sertifikaları' : 'Calibration certificates', has: certs > 0, info: certs + ' / ' + devs.length + ' sertifika' },
     { k: 'dim', t: tr ? 'Boyut raporu' : 'Dimension report', has: !!(dim && (dim.balloons || []).length), info: dim ? (dim.balloons || []).length + ' ölçü · ' + (dim.pages || []).length + ' resim sayfası' : 'girilmedi' },
@@ -42268,7 +42349,8 @@ function reportParts() {
     { k: 'perf', t: tr ? 'Müşteri performans ölçümleri' : 'Customer performance measurements', has: !!(pf && pf.rows.length), info: pf ? pf.rows.length + ' parametre' : 'girilmedi' },
     { k: 'pcf', t: tr ? 'Proses kontrol formları (Canias)' : 'Process control forms', has: F('pcf').length > 0, info: F('pcf').length + ' dosya' },
     { k: 'test', t: tr ? 'Test raporları' : 'Test reports', has: F('test').length > 0, info: F('test').length + ' dosya' },
-    { k: 'proc', t: tr ? 'Onaylı FAT prosedürü' : 'Approved FAT procedure', has: F('proc').length > 0, info: F('proc').length + ' dosya' },
+    { k: 'proc', t: CUST(p) ? (tr ? 'Müşteri FAT prosedürü' : 'Customer FAT procedure') : (tr ? 'Onaylı FAT prosedürü' : 'Approved FAT procedure'), has: F('proc').length > 0, info: F('proc').length + ' dosya' },
+    ...(CUST(p) ? [{ k: 'citp', t: tr ? 'Müşteri ITP\'si' : 'Customer ITP', has: F('citp').length > 0, info: F('citp').length + ' dosya' }] : []),
     { k: 'other', t: tr ? 'Diğer ekler' : 'Other attachments', has: F('other').length > 0, info: F('other').length + ' dosya' },
     { k: 'punch', t: 'Punch list', has: pl.length > 0, info: pl.length + ' madde · ' + pl.filter(x => !isDone(units().length > 1 ? plOverall(x) : x.status)).length + ' açık' }
   ];
@@ -42290,7 +42372,7 @@ async function buildFatReport() {
   const parts = reportParts().filter(x => partOn(x.k, x) && (x.has || x.k === 'cover' || x.k === 'itp'));
   bar.hidden = false; const step = (i, t) => { bar.firstElementChild.style.width = Math.round(i / parts.length * 100) + '%'; m.className = 'msg'; m.textContent = t; };
   try {
-    const c = await repCtx(), p = c.p, L = lib(), R = G.resolve(p, L), T = REP.lab(c);
+    const c = await repCtx(), p = c.p, L = lib(), R = itpR(p), T = REP.lab(c);
     const w = await window.PDFW.create({ title: 'FAT Report ' + (p.no || '') });
     const entries = []; const mark = t => entries.push({ t, idx: w.doc.getPageCount() });
     const us = units(), fr = p.finalResult || suggestResult(R, curPunch()), res = (L.results || TPL.RESULTS).find(x => x.k === fr);
@@ -42308,7 +42390,7 @@ async function buildFatReport() {
       else if (x.k === 'meg') { const list = us.filter(u => hasRec('meg', u.id)).map(u => ({ uid: u.id, m: megData(u.id) })); for (const y of list) await REP.megReport(w, c, y.m, y.uid); if (list.length > 1) await REP.megSummary(w, c, list); }
       else if (x.k === 'alarm') await REP.alarmReport(w, c, getRec('alarms', '', { list: [] }).list, us.map(u => u.id));
       else if (x.k === 'perf') await REP.perfReport(w, c, perfData(), us.map(u => u.id));
-      else if (['pcf', 'test', 'proc', 'other'].includes(x.k)) { await REP.divider(w, c, x.t, projFiles(x.k).map(f => f.name).slice(0, 6).join(' · ')); for (const f of projFiles(x.k)) { try { await appendFile(w, c, f, f.name + (f.unit ? ' – ' + unitLabel(us.find(u => u.id === f.unit) || {}) : '')); } catch (e) { console.warn(e); } } }
+      else if (['pcf', 'test', 'proc', 'citp', 'other'].includes(x.k)) { await REP.divider(w, c, x.t, projFiles(x.k).map(f => f.name).slice(0, 6).join(' · ')); for (const f of projFiles(x.k)) { try { await appendFile(w, c, f, f.name + (f.unit ? ' – ' + unitLabel(us.find(u => u.id === f.unit) || {}) : '')); } catch (e) { console.warn(e); } } }
       else if (x.k === 'punch') await REP.punchReport(w, c, punchItems(), us.map(u => u.id));
     }
     step(parts.length, 'İçindekiler ve sayfa numaraları…');
@@ -42348,6 +42430,8 @@ document.addEventListener('input', e => {
   if (d.doc) { S.settings.doc = Object.assign({}, S.settings.doc || {}, { [d.doc]: el.value }); clearTimeout(saveTimers.doc); saveTimers.doc = setTimeout(() => Store.set('settings', 'doc', S.settings.doc).then(() => setSave('Kaydedildi')), 700); return; }
   if (d.logoname) { const l = S.logos[d.logoname]; l.name = el.value; clearTimeout(saveTimers.logo); saveTimers.logo = setTimeout(() => Store.set('logos', d.logoname, l), 700); return; }
   if (!P()) return; const p = P();
+  if (d.cf2) { custOf(p)[d.cf2] = el.value; touch(); return; }
+  if (el.id === 'citpTxt') { S.citpDraft = el.value; return; }
   if (d.f && el.tagName !== 'SELECT') { p[d.f] = el.value; touch(); syncGroup(d.f); if (['no', 'unit'].includes(d.f)) { renderProjSel(); const mt = $('.mchip.on .mt'); if (mt && d.f === 'unit') mt.textContent = el.value || 'Model adı yok'; const mh = $('.modelbar .mb-h b'); if (mh && d.f === 'no') mh.textContent = el.value || 'Yeni proje'; } return; }
   if (d.unit != null && el.tagName !== 'SELECT') { p.units[+d.unit][d.c] = d.c === 'qty' ? (+el.value || 1) : el.value; el.classList.toggle('miss', d.c === 'serial' && !el.value); touch(); return; }
   if (d.drow != null && el.tagName !== 'SELECT') { p.design.rows[+d.drow][d.c] = el.value; touch(); return; }
@@ -42620,6 +42704,13 @@ document.addEventListener('click', async e => {
   if (d.aldel != null) { const r = getRec('alarms', '', { list: [] }); r.list.splice(+d.aldel, 1); saveRec(r, true); render(); return; }
   if (d.pfall || d.pfnone) { const k = S.perfForm || perfFormDefault(p), g = d.pfall || d.pfnone; S.perfSel = S.perfSel || {}; PERF_FORMS[k].items.forEach((it, i) => { if (it[3] === g) S.perfSel[k + ':' + i] = !!d.pfall; }); render(); return; }
   if (d.prdel != null) { const r = getRec('perf', '', { rows: [] }); r.rows.splice(+d.prdel, 1); saveRec(r, true); render(); return; }
+  if (d.docsrc) { const pr = P(); if (!pr) return; const to = d.docsrc === 'cust' ? 'cust' : ''; if ((pr.docSrc || '') === to) return; if (to) pr.docSrc = 'cust'; else delete pr.docSrc; S.citpDraft = null; touch(true); fatToast(to ? 'Müşterinin FAT prosedürü ve ITP\'si kullanılacak. Müşteri dokümanlarını yükleyin, ITP satırlarını girin.' : 'TMS FAT prosedürü ve ITP\'sine dönüldü.'); return; }
+  if (b.id === 'citpSave') { const pr = P(), C = custOf(pr), t = $('#citpTxt'); C.lines = custParse(t ? t.value : '', C.lines); S.citpDraft = null; touch(true); flash('citpMsg', 'ok', C.lines.filter(x => !x.grp).length + ' satır kaydedildi.'); return; }
+  if (b.id === 'citpUndo') { S.citpDraft = null; render(); return; }
+  if (b.id === 'citpXlsx' || b.id === 'citpPdf') { const x = b.id === 'citpXlsx'; const fs = await pickFiles(x ? '.xlsx' : 'application/pdf', false); if (!fs.length) return;
+    try { const by = await fs[0].arrayBuffer(); const txt = x ? custLinesText(custFromSheets(await readXlsx(by))) : custFromPdfText((await pdfText(new Uint8Array(by), 40)).text);
+      if (!txt.trim()) { flash('citpMsg', 'err', x ? 'Excel\'de ITP satırı bulunamadı.' : 'PDF\'te numaralı satır bulunamadı (taranmış olabilir): satırları elle yazın.'); return; }
+      S.citpDraft = txt; render(); flash('citpMsg', 'ok', txt.split('\n').length + ' satır alındı – kontrol edip Kaydet\'e basın.'); } catch (err) { flash('citpMsg', 'err', 'Okunamadı: ' + (err.message || err)); } return; }
   if (d.fileup) return fileUpload(d.fileup);
   if (d.fopen) { const f = S.files[d.fopen]; return openFile(f.ref, f.name); }
   if (d.dimrevopen != null) { const f = (getRec('dim').rev || [])[+d.dimrevopen]; if (f) { const bl = await Files.blob(f.ref).catch(() => null); if (bl) window.open(URL.createObjectURL(bl), '_blank'); else { const u = await Files.url(f.ref); if (u) window.open(u, '_blank'); } } return; }
