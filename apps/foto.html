@@ -113,7 +113,9 @@ const tagFile = t => String(t || '').replace(/[çÇ]/g, 'c').replace(/[ğĞ]/g, 
 /* Proses Kontrol çeklistleri: paketleme fotoğrafından önce FG-O-09.06, yağmur testi videosundan önce FG-O-09.31 */
 const CKF = { pak: ['pak', 'Paketleme kontrol çeklisti (FG-O-09.06)'], yag: ['yag', 'Yağmur testi çeklisti (FG-O-09.31)'] };
 const PRS = HUB ? HUB.store('proses') : null; let PRR = {};
-if (PRS) { PRS.all().then(o => { for (const [k, v] of Object.entries(o || {})) if (k.startsWith('r:')) PRR[v.id] = v; if (SEL) render(); }).catch(() => {}); PRS.watch(ch => { for (const x of ch) if (x.k.startsWith('r:')) { if (x.del) delete PRR[x.k.slice(2)]; else PRR[x.k.slice(2)] = x.v; } if (SEL && !CAM) { render(); thumbs(); } }); }
+if (PRS) { PRS.all().then(o => { for (const [k, v] of Object.entries(o || {})) if (k.startsWith('r:')) PRR[v.id] = v; if (!CAM) { render(); if (SEL) thumbs(); } }).catch(() => {}); PRS.watch(ch => { for (const x of ch) if (x.k.startsWith('r:')) { if (x.del) delete PRR[x.k.slice(2)]; else PRR[x.k.slice(2)] = x.v; } if (!CAM && (SEL || !document.activeElement || document.activeElement.id !== 'q')) { render(); if (SEL) thumbs(); } }); }
+/** elektrik prosesi (form 'elk') tamamlanan cihazlar: anahtar cihaz id'si ve "proje|seri" */
+const elkDone = () => { const S = new Set(); for (const r of Object.values(PRR)) if (r && r.form === 'elk' && r.status === 'done') { if (r.k) S.add(r.k); if (r.pr && r.sn) S.add(r.pr + '|' + r.sn); } return S; };
 const ckRec = (u, f) => Object.values(PRR).filter(r => r.k === u.id && r.form === f).sort((a, b) => (b.start || 0) - (a.start || 0))[0] || null;
 const RESN = { kabul: 'Kabul', sartli: 'Şartlı kabul', eksik: 'Eksik kabul', red: 'Red' };
 /** çeklist tamam değilse önce çeklisti açar; tamamlanınca true */
@@ -189,8 +191,8 @@ function viewFoto() {
 
       ${kindCard(u, 'once')}${kindCard(u, 'rot')}${kindCard(u, 'pak')}${kindCard(u, 'yag')}</div>`; return wrapSide(h); }
   h += `<input id="q" type="search" placeholder="Seri no, proje no veya model ara" value="${esc(Q)}" inputmode="search" style="margin-top:12px">`;
-  /* yalnız testi bitmiş cihazlar (tamamlananlar, test adımı bitti; test adımı olmayan cihaz da gösterilir) */
-  const tDone = u => u.src === 'plandone' || u.done || (u.tc ? !!u.tc[1] : !(u.ops || []).some(o => o && o[0] === 'T'));
+  /* listeye girenler: elektrik prosesi (Proses Kontrol › Elektrik ürün formu) tamamlanan ya da testi bitmiş cihazlar (tamamlananlar; test adımı olmayan cihaz da gösterilir) */
+  const ELK = elkDone(), tDone = u => ELK.has(u.id) || ELK.has(u.pr + '|' + u.sn) || u.src === 'plandone' || u.done || (u.tc ? !!u.tc[1] : !(u.ops || []).some(o => o && o[0] === 'T'));
   const q = norm(Q).trim(); let L = units().filter(tDone).filter(u => !q || norm(u.pr + ' ' + u.sn + ' ' + u.model + ' ' + u.customer).includes(q));
   const sh = u => { const o = (u.ops || []).find(x => x[0] === 'SH'); return o ? o[1] : 9e15; };
   const NE = new Map(L.map(u => [u.id, needs(u)])), cntF = k => L.filter(u => inF(u, k)).length;
