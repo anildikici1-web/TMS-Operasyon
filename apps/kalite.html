@@ -40465,6 +40465,7 @@ function newModel() {
   n.grp = g; n.created = Date.now(); const id = uid('p'); S.projects[id] = n; S.cur = id; saveProject(id, true); return id;
 }
 async function delProject(id) {
+  clearTimeout(saveTimers[id]); delete saveTimers[id];   /* bekleyen kayıt silinen projeyi geri yazmasın (QA 30.12.2026) */
   delete S.projects[id]; await Store.del('projects', id).catch(() => {});
   for (const it of curPunchOf(id)) { await Store.del('punch', it.id).catch(() => {}); delete S.punch[it.id]; }
   for (const k of Object.keys(S.rec).filter(k => k.startsWith(id + '__'))) { await Store.del('rec', k).catch(() => {}); delete S.rec[k]; }
@@ -42222,11 +42223,14 @@ async function buildData() {
   const al = S.rec[recId('alarms')], pf = S.rec[recId('perf')];
   return { project: p, resolved: R, lib: L, doc: doc(), images: { tms: imgFor(tms), customer: imgFor(logo) }, punch, finalResult: p.finalResult || suggestResult(R, PL), people: ppl, tools: toolRows(p), alarms: al ? al.list : [], perf: pf || null };
 }
+let ACKS = {};
 function auditGate(m, tabs, skip) {
   const a = audit().filter(x => (!tabs || tabs.includes(x.tab)) && !(skip && skip(x)));
   const e = a.filter(x => x.lvl === 'err');
-  if (!a.length || m.dataset.ack === '1') { m.dataset.ack = ''; return true; }
-  m.className = 'msg err'; m.dataset.ack = '1';
+  /* onay (ikinci basış) ekran yenilense de 2 dakika geçerli: eskiden m.dataset'teydi, araya gelen canlı güncelleme mesaj kutusunu yeniden çizince kayboluyordu (QA 30.12.2026) */
+  const ak = m.id || 'msg'; ACKS = typeof ACKS === 'object' && ACKS ? ACKS : {};
+  if (!a.length || m.dataset.ack === '1' || (ACKS[ak] && Date.now() - ACKS[ak] < 120000)) { m.dataset.ack = ''; delete ACKS[ak]; return true; }
+  m.className = 'msg err'; m.dataset.ack = '1'; ACKS[ak] = Date.now();
   m.innerHTML = `<b>${a.length} eksik alan var${e.length ? ` (${e.length} hata)` : ''}.</b> ${a.slice(0, 4).map(x => esc(x.msg)).join(' · ')}${a.length > 4 ? ' …' : ''}<br>Yine de indirmek için aynı butona tekrar basın.`;
   return false;
 }
