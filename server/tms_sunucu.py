@@ -43,6 +43,27 @@ def conn():
     c.execute('PRAGMA journal_mode=WAL'); c.execute('PRAGMA synchronous=NORMAL')
     return c
 DB = conn()
+# ---- okuma bağlantıları (sürüm 4): okumalar yazma kilidini (LOCK) beklemez ----
+# WAL kipinde okuyucular yazıcıyı, yazıcı okuyucuları engellemez. Eskiden fotoğraf / video okuması, depo okuması,
+# değişiklik akışı ve günlük yedek de tek LOCK'u tutuyordu; büyük bir dosya okunurken ya da yedek alınırken bütün istekler bekliyordu.
+import queue
+RPOOL = queue.Queue()
+def _rconn():
+    c = sqlite3.connect(DBF, timeout=30, check_same_thread=False); c.execute('PRAGMA query_only=1'); return c
+class RDB:
+    """with RDB() as c: c.execute(...)  – havuzdan okuma bağlantısı (en çok 8 açık kalır)"""
+    def __enter__(self):
+        try: self.c = RPOOL.get_nowait()
+        except queue.Empty: self.c = _rconn()
+        return self.c
+    def __exit__(self, *a):
+        try: self.c.rollback()
+        except Exception: pass
+        if RPOOL.qsize() < 8: RPOOL.put(self.c)
+        else:
+            try: self.c.close()
+            except Exception: pass
+        return False
 DB.execute('CREATE TABLE IF NOT EXISTS kv (store TEXT NOT NULL, k TEXT NOT NULL, v TEXT NOT NULL, t REAL NOT NULL, PRIMARY KEY (store, k))')
 DB.execute('CREATE TABLE IF NOT EXISTS log (t REAL, ip TEXT, op TEXT, store TEXT, k TEXT)')
 DB.execute('CREATE TABLE IF NOT EXISTS chg (seq INTEGER PRIMARY KEY AUTOINCREMENT, store TEXT NOT NULL, k TEXT NOT NULL, del INTEGER NOT NULL, t REAL NOT NULL)')
@@ -106,6 +127,17 @@ def users_doc():
     r = DB.execute("SELECT v FROM kv WHERE store='hub' AND k='users'").fetchone()
     try: return json.loads(r[0]) if r else None
     except ValueError: return None
+_URO = {'t': None, 'v': None}
+def users_ro(c):
+    """kullanıcı listesi – yalnız okumak için (değiştirmeyin): değişmedikçe yeniden çözülmez (her istekteki oturum kontrolü için)"""
+    r = c.execute("SELECT t FROM kv WHERE store='hub' AND k='users'").fetchone()
+    if not r: return None
+    if _URO['t'] != r[0]:
+        v = c.execute("SELECT v FROM kv WHERE store='hub' AND k='users'").fetchone()
+        try: _URO['v'] = json.loads(v[0]) if v else None
+        except ValueError: _URO['v'] = None
+        _URO['t'] = r[0]
+    return _URO['v']
 def scrub_users(v):
     """şifre özetlerini yanıttan çıkarır"""
     if isinstance(v, dict) and isinstance(v.get('people'), list):
@@ -159,16 +191,17 @@ def backup_loop():
             f = os.path.join(d, 'tms_test_' + datetime.date.today().isoformat() + '.db')
             if not os.path.exists(f):
                 # yalnız son 1 günlük yedek tutulur; disk yetmezse eski yedek önce silinip yeniden denenir
-                try:
-                    with LOCK:
-                        b = sqlite3.connect(f + '.tmp'); DB.backup(b); b.close()
+                def _bk():   # ayrı okuma bağlantısından tek adımda (WAL: yazanları engellemez; LOCK tutulmaz)
+                    src = sqlite3.connect(DBF, timeout=60); b = sqlite3.connect(f + '.tmp')
+                    try: src.backup(b)
+                    finally: b.close(); src.close()
+                try: _bk()
                 except Exception as e:
                     try: os.remove(f + '.tmp')
                     except OSError: pass
                     for x in os.listdir(d):
                         if x.endswith('.db'): os.remove(os.path.join(d, x))
-                    with LOCK:
-                        b = sqlite3.connect(f + '.tmp'); DB.backup(b); b.close()
+                    _bk()
                 os.replace(f + '.tmp', f)
             if os.path.exists(f):   # bugünün yedeği varsa eskileri her turda silinir (eski sürümden kalan 30 günlük yedekler dahil)
                 for x in os.listdir(d):
@@ -325,16 +358,20 @@ class H(BaseHTTPRequestHandler):
         if hasattr(self, '_who'): return self._who
         self._who = None; tok = self.token()
         if not tok or len(tok) > 100: return None
-        with LOCK:
-            r = DB.execute('SELECT uid,role,name,t1 FROM sess WHERE tok=?', (tok,)).fetchone()
+        with RDB() as DBR:   # sürüm 4: okuma kilitsiz; yalnız oturum silme / yenileme LOCK ile
+            r = DBR.execute('SELECT uid,role,name,t1 FROM sess WHERE tok=?', (tok,)).fetchone()
             if not r or time.time() - r[3] > SESS_DAYS * 86400: return None
             uid, role, name = r[0], r[1], r[2]
-            if uid != 'guest' and not (users_doc() is None and uid == 'u-adikici'):   # boş sunucuda ilk kurulum oturumu
-                p = next((x for x in ((users_doc() or {}).get('people') or []) if isinstance(x, dict) and x.get('id') == uid), None)
-                if not p or p.get('role') not in ('admin', 'tester', 'punch') or not p.get('pass'): DB.execute('DELETE FROM sess WHERE tok=?', (tok,)); DB.commit(); return None
-                role, name = p.get('role'), p.get('name') or name
-            elif not self.guest_ok(): return None
-            if time.time() - r[3] > 600: DB.execute('UPDATE sess SET t1=?, role=? WHERE tok=?', (time.time(), role, tok)); DB.commit()
+            ud = users_ro(DBR) if uid != 'guest' else None
+        if uid != 'guest' and not (ud is None and uid == 'u-adikici'):   # boş sunucuda ilk kurulum oturumu
+            p = next((x for x in ((ud or {}).get('people') or []) if isinstance(x, dict) and x.get('id') == uid), None)
+            if not p or p.get('role') not in ('admin', 'tester', 'punch') or not p.get('pass'):
+                with LOCK: DB.execute('DELETE FROM sess WHERE tok=?', (tok,)); DB.commit()
+                return None
+            role, name = p.get('role'), p.get('name') or name
+        elif not self.guest_ok(): return None   # misafir (ya da boş sunucudaki ilk kurulum oturumu): eskisi gibi
+        if time.time() - r[3] > 600:
+            with LOCK: DB.execute('UPDATE sess SET t1=?, role=? WHERE tok=?', (time.time(), role, tok)); DB.commit()
         self._who = {'uid': uid, 'role': role, 'name': name}; return self._who
     def cookie(self, tok, age):
         return 'tmss=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Lax%s' % (tok, age, '; Secure' if self.is_https() else '')
@@ -690,7 +727,7 @@ self.addEventListener('push',e=>{e.waitUntil((async()=>{let L=[];try{const s=awa
 if(!L||!L.length)L=[{title:'TMS Operasyon Merkezi',body:'Yeni bildiriminiz var',url:'/'}];
 for(const m of L)await self.registration.showNotification(m.title||'TMS',{body:m.body||'',tag:m.tag||undefined,icon:'/icon-192.png',badge:'/icon-192.png',data:{url:m.url||'/'}});})());});
 self.addEventListener('notificationclick',e=>{e.notification.close();const u=(e.notification.data&&e.notification.data.url)||'/';e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(async L=>{for(const c of L){try{c.postMessage({tmsgo:u});}catch(x){}if('focus' in c){await c.focus();return;}}return self.clients.openWindow(u);}));});""", 'text/javascript; charset=utf-8')
-        if p == ['api', 'ping']: return self.send(200, json.dumps({'app': 'tms-tim', 'ver': 2, 'name': 'TMS Kalite Merkezi', 'build': 5, 'feat': ['mkdoc', 'pkrem', 'bkzip', 'blobpart2', 'dirs', 'topdf', 'auth', 'disk', 'version', 'sw']}))
+        if p == ['api', 'ping']: return self.send(200, json.dumps({'app': 'tms-tim', 'ver': 2, 'name': 'TMS Kalite Merkezi', 'build': 6, 'feat': ['mkdoc', 'pkrem', 'bkzip', 'blobpart2', 'dirs', 'topdf', 'auth', 'disk', 'version', 'sw', 'rpool']}))
         if p == ['api', 'me']:
             w = self.who(); return self.send(200, json.dumps(w, ensure_ascii=False)) if w else self.deny(401)
         if p and p[0] == 'q' and len(p) in (2, 3, 4):   # ürün üstündeki QR etiketi: şifresiz, yalnız görüntüleme; anahtar tahmin edilemez, yalnız o cihazın dosyası
@@ -753,13 +790,13 @@ self.addEventListener('notificationclick',e=>{e.notification.close();const u=(e.
                             except OSError: pass
                     return n
                 dbf = [os.path.join(A.data, x) for x in os.listdir(A.data) if x.endswith(('.db', '.db-wal', '.db-shm'))]
-                with LOCK:
-                    nb, bb = DB.execute('SELECT COUNT(*), COALESCE(SUM(LENGTH(data)),0) FROM blob').fetchone()
+                with RDB() as DBR:   # sürüm 4: kilitsiz okuma
+                    nb, bb = DBR.execute('SELECT COUNT(*), COALESCE(SUM(LENGTH(data)),0) FROM blob').fetchone()
                     grp = {}
-                    for typ, n, b in DB.execute('SELECT type, COUNT(*), COALESCE(SUM(LENGTH(data)),0) FROM blob GROUP BY type'):
+                    for typ, n, b in DBR.execute('SELECT type, COUNT(*), COALESCE(SUM(LENGTH(data)),0) FROM blob GROUP BY type'):
                         g = 'video' if (typ or '').startswith('video') else 'foto' if (typ or '').startswith('image') else 'dosya'
                         a = grp.setdefault(g, [0, 0]); a[0] += n; a[1] += b
-                    kvb = DB.execute('SELECT COALESCE(SUM(LENGTH(v)),0) FROM kv').fetchone()[0]
+                    kvb = DBR.execute('SELECT COALESCE(SUM(LENGTH(v)),0) FROM kv').fetchone()[0]
                 return self.send(200, json.dumps({'total': t, 'used': u, 'free': fr, 'db': sum(os.path.getsize(x) for x in dbf), 'yedek': sz(os.path.join(A.data, 'yedek')), 'files': nb, 'filesBytes': bb, 'grp': grp, 'kv': kvb, 'path': os.path.abspath(A.data)}))
             except Exception as e: return self.send(500, json.dumps({'err': str(e)}))
         if p == ['api', 'topdf']:
@@ -783,40 +820,40 @@ self.addEventListener('notificationclick',e=>{e.notification.close();const u=(e.
             if not fp: return self.send(404, '{"err":"yok"}')
             return self.send(200, open(fp, 'rb').read(), 'application/vnd.openxmlformats-officedocument.presentationml.presentation')
         if p == ['api', 'dump']:   # yedek: Test Merkezi kayıtları hariç
-            with LOCK:
+            with RDB() as DBR:   # sürüm 4: kilitsiz okuma
                 kv = {}
-                for st, k, v in DB.execute('SELECT store,k,v FROM kv WHERE store NOT IN (%s)' % ','.join('?' * len(NOFEED)), tuple(NOFEED)): kv.setdefault(st, {})[k] = scrub_users(json.loads(v)) if (st, k) == ('hub', 'users') else json.loads(v)
+                for st, k, v in DBR.execute('SELECT store,k,v FROM kv WHERE store NOT IN (%s)' % ','.join('?' * len(NOFEED)), tuple(NOFEED)): kv.setdefault(st, {})[k] = scrub_users(json.loads(v)) if (st, k) == ('hub', 'users') else json.loads(v)
                 import base64
-                bl = {r[0]: [r[1], base64.b64encode(bytes(r[2])).decode()] for r in DB.execute('SELECT id,type,data FROM blob')}
+                bl = {r[0]: [r[1], base64.b64encode(bytes(r[2])).decode()] for r in DBR.execute('SELECT id,type,data FROM blob')}
             return self.send(200, json.dumps({'kv': kv, 'blobs': bl}, ensure_ascii=False))
         if p == ['api', 'changes']:
             since = int(q.get('since', '-1'))
-            with LOCK:
-                mx = DB.execute('SELECT COALESCE(MAX(seq),0) FROM chg').fetchone()[0]
+            with RDB() as DBR:
+                mx = DBR.execute('SELECT COALESCE(MAX(seq),0) FROM chg').fetchone()[0]
                 if since < 0: return self.send(200, json.dumps({'seq': mx, 'items': []}))
-                rows = DB.execute('SELECT c.seq,c.store,c.k,c.del,kv.v FROM chg c LEFT JOIN kv ON kv.store=c.store AND kv.k=c.k WHERE c.seq>? ORDER BY c.seq LIMIT 800', (since,)).fetchall()
+                rows = DBR.execute('SELECT c.seq,c.store,c.k,c.del,kv.v FROM chg c LEFT JOIN kv ON kv.store=c.store AND kv.k=c.k WHERE c.seq>? ORDER BY c.seq LIMIT 800', (since,)).fetchall()
             last = rows[-1][0] if rows else max(since, 0)
             if not rows and since > mx: last = mx          # sunucu sıfırlandıysa
             items = ','.join('{"s":%s,"k":%s,"d":%d,"v":%s}' % (json.dumps(r[1]), json.dumps(r[2]), 1 if (r[3] or r[4] is None) else 0, scrub_json(r[1], r[2], r[4]) if (r[4] is not None and not r[3]) else 'null') for r in rows)
             return self.send(200, '{"seq":%d,"more":%s,"items":[%s]}' % (last, 'true' if len(rows) == 800 else 'false', items))
         if len(p) == 2 and p[0] == '_blob':
-            with LOCK: r = DB.execute('SELECT type,data FROM blob WHERE id=?', (p[1],)).fetchone()
+            with RDB() as DBR: r = DBR.execute('SELECT type,data FROM blob WHERE id=?', (p[1],)).fetchone()
             return self.send(200, bytes(r[1]), r[0] or 'application/octet-stream', cache=True) if r else self.send(404, 'null')
         if self.okstore(p):
             s = p[2]
-            with LOCK:
+            with RDB() as DBR:
                 if len(p) == 4:
-                    r = DB.execute('SELECT v FROM kv WHERE store=? AND k=?', (s, p[3])).fetchone()
+                    r = DBR.execute('SELECT v FROM kv WHERE store=? AND k=?', (s, p[3])).fetchone()
                     return self.send(200, scrub_json(s, p[3], r[0])) if r else self.send(404, 'null')
                 if 'keys' in q:
-                    return self.send(200, json.dumps([r[0] for r in DB.execute('SELECT k FROM kv WHERE store=? ORDER BY k', (s,))]))
+                    return self.send(200, json.dumps([r[0] for r in DBR.execute('SELECT k FROM kv WHERE store=? ORDER BY k', (s,))]))
                 if 'map' in q:
-                    rows = DB.execute('SELECT k,v FROM kv WHERE store=? ORDER BY k', (s,)).fetchall()
+                    rows = DBR.execute('SELECT k,v FROM kv WHERE store=? ORDER BY k', (s,)).fetchall()
                     return self.send(200, '{' + ','.join(json.dumps(r[0]) + ':' + scrub_json(s, r[0], r[1]) for r in rows) + '}')
                 if 'lo' in q:
-                    rows = DB.execute('SELECT v FROM kv WHERE store=? AND k>=? AND k<=? ORDER BY k', (s, q['lo'], q.get('hi', '\uffff'))).fetchall()
+                    rows = DBR.execute('SELECT v FROM kv WHERE store=? AND k>=? AND k<=? ORDER BY k', (s, q['lo'], q.get('hi', '\uffff'))).fetchall()
                 else:
-                    rows = DB.execute('SELECT k,v FROM kv WHERE store=? ORDER BY k', (s,)).fetchall()
+                    rows = DBR.execute('SELECT k,v FROM kv WHERE store=? ORDER BY k', (s,)).fetchall()
                     return self.send(200, '[' + ','.join(scrub_json(s, r[0], r[1]) for r in rows) + ']')
             return self.send(200, '[' + ','.join(r[0] for r in rows) + ']')
         self.send(404, 'null')
